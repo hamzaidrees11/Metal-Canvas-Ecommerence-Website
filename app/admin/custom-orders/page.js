@@ -12,6 +12,7 @@ export default async function AdminCustomOrdersPage({ searchParams }) {
 
   const requests = await prisma.customRequest.findMany({
     where,
+    include: { messages: { orderBy: { createdAt: "asc" } } },
     orderBy: { createdAt: "desc" },
   });
 
@@ -19,7 +20,7 @@ export default async function AdminCustomOrdersPage({ searchParams }) {
     <>
       <div className="admin-head">
         <div>
-          <span className="eyebrow">Bespoke studio</span>
+          <span className="eyebrow">Bespoke Studio Automation</span>
           <h1 style={{ marginTop: "0.25rem" }}>Custom design requests ({requests.length})</h1>
         </div>
         <Link href="/custom-design" className="btn btn-ghost btn-sm" target="_blank">
@@ -51,6 +52,9 @@ export default async function AdminCustomOrdersPage({ searchParams }) {
           ...r,
           createdAt: r.createdAt.toISOString(),
           updatedAt: r.updatedAt.toISOString(),
+          paidAt: r.paidAt ? r.paidAt.toISOString() : null,
+          approvedAt: r.approvedAt ? r.approvedAt.toISOString() : null,
+          messages: r.messages.map((m) => ({ ...m, createdAt: m.createdAt.toISOString() })),
         }))}
       />
     </>

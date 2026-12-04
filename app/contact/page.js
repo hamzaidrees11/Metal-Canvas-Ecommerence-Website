@@ -1,10 +1,11 @@
+import Link from "next/link";
 import { getStoreSettings } from "@/lib/settings";
 import ContactForm from "./ContactForm";
 
 export const dynamic = "force-dynamic";
 export const metadata = {
-  title: "Contact & Custom Quotes",
-  description: "Request a custom metal art quote, house name plate design, or get help with your order.",
+  title: "Contact & Online Support",
+  description: "Contact Metal Canvas online for order support, bulk corporate orders, or custom fabrication questions.",
 };
 
 export default async function ContactPage() {
@@ -12,32 +13,28 @@ export default async function ContactPage() {
   return (
     <div className="container">
       <header className="page-head">
-        <span className="eyebrow">Workshop studio</span>
-        <h1 style={{ marginTop: "0.5rem" }}>Contact &amp; custom orders</h1>
+        <span className="eyebrow">Online Workshop Support</span>
+        <h1 style={{ marginTop: "0.5rem" }}>Contact &amp; support</h1>
         <p className="lead">
-          Want a bespoke Quranic verse, company logo, oversized sculpture, or custom name plate? Tell us your idea and get a free digital mockup &amp; quote.
+          Send your question right here and our team will reply directly to your email. For custom shelves, stands, or art briefs with photo uploads, use our Custom Design Studio.
         </p>
       </header>
 
       <div className="contact-grid">
         <ContactForm />
 
-        <aside className="panel" style={{ display: "grid", gap: "1rem" }}>
-          <h2 style={{ fontSize: "1.3rem", margin: 0 }}>Direct contact</h2>
+        <aside className="panel" style={{ display: "grid", gap: "1rem", alignContent: "start" }}>
+          <h2 style={{ fontSize: "1.3rem", margin: 0 }}>Online Self-Service</h2>
           <div>
             <strong>Workshop</strong>
             <div className="muted">{settings.city}</div>
           </div>
           <div>
-            <strong>Phone / WhatsApp</strong>
-            <div>
-              <a href={`https://wa.me/${settings.whatsapp}`} target="_blank" rel="noreferrer" className="link">
-                {settings.phone}
-              </a>
-            </div>
+            <strong>Phone</strong>
+            <div className="muted">{settings.phone}</div>
           </div>
           <div>
-            <strong>Email</strong>
+            <strong>Support Email</strong>
             <div>
               <a href={`mailto:${settings.email}`} className="link">
                 {settings.email}
@@ -48,14 +45,12 @@ export default async function ContactPage() {
             <strong>Working hours</strong>
             <div className="muted">Monday – Saturday · 10:00 AM to 7:00 PM PKT</div>
           </div>
-          <a
-            href={`https://wa.me/${settings.whatsapp}?text=${encodeURIComponent("Assalam-o-Alaikum, I would like a quote for custom metal wall art.")}`}
-            target="_blank"
-            rel="noreferrer"
-            className="btn btn-brass btn-block"
-          >
-            Chat on WhatsApp
-          </a>
+          <Link href="/custom-design" className="btn btn-brass btn-block">
+            Open Custom Design Studio
+          </Link>
+          <Link href="/track" className="btn btn-ghost btn-block">
+            Track Order / Approve Quote
+          </Link>
         </aside>
       </div>
     </div>

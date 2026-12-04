@@ -2,9 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
-import { getStoreSettings } from "@/lib/settings";
-import { formatPKR, paymentLabel } from "@/lib/store";
+import { courierTrackingUrl, formatPKR, paymentLabel } from "@/lib/store";
 import { CheckIcon } from "@/components/Icons";
+import OrderActionsClient from "@/components/OrderActionsClient";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Order confirmed", robots: { index: false } };
@@ -14,10 +14,9 @@ export default async function OrderPage({ params, searchParams }) {
   const sp = await searchParams;
   const token = typeof sp.token === "string" ? sp.token : "";
 
-  const [order, user, settings] = await Promise.all([
+  const [order, user] = await Promise.all([
     prisma.order.findUnique({ where: { orderNo }, include: { items: true } }),
     getCurrentUser(),
-    getStoreSettings(),
   ]);
   if (!order) notFound();
 
@@ -49,9 +48,11 @@ export default async function OrderPage({ params, searchParams }) {
   }
 
   const needsVerification = order.paymentStatus === "PENDING_VERIFICATION";
+  const isCardPaid = order.paymentMethod === "CARD" && order.paymentStatus === "PAID";
+  const courierLink = courierTrackingUrl(order.courier, order.trackingNo);
 
   return (
-    <div className="container" style={{ maxWidth: 860 }}>
+    <div className="container" style={{ maxWidth: 860, paddingBottom: "3rem" }}>
       <div className="success-hero">
         <div className="success-icon">
           <CheckIcon size={34} />
@@ -59,10 +60,12 @@ export default async function OrderPage({ params, searchParams }) {
         <span className="eyebrow">Order {order.orderNo}</span>
         <h1 style={{ fontSize: "clamp(2rem, 4vw, 3rem)" }}>Shukriya, {order.name.split(" ")[0]}!</h1>
         <p className="lead">
-          {needsVerification
-            ? `We've received your order and will verify your ${paymentLabel(order.paymentMethod)} payment shortly.`
-            : "Your order has been placed. Please keep the cash ready when our rider arrives."}{" "}
-          A confirmation has been emailed to {order.email}.
+          {isCardPaid
+            ? `Your ${order.cardBrand || "Card"} •••• ${order.cardLast4} payment was authorized instantly and your order is auto-confirmed for our workshop.`
+            : needsVerification
+            ? `We've received your order and will verify your ${paymentLabel(order.paymentMethod)} transfer online shortly.`
+            : "Your order has been placed. Please keep cash ready when our courier arrives."}{" "}
+          A receipt has been emailed to {order.email}.
         </p>
       </div>
 
@@ -77,9 +80,10 @@ export default async function OrderPage({ params, searchParams }) {
           <div>
             <dt>Payment</dt>
             <dd>
-              {paymentLabel(order.paymentMethod)}{" "}
+              {paymentLabel(order.paymentMethod)}
+              {order.cardLast4 ? ` (${order.cardBrand || "Card"} •••• ${order.cardLast4})` : ""}{" "}
               <span className={`badge badge-${order.paymentStatus}`}>{order.paymentStatus.replace("_", " ")}</span>
-              {order.paymentRef && <div className="muted">TID: {order.paymentRef}</div>}
+              {order.paymentRef && <div className="muted">Ref / TID: {order.paymentRef}</div>}
             </dd>
           </div>
           <div>
@@ -89,6 +93,14 @@ export default async function OrderPage({ params, searchParams }) {
               {order.trackingNo && (
                 <div className="muted" style={{ marginTop: "0.25rem" }}>
                   {order.courier || "Courier"}: <strong>{order.trackingNo}</strong>
+                  {courierLink && (
+                    <>
+                      {" · "}
+                      <a href={courierLink} target="_blank" rel="noreferrer" className="link">
+                        Track parcel ↗
+                      </a>
+                    </>
+                  )}
                 </div>
               )}
             </dd>
@@ -143,22 +155,21 @@ export default async function OrderPage({ params, searchParams }) {
         </div>
       </section>
 
-      <div style={{ display: "flex", gap: "0.75rem", justifyContent: "center", marginTop: "2rem", flexWrap: "wrap" }}>
-        <Link href="/shop" className="btn" id="order-continue">
-          Continue shopping
-        </Link>
-        <Link href={`/track?orderNo=${encodeURIComponent(order.orderNo)}`} className="btn btn-ghost">
-          Track order status
-        </Link>
-        <a
-          className="btn btn-ghost"
-          href={`https://wa.me/${settings.whatsapp}?text=${encodeURIComponent(`Assalam-o-Alaikum, I have a question about Order ${order.orderNo}`)}`}
-          target="_blank"
-          rel="noreferrer"
-        >
-          WhatsApp us
-        </a>
-      </div>
+      <OrderActionsClient
+        orderNo={order.orderNo}
+        accessToken={token}
+        status={order.status}
+        items={order.items.map((i) => ({
+          productId: i.productId,
+          name: i.name,
+          image: i.image,
+          price: i.price,
+          quantity: i.quantity,
+          variantLabel: i.variantLabel,
+          customText: i.customText,
+          customImage: i.customImage,
+        }))}
+      />
     </div>
   );
 }

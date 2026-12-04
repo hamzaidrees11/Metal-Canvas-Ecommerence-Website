@@ -6,9 +6,19 @@ import { useRouter } from "next/navigation";
 import { useCart, cartKeyFor } from "./CartProvider";
 import WishlistButton from "./WishlistButton";
 import { CashIcon, ShieldIcon, TruckIcon } from "./Icons";
-import { formatPKR } from "@/lib/store";
+import { PROVINCES, formatPKR, isValidPakPhone, shippingFor } from "@/lib/store";
+import { detectCardBrand, formatCardLabel, formatCardNumber } from "@/lib/card-utils";
 
-export default function ProductDetailClient({ product, images, variants, avgRating, reviewCount, freeShippingThreshold }) {
+export default function ProductDetailClient({
+  product,
+  images,
+  variants,
+  avgRating,
+  reviewCount,
+  freeShippingThreshold,
+  shippingFee = 250,
+  expressProfile = null,
+}) {
   const { add, items } = useCart();
   const router = useRouter();
 
@@ -24,6 +34,30 @@ export default function ProductDetailClient({ product, images, variants, avgRati
   const [uploading, setUploading] = useState(false);
   const [uploadErr, setUploadErr] = useState("");
 
+  // 1-Click Express Buy Now state
+  const [oneClickBusy, setOneClickBusy] = useState(false);
+  const [oneClickErr, setOneClickErr] = useState("");
+  const [showExpressModal, setShowExpressModal] = useState(false);
+  const [quickForm, setQuickForm] = useState({
+    name: expressProfile?.name || "",
+    email: expressProfile?.email || "",
+    phone: expressProfile?.phone || "",
+    address: expressProfile?.address || "",
+    city: expressProfile?.city || "",
+    province: expressProfile?.province || "Punjab",
+    holderName: expressProfile?.name || "",
+    number: "",
+    expMonth: "",
+    expYear: "",
+    cvv: "",
+    saveCard: Boolean(expressProfile?.loggedIn),
+  });
+
+  // Back-in-stock alert state
+  const [alertEmail, setAlertEmail] = useState(expressProfile?.email || "");
+  const [alertStatus, setAlertStatus] = useState("");
+  const [alertBusy, setAlertBusy] = useState(false);
+
   const activeVariant = selectedVariantIdx >= 0 ? variants[selectedVariantIdx] : null;
   const activePrice = activeVariant ? activeVariant.price : product.price;
   const activeCompare = activeVariant ? activeVariant.comparePrice : product.comparePrice;
@@ -31,6 +65,10 @@ export default function ProductDetailClient({ product, images, variants, avgRati
   const activeSize = activeVariant?.size || product.size;
   const activeMaterial = activeVariant?.finish ? `${product.material} (${activeVariant.finish})` : product.material;
   const onSale = activeCompare && activeCompare > activePrice;
+
+  const lineSubtotal = activePrice * qty;
+  const estShipping = shippingFor(lineSubtotal, freeShippingThreshold, shippingFee);
+  const estTotal = lineSubtotal + estShipping;
 
   const currentItemKey = cartKeyFor({
     id: product.id,
@@ -76,6 +114,119 @@ export default function ProductDetailClient({ product, images, variants, avgRati
       customText: product.customizable ? customText.trim() : "",
       customImage: product.customizable ? customImage : "",
     };
+  }
+
+  async function handleOneClickBuy() {
+    setOneClickErr("");
+    if (expressProfile?.ready) {
+      setOneClickBusy(true);
+      try {
+        const res = await fetch("/api/orders/express", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            productId: product.id,
+            quantity: qty,
+            variantLabel: activeVariant?.label || null,
+            customText: product.customizable ? customText.trim() : null,
+            customImage: product.customizable ? customImage : null,
+            paymentMethod: "CARD",
+            savedCardId: expressProfile.defaultCard?.id,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setOneClickBusy(false);
+          setOneClickErr(data.error || "Could not complete 1-click purchase.");
+          return;
+        }
+        const qs = data.accessToken ? `?token=${encodeURIComponent(data.accessToken)}` : "";
+        router.push(`/order/${data.orderNo}${qs}`);
+      } catch {
+        setOneClickBusy(false);
+        setOneClickErr("Network error. Please try again.");
+      }
+      return;
+    }
+    // Not set up yet -> open instant Express Card Checkout Modal right on this page
+    setShowExpressModal(true);
+  }
+
+  async function submitExpressModal(e) {
+    e.preventDefault();
+    setOneClickErr("");
+    if (!isValidPakPhone(quickForm.phone)) {
+      return setOneClickErr("Enter a valid Pakistani mobile number, e.g. 03001234567.");
+    }
+    setOneClickBusy(true);
+    try {
+      const useSaved = Boolean(expressProfile?.defaultCard);
+      const res = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: quickForm.name,
+          email: quickForm.email,
+          phone: quickForm.phone,
+          address: quickForm.address,
+          city: quickForm.city,
+          province: quickForm.province,
+          paymentMethod: "CARD",
+          savedCardId: useSaved ? expressProfile.defaultCard.id : null,
+          card: useSaved
+            ? null
+            : {
+                holderName: quickForm.holderName || quickForm.name,
+                number: quickForm.number,
+                expMonth: quickForm.expMonth,
+                expYear: quickForm.expYear,
+                cvv: quickForm.cvv,
+              },
+          saveCard: Boolean(expressProfile?.loggedIn && quickForm.saveCard),
+          saveAddress: true,
+          items: [
+            {
+              productId: product.id,
+              quantity: qty,
+              variantLabel: activeVariant?.label || null,
+              customText: product.customizable ? customText.trim() : null,
+              customImage: product.customizable ? customImage : null,
+            },
+          ],
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setOneClickBusy(false);
+        return setOneClickErr(data.error || "Payment could not be completed.");
+      }
+      const qs = data.accessToken ? `?token=${encodeURIComponent(data.accessToken)}` : "";
+      router.push(`/order/${data.orderNo}${qs}`);
+    } catch {
+      setOneClickBusy(false);
+      setOneClickErr("Network error. Please try again.");
+    }
+  }
+
+  async function subscribeStockAlert(e) {
+    e.preventDefault();
+    setAlertBusy(true);
+    setAlertStatus("");
+    try {
+      const res = await fetch("/api/stock-alerts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          productId: product.id,
+          email: alertEmail,
+          variantLabel: activeVariant?.label || null,
+        }),
+      });
+      const data = await res.json();
+      setAlertStatus(res.ok ? data.message || "We will email you as soon as this piece is restocked!" : data.error || "Could not subscribe.");
+    } finally {
+      setAlertBusy(false);
+    }
   }
 
   return (
@@ -158,7 +309,7 @@ export default function ProductDetailClient({ product, images, variants, avgRati
           <div className="custom-box">
             <h3>Personalise this piece</h3>
             <p className="muted" style={{ margin: 0, fontSize: "0.88rem" }}>
-              {product.customPrompt || "Add your custom text or upload a photo/logo. We send a digital proof on WhatsApp before cutting."}
+              {product.customPrompt || "Add your custom text or upload a photo/logo. We post a digital proof on your order page & notify you by email before cutting."}
             </p>
             <div className="field">
               <label htmlFor="pdp-custom-text">Custom text / instructions</label>
@@ -212,7 +363,26 @@ export default function ProductDetailClient({ product, images, variants, avgRati
         </dl>
 
         {soldOut ? (
-          <p className="stock-note stock-out">Currently sold out — back in the workshop.</p>
+          <div className="panel" style={{ margin: "1rem 0", display: "grid", gap: "0.65rem" }}>
+            <p className="stock-note stock-out" style={{ margin: 0 }}>
+              Currently sold out — get an automatic email the moment we restock.
+            </p>
+            <form onSubmit={subscribeStockAlert} style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+              <input
+                type="email"
+                className="input"
+                required
+                placeholder="Enter your email for restock alert…"
+                value={alertEmail}
+                onChange={(e) => setAlertEmail(e.target.value)}
+                style={{ flex: 1, minWidth: 200 }}
+              />
+              <button type="submit" className="btn btn-brass btn-sm" disabled={alertBusy}>
+                {alertBusy ? "Saving…" : "Notify me"}
+              </button>
+            </form>
+            {alertStatus && <span className="hint" style={{ color: "var(--success)" }}>{alertStatus}</span>}
+          </div>
         ) : activeStock <= 5 ? (
           <p className="stock-note stock-low">Only {activeStock} left in stock</p>
         ) : (
@@ -251,13 +421,14 @@ export default function ProductDetailClient({ product, images, variants, avgRati
             type="button"
             className="btn btn-brass"
             id="buy-now"
-            disabled={soldOut || available === 0 || uploading}
-            onClick={() => {
-              add(buildPayload(), qty);
-              router.push("/checkout");
-            }}
+            disabled={soldOut || uploading || oneClickBusy}
+            onClick={handleOneClickBuy}
           >
-            Buy now
+            {oneClickBusy
+              ? "Processing…"
+              : expressProfile?.ready
+              ? `⚡ 1-Click Buy · ${formatPKR(estTotal)}`
+              : "⚡ 1-Click Buy Now"}
           </button>
           <WishlistButton
             variant="button"
@@ -273,18 +444,149 @@ export default function ProductDetailClient({ product, images, variants, avgRati
           />
         </div>
 
+        {expressProfile?.ready && !soldOut && (
+          <p className="hint" style={{ marginTop: "0.5rem" }}>
+            ⚡ Charges <strong>{formatCardLabel(expressProfile.defaultCard)}</strong> &amp; ships to{" "}
+            <strong>{expressProfile.city}</strong> in 1 click ({estShipping === 0 ? "Free delivery" : `+${formatPKR(estShipping)} delivery`}).{" "}
+            <Link href="/account#saved-cards" className="link">Change card</Link>
+          </p>
+        )}
+
+        {oneClickErr && !showExpressModal && (
+          <div className="alert alert-error" style={{ marginTop: "0.75rem" }}>
+            {oneClickErr}
+          </div>
+        )}
+
         <div className="perks">
           <div>
             <TruckIcon /> Free delivery across Pakistan on orders over {formatPKR(freeShippingThreshold)}
           </div>
           <div>
-            <CashIcon /> Cash on Delivery, JazzCash, Easypaisa or bank transfer
+            <CashIcon /> 1-Click Card, Cash on Delivery, Easypaisa or Bank Transfer
           </div>
           <div>
             <ShieldIcon /> Rust-proof finish with 1-year warranty
           </div>
         </div>
       </div>
+
+      {showExpressModal && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="1-Click Express Checkout" onClick={() => setShowExpressModal(false)}>
+          <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem" }}>
+              <div>
+                <span className="eyebrow">⚡ Instant Card Checkout</span>
+                <h2 style={{ margin: "0.15rem 0 0", fontSize: "1.35rem" }}>{product.name} × {qty}</h2>
+              </div>
+              <button type="button" className="icon-btn" onClick={() => setShowExpressModal(false)} aria-label="Close">
+                ✕
+              </button>
+            </div>
+
+            <div className="demo-box" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1rem" }}>
+              <span>
+                {activeVariant ? `${activeVariant.label} · ` : ""}
+                {estShipping === 0 ? "Free delivery" : `Includes ${formatPKR(estShipping)} delivery`}
+              </span>
+              <strong className="price">{formatPKR(estTotal)}</strong>
+            </div>
+
+            <form onSubmit={submitExpressModal} style={{ display: "grid", gap: "0.75rem" }}>
+              <div className="form-grid">
+                <div className="field">
+                  <label>Full name *</label>
+                  <input className="input" required value={quickForm.name} onChange={(e) => setQuickForm((f) => ({ ...f, name: e.target.value }))} />
+                </div>
+                <div className="field">
+                  <label>Mobile *</label>
+                  <input className="input" required placeholder="03XX XXXXXXX" value={quickForm.phone} onChange={(e) => setQuickForm((f) => ({ ...f, phone: e.target.value }))} />
+                </div>
+                <div className="field full">
+                  <label>Email *</label>
+                  <input className="input" type="email" required value={quickForm.email} onChange={(e) => setQuickForm((f) => ({ ...f, email: e.target.value }))} />
+                </div>
+                <div className="field full">
+                  <label>Delivery address *</label>
+                  <input className="input" required placeholder="House #, street, area" value={quickForm.address} onChange={(e) => setQuickForm((f) => ({ ...f, address: e.target.value }))} />
+                </div>
+                <div className="field">
+                  <label>City *</label>
+                  <input className="input" required placeholder="Lahore" value={quickForm.city} onChange={(e) => setQuickForm((f) => ({ ...f, city: e.target.value }))} />
+                </div>
+                <div className="field">
+                  <label>Province *</label>
+                  <select className="select" value={quickForm.province} onChange={(e) => setQuickForm((f) => ({ ...f, province: e.target.value }))}>
+                    {PROVINCES.map((p) => (
+                      <option key={p} value={p}>{p}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {expressProfile?.defaultCard ? (
+                <div className="alert alert-success" style={{ fontSize: "0.88rem" }}>
+                  Paying with saved card: <strong>{formatCardLabel(expressProfile.defaultCard)}</strong>
+                </div>
+              ) : (
+                <div className="form-grid" style={{ paddingTop: "0.5rem", borderTop: "1px solid var(--line)" }}>
+                  <div className="field full">
+                    <label style={{ display: "flex", justifyContent: "space-between" }}>
+                      <span>Card number *</span>
+                      {quickForm.number.replace(/\D/g, "").length >= 1 && <span className="eyebrow">{detectCardBrand(quickForm.number)}</span>}
+                    </label>
+                    <input
+                      className="input"
+                      required
+                      inputMode="numeric"
+                      placeholder="4242 4242 4242 4242"
+                      value={quickForm.number}
+                      onChange={(e) => setQuickForm((f) => ({ ...f, number: formatCardNumber(e.target.value) }))}
+                    />
+                  </div>
+                  <div className="field">
+                    <label>MM *</label>
+                    <input className="input" required maxLength={2} placeholder="08" value={quickForm.expMonth} onChange={(e) => setQuickForm((f) => ({ ...f, expMonth: e.target.value.replace(/\D/g, "").slice(0, 2) }))} />
+                  </div>
+                  <div className="field">
+                    <label>YYYY *</label>
+                    <input className="input" required maxLength={4} placeholder="2028" value={quickForm.expYear} onChange={(e) => setQuickForm((f) => ({ ...f, expYear: e.target.value.replace(/\D/g, "").slice(0, 4) }))} />
+                  </div>
+                  <div className="field full">
+                    <label>CVV *</label>
+                    <input className="input" type="password" required maxLength={4} placeholder="•••" value={quickForm.cvv} onChange={(e) => setQuickForm((f) => ({ ...f, cvv: e.target.value.replace(/\D/g, "").slice(0, 4) }))} />
+                  </div>
+                  {expressProfile?.loggedIn && (
+                    <label className="field full" style={{ display: "flex", flexDirection: "row", alignItems: "center", gap: "0.5rem", cursor: "pointer" }}>
+                      <input type="checkbox" checked={quickForm.saveCard} onChange={(e) => setQuickForm((f) => ({ ...f, saveCard: e.target.checked }))} />
+                      <span style={{ fontSize: "0.86rem" }}>Save card &amp; address for future 1-Click Checkout</span>
+                    </label>
+                  )}
+                </div>
+              )}
+
+              {oneClickErr && <div className="alert alert-error">{oneClickErr}</div>}
+
+              <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", marginTop: "0.25rem" }}>
+                <button type="submit" className="btn btn-brass" style={{ flex: 1 }} disabled={oneClickBusy}>
+                  {oneClickBusy ? "Authorizing…" : `Pay ${formatPKR(estTotal)} Now`}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => {
+                    add(buildPayload(), qty);
+                    setShowExpressModal(false);
+                    router.push("/checkout");
+                  }}
+                >
+                  Pay via COD / Easypaisa / Bank
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

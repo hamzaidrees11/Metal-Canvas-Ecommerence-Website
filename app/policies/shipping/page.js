@@ -22,7 +22,7 @@ export default async function ShippingPolicyPage() {
         <h2>Production &amp; dispatch timelines</h2>
         <ul>
           <li><strong>In-stock pieces:</strong> Dispatched within 2–3 working days from Lahore.</li>
-          <li><strong>Custom name plates &amp; bespoke designs:</strong> Dispatched within 4–5 working days after you approve your WhatsApp proof.</li>
+          <li><strong>Custom name plates &amp; bespoke designs:</strong> Dispatched within 4–5 working days after you approve your online proof and payment.</li>
         </ul>
         <h2>Estimated transit time</h2>
         <ul>

@@ -4,6 +4,7 @@ import { ok, fail, readJson } from "@/lib/api";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { getStoreSettings } from "@/lib/settings";
 import { sendPasswordResetEmail } from "@/lib/email";
+import { resolveSiteUrl } from "@/lib/email-config";
 
 export async function POST(request) {
   const ip = getClientIp(request);
@@ -25,7 +26,7 @@ export async function POST(request) {
       data: { resetToken: token, resetTokenExp: expires },
     });
 
-    const base = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
+    const base = resolveSiteUrl(process.env);
     const resetUrl = `${base}/reset-password?token=${token}`;
     const settings = await getStoreSettings();
     const mailRes = await sendPasswordResetEmail(user, resetUrl, settings);

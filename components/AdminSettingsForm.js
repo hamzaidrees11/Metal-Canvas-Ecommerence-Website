@@ -3,12 +3,17 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-export default function AdminSettingsForm({ initial }) {
+export default function AdminSettingsForm({ initial, smtpStatus, paymentGateway }) {
   const router = useRouter();
   const [form, setForm] = useState(initial);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
+
+  // Live SMTP Verification & Test Email state
+  const [testTo, setTestTo] = useState(initial.email || "");
+  const [smtpBusy, setSmtpBusy] = useState(false);
+  const [smtpResult, setSmtpResult] = useState(null);
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
@@ -30,68 +35,173 @@ export default function AdminSettingsForm({ initial }) {
     router.refresh();
   }
 
+  async function verifySmtp() {
+    setSmtpBusy(true);
+    setSmtpResult(null);
+    try {
+      const res = await fetch("/api/admin/test-email?verify=1");
+      const data = await res.json();
+      setSmtpResult({
+        ok: Boolean(data.ok),
+        message: data.ok ? data.message : data.error || "SMTP verification failed.",
+        hint: data.hint || "",
+      });
+    } catch {
+      setSmtpResult({ ok: false, message: "Network error while checking SMTP." });
+    } finally {
+      setSmtpBusy(false);
+    }
+  }
+
+  async function sendLiveTestEmail(e) {
+    e.preventDefault();
+    setSmtpBusy(true);
+    setSmtpResult(null);
+    try {
+      const res = await fetch("/api/admin/test-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ to: testTo }),
+      });
+      const data = await res.json();
+      setSmtpResult({
+        ok: Boolean(data.sent),
+        message: data.sent
+          ? `Live test email sent to ${data.to} ✓ (Message ID: ${data.messageId || "ok"}). Check your inbox/spam folder!`
+          : data.error || "Could not send test email.",
+        hint: data.hint || "",
+      });
+    } catch {
+      setSmtpResult({ ok: false, message: "Network error while sending test email." });
+    } finally {
+      setSmtpBusy(false);
+    }
+  }
+
   return (
-    <form className="panel" onSubmit={submit} style={{ maxWidth: 820, display: "grid", gap: "1.25rem" }}>
-      <h2 style={{ fontSize: "1.25rem", margin: 0 }}>Business &amp; Contact Information</h2>
-      <div className="form-grid">
-        <div className="field">
-          <label htmlFor="st-name">Store name</label>
-          <input id="st-name" className="input" required value={form.storeName} onChange={set("storeName")} />
+    <div style={{ display: "grid", gap: "1.5rem", maxWidth: 860 }}>
+      <form className="panel" onSubmit={submit} style={{ display: "grid", gap: "1.25rem" }}>
+        <h2 style={{ fontSize: "1.25rem", margin: 0 }}>Business &amp; Contact Information</h2>
+        <div className="form-grid">
+          <div className="field">
+            <label htmlFor="st-name">Store name</label>
+            <input id="st-name" className="input" required value={form.storeName} onChange={set("storeName")} />
+          </div>
+          <div className="field">
+            <label htmlFor="st-city">Workshop city</label>
+            <input id="st-city" className="input" required value={form.city} onChange={set("city")} />
+          </div>
+          <div className="field">
+            <label htmlFor="st-phone">Support phone number</label>
+            <input id="st-phone" className="input" required value={form.phone} onChange={set("phone")} />
+          </div>
+          <div className="field">
+            <label htmlFor="st-email">Store email (receives order, custom &amp; inquiry alerts)</label>
+            <input id="st-email" type="email" className="input" required value={form.email} onChange={set("email")} />
+          </div>
         </div>
-        <div className="field">
-          <label htmlFor="st-city">Workshop city</label>
-          <input id="st-city" className="input" required value={form.city} onChange={set("city")} />
-        </div>
-        <div className="field">
-          <label htmlFor="st-phone">Display phone number</label>
-          <input id="st-phone" className="input" required value={form.phone} onChange={set("phone")} />
-        </div>
-        <div className="field">
-          <label htmlFor="st-wa">WhatsApp number (digits only, e.g. 923001234567)</label>
-          <input id="st-wa" className="input" required value={form.whatsapp} onChange={set("whatsapp")} />
-        </div>
-        <div className="field full">
-          <label htmlFor="st-email">Store email (also receives new order &amp; inquiry alerts)</label>
-          <input id="st-email" type="email" className="input" required value={form.email} onChange={set("email")} />
-        </div>
-      </div>
 
-      <h2 style={{ fontSize: "1.25rem", margin: "0.5rem 0 0" }}>Shipping Rules (PKR)</h2>
-      <div className="form-grid">
-        <div className="field">
-          <label htmlFor="st-ship">Standard shipping fee (PKR)</label>
-          <input id="st-ship" type="number" min="0" className="input" required value={form.shippingFee} onChange={set("shippingFee")} />
+        <h2 style={{ fontSize: "1.25rem", margin: "0.5rem 0 0" }}>Shipping Rules (PKR)</h2>
+        <div className="form-grid">
+          <div className="field">
+            <label htmlFor="st-ship">Standard shipping fee (PKR)</label>
+            <input id="st-ship" type="number" min="0" className="input" required value={form.shippingFee} onChange={set("shippingFee")} />
+          </div>
+          <div className="field">
+            <label htmlFor="st-free">Free shipping threshold (PKR)</label>
+            <input id="st-free" type="number" min="0" className="input" required value={form.freeShippingThreshold} onChange={set("freeShippingThreshold")} />
+          </div>
         </div>
-        <div className="field">
-          <label htmlFor="st-free">Free shipping threshold (PKR)</label>
-          <input id="st-free" type="number" min="0" className="input" required value={form.freeShippingThreshold} onChange={set("freeShippingThreshold")} />
-        </div>
-      </div>
 
-      <h2 style={{ fontSize: "1.25rem", margin: "0.5rem 0 0" }}>Payment Account Instructions (shown at Checkout)</h2>
-      <div className="form-grid">
-        <div className="field full">
-          <label htmlFor="st-jc">JazzCash instructions</label>
-          <textarea id="st-jc" className="textarea" rows={2} value={form.jazzcashNote} onChange={set("jazzcashNote")} />
+        <h2 style={{ fontSize: "1.25rem", margin: "0.5rem 0 0" }}>Payment Options (Card 1-Click, COD, Easypaisa &amp; Bank)</h2>
+        {paymentGateway && (
+          <div className="demo-box" style={{ fontSize: "0.88rem" }}>
+            <strong>1-Click Card Engine:</strong> {paymentGateway.label}
+          </div>
+        )}
+        <div className="form-grid">
+          <div className="field full">
+            <label htmlFor="st-ep">Easypaisa account instructions (shown at Checkout &amp; Custom Quotes)</label>
+            <textarea id="st-ep" className="textarea" rows={2} value={form.easypaisaNote} onChange={set("easypaisaNote")} />
+          </div>
+          <div className="field full">
+            <label htmlFor="st-bank">Bank Transfer / IBAN instructions (shown at Checkout &amp; Custom Quotes)</label>
+            <textarea id="st-bank" className="textarea" rows={2} value={form.bankNote} onChange={set("bankNote")} />
+          </div>
         </div>
-        <div className="field full">
-          <label htmlFor="st-ep">Easypaisa instructions</label>
-          <textarea id="st-ep" className="textarea" rows={2} value={form.easypaisaNote} onChange={set("easypaisaNote")} />
-        </div>
-        <div className="field full">
-          <label htmlFor="st-bank">Bank Transfer / IBAN instructions</label>
-          <textarea id="st-bank" className="textarea" rows={2} value={form.bankNote} onChange={set("bankNote")} />
-        </div>
-      </div>
 
-      {error && <div className="alert alert-error">{error}</div>}
-      {saved && <div className="alert alert-success">Settings saved! Live across the storefront immediately.</div>}
+        {error && <div className="alert alert-error">{error}</div>}
+        {saved && <div className="alert alert-success">Settings saved! Live across the storefront immediately.</div>}
 
-      <div>
-        <button type="submit" className="btn btn-brass" disabled={saving}>
-          {saving ? "Saving…" : "Save store settings"}
-        </button>
-      </div>
-    </form>
+        <div>
+          <button type="submit" className="btn btn-brass" disabled={saving}>
+            {saving ? "Saving…" : "Save store settings"}
+          </button>
+        </div>
+      </form>
+
+      {/* Live SMTP Email Diagnostics & Test Tool */}
+      <section className="panel" id="email-diagnostics" style={{ display: "grid", gap: "1rem" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
+          <div>
+            <span className="eyebrow">Automated Email Engine</span>
+            <h2 style={{ fontSize: "1.25rem", margin: "0.2rem 0 0" }}>Live SMTP Diagnostics &amp; Email Tester</h2>
+          </div>
+          <span className={`badge ${smtpStatus?.configured ? "badge-PAID" : "badge-PENDING"}`}>
+            {smtpStatus?.configured ? "SMTP CONFIGURED" : "SMTP MISSING VARS"}
+          </span>
+        </div>
+
+        <dl className="order-meta" style={{ fontSize: "0.88rem" }}>
+          <div>
+            <dt>SMTP Host &amp; Port</dt>
+            <dd>{smtpStatus?.host ? `${smtpStatus.host}:${smtpStatus.port} (${smtpStatus.secure ? "SSL/TLS" : "STARTTLS"})` : "Not set"}</dd>
+          </div>
+          <div>
+            <dt>SMTP User</dt>
+            <dd>{smtpStatus?.userMasked || "Not set"}</dd>
+          </div>
+          <div>
+            <dt>Sender (SMTP_FROM)</dt>
+            <dd>{smtpStatus?.from || "Default"}</dd>
+          </div>
+          <div>
+            <dt>Email Link Base URL</dt>
+            <dd>{smtpStatus?.siteUrl || "—"}</dd>
+          </div>
+        </dl>
+
+        {!smtpStatus?.configured && smtpStatus?.missingVars?.length > 0 && (
+          <div className="alert alert-error" style={{ fontSize: "0.88rem" }}>
+            Missing Heroku Config Vars: <strong>{smtpStatus.missingVars.join(", ")}</strong>. Add them in Heroku Dashboard → Settings → Reveal Config Vars.
+          </div>
+        )}
+
+        <form onSubmit={sendLiveTestEmail} style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap", alignItems: "center" }}>
+          <input
+            type="email"
+            className="input"
+            required
+            placeholder="Recipient email for live test…"
+            value={testTo}
+            onChange={(e) => setTestTo(e.target.value)}
+            style={{ flex: 1, minWidth: 230 }}
+          />
+          <button type="button" className="btn btn-ghost btn-sm" disabled={smtpBusy} onClick={verifySmtp}>
+            {smtpBusy ? "Checking…" : "Verify SMTP Handshake"}
+          </button>
+          <button type="submit" className="btn btn-brass btn-sm" disabled={smtpBusy} id="send-test-email-btn">
+            {smtpBusy ? "Sending…" : "Send Live Test Email"}
+          </button>
+        </form>
+
+        {smtpResult && (
+          <div className={`alert ${smtpResult.ok ? "alert-success" : "alert-error"}`} style={{ fontSize: "0.88rem" }}>
+            <strong>{smtpResult.ok ? "Success:" : "SMTP Issue:"}</strong> {smtpResult.message}
+            {smtpResult.hint && <div style={{ marginTop: "0.35rem" }}><strong>Fix hint:</strong> {smtpResult.hint}</div>}
+          </div>
+        )}
+      </section>
+    </div>
   );
 }

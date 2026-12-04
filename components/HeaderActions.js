@@ -8,7 +8,7 @@ import { useWishlist } from "./WishlistProvider";
 import { BagIcon, CloseIcon, HeartIcon, MenuIcon, UserIcon } from "./Icons";
 
 export default function HeaderActions({ user, nav }) {
-  const { count, ready } = useCart();
+  const { count, ready, openDrawer } = useCart();
   const { count: wishCount, ready: wishReady } = useWishlist();
   const pathname = usePathname();
   const router = useRouter();
@@ -54,14 +54,14 @@ export default function HeaderActions({ user, nav }) {
             </span>
           )}
         </Link>
-        <Link href="/cart" className="icon-btn" id="nav-cart" aria-label={`Cart, ${count} items`}>
+        <button type="button" className="icon-btn" id="nav-cart" onClick={openDrawer} aria-label={`Cart, ${count} items`}>
           <BagIcon />
           {ready && count > 0 && (
             <span className="cart-count" key={count}>
               {count}
             </span>
           )}
-        </Link>
+        </button>
         <button
           className="icon-btn menu-toggle"
           id="nav-menu-toggle"

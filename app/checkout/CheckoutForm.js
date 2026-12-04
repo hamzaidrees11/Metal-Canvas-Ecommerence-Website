@@ -5,11 +5,16 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCart } from "@/components/CartProvider";
 import { PROVINCES, buildPaymentMethods, formatPKR, isValidPakPhone, shippingFor } from "@/lib/store";
+import { detectCardBrand, formatCardLabel, formatCardNumber } from "@/lib/card-utils";
 
-export default function CheckoutForm({ user, settings }) {
+export default function CheckoutForm({ user, savedCards = [], settings }) {
   const { items, ready, subtotal, clear, syncWithServer } = useCart();
   const router = useRouter();
   const paymentMethods = buildPaymentMethods(settings);
+
+  const defaultCard = savedCards.find((c) => c.isDefault) || savedCards[0] || null;
+  const hasCompleteAddress = Boolean(user?.address && user?.city && user?.province && isValidPakPhone(user?.phone));
+  const expressReady = Boolean(user && hasCompleteAddress && defaultCard);
 
   const [form, setForm] = useState({
     name: user?.name || "",
@@ -21,7 +26,17 @@ export default function CheckoutForm({ user, settings }) {
     postalCode: user?.postalCode || "",
     notes: "",
   });
-  const [method, setMethod] = useState("COD");
+
+  const [method, setMethod] = useState("CARD");
+  const [selectedCardId, setSelectedCardId] = useState(defaultCard ? String(defaultCard.id) : "new");
+  const [newCard, setNewCard] = useState({
+    holderName: user?.name || "",
+    number: "",
+    expMonth: "",
+    expYear: "",
+    cvv: "",
+  });
+  const [saveCard, setSaveCard] = useState(Boolean(user));
   const [paymentRef, setPaymentRef] = useState("");
   const [couponInput, setCouponInput] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState(null);
@@ -29,6 +44,8 @@ export default function CheckoutForm({ user, settings }) {
   const [couponBusy, setCouponBusy] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [expressBusy, setExpressBusy] = useState(false);
+  const [showFullForm, setShowFullForm] = useState(!expressReady);
 
   useEffect(() => {
     if (ready) syncWithServer();
@@ -36,6 +53,7 @@ export default function CheckoutForm({ user, settings }) {
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const selected = paymentMethods.find((m) => m.id === method);
+  const cardBrand = detectCardBrand(newCard.number);
 
   const discount = appliedCoupon ? appliedCoupon.discount : 0;
   const discountedSubtotal = Math.max(0, subtotal - discount);
@@ -65,12 +83,56 @@ export default function CheckoutForm({ user, settings }) {
     }
   }
 
+  async function runOneClickExpress() {
+    if (!defaultCard) return;
+    setError("");
+    setExpressBusy(true);
+    try {
+      const res = await fetch("/api/orders/express", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          paymentMethod: "CARD",
+          savedCardId: defaultCard.id,
+          couponCode: appliedCoupon?.code || "",
+          items: items.map((i) => ({
+            productId: i.id,
+            quantity: i.quantity,
+            variantLabel: i.variantLabel || null,
+            customText: i.customText || null,
+            customImage: i.customImage || null,
+          })),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setExpressBusy(false);
+        setShowFullForm(true);
+        return setError(data.error || "Express checkout could not complete.");
+      }
+      clear();
+      const qs = data.accessToken ? `?token=${encodeURIComponent(data.accessToken)}` : "";
+      router.push(`/order/${data.orderNo}${qs}`);
+    } catch {
+      setExpressBusy(false);
+      setError("Network error. Please try again.");
+    }
+  }
+
   async function submit(e) {
     e.preventDefault();
     setError("");
     if (!isValidPakPhone(form.phone)) return setError("Enter a valid Pakistani mobile number, e.g. 03001234567.");
-    if (selected.needsRef && paymentRef.trim().length < 4)
+    if (selected?.needsRef && paymentRef.trim().length < 4) {
       return setError(`Please enter your ${selected.label} transaction ID.`);
+    }
+
+    const usingSavedCard = method === "CARD" && selectedCardId !== "new";
+    if (method === "CARD" && !usingSavedCard) {
+      if (!newCard.holderName.trim() || newCard.number.replace(/\D/g, "").length < 13 || !newCard.expMonth || !newCard.expYear || newCard.cvv.length < 3) {
+        return setError("Please enter complete Visa, Mastercard, or PayPak card details.");
+      }
+    }
 
     setLoading(true);
     const res = await fetch("/api/orders", {
@@ -80,6 +142,9 @@ export default function CheckoutForm({ user, settings }) {
         ...form,
         paymentMethod: method,
         paymentRef,
+        savedCardId: usingSavedCard ? Number(selectedCardId) : null,
+        card: method === "CARD" && !usingSavedCard ? newCard : null,
+        saveCard: Boolean(user && method === "CARD" && !usingSavedCard && saveCard),
         couponCode: appliedCoupon?.code || "",
         items: items.map((i) => ({
           productId: i.id,
@@ -115,122 +180,296 @@ export default function CheckoutForm({ user, settings }) {
   }
 
   return (
-    <form className="cart-layout" onSubmit={submit} noValidate={false}>
+    <div className="cart-layout">
       <div className="checkout-steps">
+        {expressReady && (
+          <section className="panel express-banner" id="express-1click-banner">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "1rem", flexWrap: "wrap" }}>
+              <div>
+                <span className="eyebrow" style={{ color: "var(--brass-light)" }}>⚡ Instant 1-Click Checkout</span>
+                <h2 style={{ margin: "0.25rem 0 0.4rem", fontSize: "1.45rem", color: "#fff" }}>
+                  Pay in 1 click — no forms needed
+                </h2>
+                <p style={{ margin: 0, fontSize: "0.9rem", opacity: 0.88 }}>
+                  <strong>Deliver to:</strong> {user.address}, {user.city}, {user.province} · {user.phone}
+                  <br />
+                  <strong>Pay with:</strong> {formatCardLabel(defaultCard)} (Instant Auto-Confirmation)
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-brass"
+                onClick={runOneClickExpress}
+                disabled={expressBusy}
+                id="checkout-1click-btn"
+              >
+                {expressBusy ? "Authorizing…" : `⚡ 1-Click Pay ${formatPKR(total)}`}
+              </button>
+            </div>
+            <div style={{ marginTop: "0.85rem", display: "flex", gap: "1rem", flexWrap: "wrap", fontSize: "0.84rem" }}>
+              <button
+                type="button"
+                className="text-btn"
+                style={{ color: "var(--brass-light)" }}
+                onClick={() => setShowFullForm((v) => !v)}
+              >
+                {showFullForm ? "Hide full checkout form ↑" : "Change address, card, or payment method ↓"}
+              </button>
+              <Link href="/account#saved-cards" style={{ color: "var(--on-steel-muted)", textDecoration: "underline" }}>
+                Manage saved cards
+              </Link>
+            </div>
+          </section>
+        )}
+
         {!user && (
           <div className="demo-box">
-            Have an account?{" "}
+            Want <strong>1-Click Checkout</strong> on every order?{" "}
             <Link href="/login?next=/checkout" className="link">
-              Log in
+              Log in or Sign up
             </Link>{" "}
-            to auto-fill your saved address — or continue as a guest.
+            to save your card &amp; delivery address — or check out below as a guest.
           </div>
         )}
 
-        <section className="panel">
-          <h2 style={{ fontSize: "1.4rem" }}>1. Delivery details</h2>
-          <div className="form-grid">
-            <div className="field full">
-              <label htmlFor="co-name">Full name *</label>
-              <input id="co-name" className="input" required value={form.name} onChange={set("name")} autoComplete="name" />
-            </div>
-            <div className="field">
-              <label htmlFor="co-phone">Mobile number *</label>
-              <input
-                id="co-phone"
-                className="input"
-                required
-                inputMode="tel"
-                placeholder="03XX XXXXXXX"
-                value={form.phone}
-                onChange={set("phone")}
-                autoComplete="tel"
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="co-email">Email *</label>
-              <input id="co-email" className="input" type="email" required value={form.email} onChange={set("email")} autoComplete="email" />
-            </div>
-            <div className="field full">
-              <label htmlFor="co-address">Address *</label>
-              <input
-                id="co-address"
-                className="input"
-                required
-                placeholder="House #, street, block / sector, area"
-                value={form.address}
-                onChange={set("address")}
-                autoComplete="street-address"
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="co-city">City *</label>
-              <input id="co-city" className="input" required placeholder="e.g. Lahore" value={form.city} onChange={set("city")} list="pk-cities" />
-              <datalist id="pk-cities">
-                {["Lahore", "Karachi", "Islamabad", "Rawalpindi", "Faisalabad", "Multan", "Peshawar", "Quetta", "Sialkot", "Gujranwala", "Hyderabad", "Abbottabad"].map((c) => (
-                  <option key={c} value={c} />
-                ))}
-              </datalist>
-            </div>
-            <div className="field">
-              <label htmlFor="co-province">Province *</label>
-              <select id="co-province" className="select" value={form.province} onChange={set("province")}>
-                {PROVINCES.map((p) => (
-                  <option key={p}>{p}</option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="co-postal">Postal code</label>
-              <input id="co-postal" className="input" inputMode="numeric" value={form.postalCode} onChange={set("postalCode")} />
-            </div>
-            <div className="field full">
-              <label htmlFor="co-notes">Order notes</label>
-              <textarea
-                id="co-notes"
-                className="textarea"
-                placeholder="Delivery instructions, landmark, gift note, etc."
-                value={form.notes}
-                onChange={set("notes")}
-              />
-            </div>
-          </div>
-        </section>
-
-        <section className="panel">
-          <h2 style={{ fontSize: "1.4rem" }}>2. Payment method</h2>
-          <div className="pay-options" role="radiogroup">
-            {paymentMethods.map((m) => (
-              <label key={m.id} className={`pay-option ${method === m.id ? "selected" : ""}`} htmlFor={`pay-${m.id}`}>
-                <input
-                  type="radio"
-                  id={`pay-${m.id}`}
-                  name="payment"
-                  value={m.id}
-                  checked={method === m.id}
-                  onChange={() => setMethod(m.id)}
-                />
-                <div>
-                  <strong>{m.label}</strong>
-                  <p>{m.note}</p>
-                  {method === m.id && m.needsRef && (
-                    <div className="field">
-                      <label htmlFor="co-payref">Transaction ID (TID) *</label>
-                      <input
-                        id="co-payref"
-                        className="input"
-                        placeholder="e.g. 0123456789"
-                        value={paymentRef}
-                        onChange={(e) => setPaymentRef(e.target.value)}
-                      />
-                      <span className="hint">We verify your payment before dispatch — usually within a few hours.</span>
-                    </div>
-                  )}
+        {showFullForm && (
+          <form id="checkout-full-form" onSubmit={submit} style={{ display: "grid", gap: "1.25rem" }}>
+            <section className="panel">
+              <h2 style={{ fontSize: "1.4rem" }}>1. Delivery details</h2>
+              <div className="form-grid">
+                <div className="field full">
+                  <label htmlFor="co-name">Full name *</label>
+                  <input id="co-name" className="input" required value={form.name} onChange={set("name")} autoComplete="name" />
                 </div>
-              </label>
-            ))}
-          </div>
-        </section>
+                <div className="field">
+                  <label htmlFor="co-phone">Mobile number *</label>
+                  <input
+                    id="co-phone"
+                    className="input"
+                    required
+                    inputMode="tel"
+                    placeholder="03XX XXXXXXX"
+                    value={form.phone}
+                    onChange={set("phone")}
+                    autoComplete="tel"
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="co-email">Email (for order receipt &amp; tracking) *</label>
+                  <input id="co-email" className="input" type="email" required value={form.email} onChange={set("email")} autoComplete="email" />
+                </div>
+                <div className="field full">
+                  <label htmlFor="co-address">Address *</label>
+                  <input
+                    id="co-address"
+                    className="input"
+                    required
+                    placeholder="House #, street, block / sector, area"
+                    value={form.address}
+                    onChange={set("address")}
+                    autoComplete="street-address"
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="co-city">City *</label>
+                  <input id="co-city" className="input" required placeholder="e.g. Lahore" value={form.city} onChange={set("city")} list="pk-cities" />
+                  <datalist id="pk-cities">
+                    {["Lahore", "Karachi", "Islamabad", "Rawalpindi", "Faisalabad", "Multan", "Peshawar", "Quetta", "Sialkot", "Gujranwala", "Hyderabad", "Abbottabad"].map((c) => (
+                      <option key={c} value={c} />
+                    ))}
+                  </datalist>
+                </div>
+                <div className="field">
+                  <label htmlFor="co-province">Province *</label>
+                  <select id="co-province" className="select" value={form.province} onChange={set("province")}>
+                    {PROVINCES.map((p) => (
+                      <option key={p}>{p}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="co-postal">Postal code</label>
+                  <input id="co-postal" className="input" inputMode="numeric" value={form.postalCode} onChange={set("postalCode")} />
+                </div>
+                <div className="field full">
+                  <label htmlFor="co-notes">Order notes</label>
+                  <textarea
+                    id="co-notes"
+                    className="textarea"
+                    placeholder="Delivery instructions, landmark, gift note, etc."
+                    value={form.notes}
+                    onChange={set("notes")}
+                  />
+                </div>
+              </div>
+            </section>
+
+            <section className="panel">
+              <h2 style={{ fontSize: "1.4rem" }}>2. Payment method</h2>
+              <div className="pay-options" role="radiogroup">
+                {paymentMethods.map((m) => (
+                  <label key={m.id} className={`pay-option ${method === m.id ? "selected" : ""}`} htmlFor={`pay-${m.id}`}>
+                    <input
+                      type="radio"
+                      id={`pay-${m.id}`}
+                      name="payment"
+                      value={m.id}
+                      checked={method === m.id}
+                      onChange={() => setMethod(m.id)}
+                    />
+                    <div style={{ width: "100%" }}>
+                      <strong>{m.label}</strong>
+                      <p>{m.note}</p>
+
+                      {method === "CARD" && m.id === "CARD" && (
+                        <div style={{ display: "grid", gap: "0.75rem", marginTop: "0.75rem" }} onClick={(e) => e.stopPropagation()}>
+                          {savedCards.length > 0 && (
+                            <div style={{ display: "grid", gap: "0.45rem" }}>
+                              {savedCards.map((c) => (
+                                <label
+                                  key={c.id}
+                                  style={{
+                                    display: "flex",
+                                    alignItems: "center",
+                                    gap: "0.6rem",
+                                    padding: "0.6rem 0.75rem",
+                                    borderRadius: "var(--radius-sm)",
+                                    border: selectedCardId === String(c.id) ? "1.5px solid var(--brass)" : "1px solid var(--line)",
+                                    background: "var(--surface)",
+                                    cursor: "pointer",
+                                  }}
+                                >
+                                  <input
+                                    type="radio"
+                                    name="savedCard"
+                                    checked={selectedCardId === String(c.id)}
+                                    onChange={() => setSelectedCardId(String(c.id))}
+                                  />
+                                  <span style={{ fontWeight: 600 }}>{formatCardLabel(c)}</span>
+                                  {c.isDefault && <span className="badge badge-PAID" style={{ marginLeft: "auto" }}>Default</span>}
+                                </label>
+                              ))}
+                              <label
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  gap: "0.6rem",
+                                  padding: "0.55rem 0.75rem",
+                                  borderRadius: "var(--radius-sm)",
+                                  border: selectedCardId === "new" ? "1.5px solid var(--brass)" : "1px solid var(--line)",
+                                  cursor: "pointer",
+                                }}
+                              >
+                                <input
+                                  type="radio"
+                                  name="savedCard"
+                                  checked={selectedCardId === "new"}
+                                  onChange={() => setSelectedCardId("new")}
+                                />
+                                <span>+ Use a different Visa / Mastercard / PayPak card</span>
+                              </label>
+                            </div>
+                          )}
+
+                          {(savedCards.length === 0 || selectedCardId === "new") && (
+                            <div className="form-grid" style={{ paddingTop: "0.25rem" }}>
+                              <div className="field full">
+                                <label htmlFor="co-cc-name">Cardholder name *</label>
+                                <input
+                                  id="co-cc-name"
+                                  className="input"
+                                  placeholder="Name on card"
+                                  value={newCard.holderName}
+                                  onChange={(e) => setNewCard((c) => ({ ...c, holderName: e.target.value }))}
+                                  autoComplete="cc-name"
+                                />
+                              </div>
+                              <div className="field full">
+                                <label htmlFor="co-cc-num" style={{ display: "flex", justifyContent: "space-between" }}>
+                                  <span>Card number *</span>
+                                  {newCard.number.replace(/\D/g, "").length >= 1 && <span className="eyebrow">{cardBrand}</span>}
+                                </label>
+                                <input
+                                  id="co-cc-num"
+                                  className="input"
+                                  inputMode="numeric"
+                                  placeholder="4242 4242 4242 4242"
+                                  value={newCard.number}
+                                  onChange={(e) => setNewCard((c) => ({ ...c, number: formatCardNumber(e.target.value) }))}
+                                  autoComplete="cc-number"
+                                />
+                              </div>
+                              <div className="field">
+                                <label htmlFor="co-cc-mm">Expiry MM *</label>
+                                <input
+                                  id="co-cc-mm"
+                                  className="input"
+                                  inputMode="numeric"
+                                  maxLength={2}
+                                  placeholder="08"
+                                  value={newCard.expMonth}
+                                  onChange={(e) => setNewCard((c) => ({ ...c, expMonth: e.target.value.replace(/\D/g, "").slice(0, 2) }))}
+                                  autoComplete="cc-exp-month"
+                                />
+                              </div>
+                              <div className="field">
+                                <label htmlFor="co-cc-yy">Expiry YYYY *</label>
+                                <input
+                                  id="co-cc-yy"
+                                  className="input"
+                                  inputMode="numeric"
+                                  maxLength={4}
+                                  placeholder="2028"
+                                  value={newCard.expYear}
+                                  onChange={(e) => setNewCard((c) => ({ ...c, expYear: e.target.value.replace(/\D/g, "").slice(0, 4) }))}
+                                  autoComplete="cc-exp-year"
+                                />
+                              </div>
+                              <div className="field">
+                                <label htmlFor="co-cc-cvv">CVV *</label>
+                                <input
+                                  id="co-cc-cvv"
+                                  type="password"
+                                  className="input"
+                                  inputMode="numeric"
+                                  maxLength={4}
+                                  placeholder="•••"
+                                  value={newCard.cvv}
+                                  onChange={(e) => setNewCard((c) => ({ ...c, cvv: e.target.value.replace(/\D/g, "").slice(0, 4) }))}
+                                  autoComplete="cc-csc"
+                                />
+                              </div>
+                              {user && (
+                                <label className="field full" style={{ display: "flex", flexDirection: "row", alignItems: "center", gap: "0.5rem", cursor: "pointer" }}>
+                                  <input type="checkbox" checked={saveCard} onChange={(e) => setSaveCard(e.target.checked)} />
+                                  <span style={{ fontSize: "0.88rem" }}>Save this card securely for <strong>1-Click Checkout</strong> on future orders</span>
+                                </label>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {method === m.id && m.needsRef && (
+                        <div className="field" style={{ marginTop: "0.6rem" }}>
+                          <label htmlFor="co-payref">Transaction ID (TID) *</label>
+                          <input
+                            id="co-payref"
+                            className="input"
+                            placeholder="e.g. 0123456789"
+                            value={paymentRef}
+                            onChange={(e) => setPaymentRef(e.target.value)}
+                          />
+                          <span className="hint">We verify your transfer online and email your confirmation automatically.</span>
+                        </div>
+                      )}
+                    </div>
+                  </label>
+                ))}
+              </div>
+            </section>
+          </form>
+        )}
       </div>
 
       <aside className="panel summary">
@@ -259,7 +498,7 @@ export default function CheckoutForm({ user, settings }) {
             type="text"
             className="input"
             id="co-coupon"
-            placeholder="Promo code (e.g. WELCOME10)"
+            placeholder="Promo code"
             value={couponInput}
             onChange={(e) => setCouponInput(e.target.value)}
           />
@@ -311,13 +550,41 @@ export default function CheckoutForm({ user, settings }) {
             {error}
           </div>
         )}
-        <button type="submit" className="btn btn-brass btn-block" style={{ marginTop: "1.25rem" }} disabled={loading} id="place-order">
-          {loading ? "Placing order…" : `Place order · ${formatPKR(total)}`}
-        </button>
+        {showFullForm ? (
+          <button
+            type="submit"
+            form="checkout-full-form"
+            className="btn btn-brass btn-block"
+            style={{ marginTop: "1.25rem" }}
+            disabled={loading}
+            id="place-order"
+          >
+            {loading
+              ? "Processing…"
+              : method === "CARD"
+              ? `Pay instantly · ${formatPKR(total)}`
+              : `Place order · ${formatPKR(total)}`}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-brass btn-block"
+            style={{ marginTop: "1.25rem" }}
+            disabled={expressBusy}
+            onClick={runOneClickExpress}
+            id="place-order"
+          >
+            {expressBusy ? "Authorizing…" : `⚡ 1-Click Pay · ${formatPKR(total)}`}
+          </button>
+        )}
         <p className="hint" style={{ marginTop: "0.75rem", textAlign: "center" }}>
-          {method === "COD" ? "Pay in cash when your order arrives." : "Your order is confirmed once payment is verified."}
+          {method === "CARD"
+            ? "Instant card payment — order auto-confirms & email receipt sent immediately."
+            : method === "COD"
+            ? "Pay in cash when your order arrives."
+            : "Your order is verified & confirmed online with email updates."}
         </p>
       </aside>
-    </form>
+    </div>
   );
 }

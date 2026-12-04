@@ -2860,3 +2860,205 @@ p {
     padding: 0;
   }
 }
+
+
+/* ==========================================================================
+   1-Click Saved Cards Vault, Express Banner, Modals, Cart Drawer & Chat
+   ========================================================================== */
+
+.saved-card-tile {
+  background: linear-gradient(135deg, var(--steel) 0%, var(--steel-2) 100%);
+  color: var(--on-steel);
+  border: 1px solid var(--steel-line);
+  border-radius: var(--radius);
+  padding: 1rem 1.1rem;
+  display: grid;
+  gap: 0.45rem;
+  box-shadow: var(--shadow-sm);
+}
+
+.saved-card-brand {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--brass-light);
+}
+
+.saved-card-num {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.08rem;
+  letter-spacing: 0.1em;
+  color: #fff;
+}
+
+.express-banner {
+  background: linear-gradient(135deg, var(--steel) 0%, var(--steel-2) 100%);
+  color: var(--on-steel);
+  border-color: var(--brass);
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 13, 11, 0.62);
+  backdrop-filter: blur(4px);
+  z-index: 250;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  overflow-y: auto;
+}
+
+.modal-sheet {
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  width: 100%;
+  max-width: 560px;
+  max-height: 92vh;
+  overflow-y: auto;
+  padding: 1.5rem;
+  box-shadow: var(--shadow-lg);
+}
+
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 13, 11, 0.52);
+  backdrop-filter: blur(3px);
+  z-index: 240;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.cart-drawer {
+  width: min(420px, 100vw);
+  height: 100%;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+}
+
+.cart-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 1.05rem;
+}
+
+.ship-meter {
+  padding: 0.75rem 1.25rem;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+}
+
+.ship-meter-bar {
+  height: 6px;
+  background: var(--line);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.ship-meter-bar > div {
+  height: 100%;
+  background: var(--brass);
+  transition: width 0.35s var(--ease);
+}
+
+.cart-drawer-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 1rem 1.25rem;
+  display: grid;
+  gap: 0.85rem;
+  align-content: start;
+}
+
+.cart-drawer-foot {
+  padding: 1rem 1.25rem 1.25rem;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.msg-thread {
+  display: grid;
+  gap: 0.55rem;
+  max-height: 300px;
+  overflow-y: auto;
+  padding: 0.25rem 0;
+}
+
+.msg-bubble {
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+}
+
+.msg-bubble.from-admin {
+  background: hsl(37 44% 50% / 0.1);
+  border-color: hsl(37 44% 50% / 0.35);
+}
+
+.msg-bubble.from-customer {
+  background: var(--surface-2);
+}
+
+.action-queue {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 0.65rem;
+  margin-bottom: 1.5rem;
+}
+
+.action-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.75rem 0.95rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 0.84rem;
+  transition: border-color 0.2s var(--ease), transform 0.2s var(--ease);
+}
+
+.action-pill:hover {
+  border-color: var(--brass);
+  transform: translateY(-1px);
+}
+
+.action-pill strong {
+  font-size: 1.1rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+
+.action-pill.urgent {
+  border-color: var(--brass);
+  background: hsl(37 44% 50% / 0.08);
+}
+
+.action-pill.urgent strong {
+  background: var(--brass);
+  color: #fff;
+}
+
+@media print {
+  .no-print,
+  header.header,
+  footer.footer,
+  .toast,
+  .drawer-backdrop {
+    display: none !important;
+  }
+  body::before {
+    display: none !important;
+  }
+}

@@ -2,6 +2,8 @@ import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { parseProductInput } from "@/lib/catalog";
 import { ok, fail, readJson } from "@/lib/api";
+import { getStoreSettings } from "@/lib/settings";
+import { sendBackInStockEmail } from "@/lib/email";
 
 async function getId(ctx) {
   const { id } = await ctx.params;
@@ -26,7 +28,26 @@ export async function PUT(request, ctx) {
   if (error) return fail(error);
 
   try {
+    const previous = await prisma.product.findUnique({ where: { id }, select: { stock: true } });
+    if (!previous) return fail("Product not found.", 404);
+
     const product = await prisma.product.update({ where: { id }, data });
+
+    // Automated Back-in-Stock email alerts when stock transitions from 0 -> >0
+    if (previous.stock <= 0 && product.stock > 0 && product.active) {
+      const waiting = await prisma.stockAlert.findMany({ where: { productId: id, notified: false } });
+      if (waiting.length > 0) {
+        const settings = await getStoreSettings();
+        Promise.all(
+          waiting.map((alert) =>
+            sendBackInStockEmail(alert.email, product, alert.variantLabel, settings)
+              .then(() => prisma.stockAlert.update({ where: { id: alert.id }, data: { notified: true } }))
+              .catch(() => null)
+          )
+        ).catch(() => null);
+      }
+    }
+
     return ok({ product });
   } catch {
     return fail("Product not found.", 404);

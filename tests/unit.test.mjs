@@ -1,12 +1,15 @@
 /**
- * UNIT TEST SUITE — Metal Canvas E-Commerce Platform
+ * UNIT TEST SUITE — Metal Canvas Automated E-Commerce Platform
  * Covers every pure business-logic helper, parser, validator, CMS deep-merger,
- * pricing/shipping/coupon calculator, security URL guard, and rate limiter.
+ * pricing/shipping/coupon calculator, 1-click card vault (Luhn/PCI), SMTP diagnostics,
+ * security URL guard, and rate limiter.
  *
  * Run: npm run test:unit
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 
 import {
   DEFAULT_STORE,
@@ -15,6 +18,7 @@ import {
   CUSTOM_ITEM_TYPES,
   CUSTOM_FINISHES,
   CUSTOM_STATUSES,
+  courierTrackingUrl,
   shippingFor,
   formatPKR,
   buildPaymentMethods,
@@ -33,6 +37,15 @@ import {
 import { DEFAULT_SITE_CONTENT, THEME_PRESETS, mergeSiteContent } from "../lib/site-content-defaults.js";
 import { parseProductInput } from "../lib/catalog-validation.js";
 import { checkRateLimit, getClientIp, resetRateLimitKey } from "../lib/rate-limit-core.js";
+import {
+  detectCardBrand,
+  formatCardLabel,
+  formatCardNumber,
+  isValidExpiry,
+  isValidLuhn,
+  validateCardInput,
+} from "../lib/card-utils.js";
+import { diagnoseSmtpError, getSmtpStatus, resolveSiteUrl, resolveSmtpConfig } from "../lib/email-config.js";
 
 describe("Unit 1: Pricing, Currency & Shipping Module (lib/store.js)", () => {
   it("formats Pakistani Rupee amounts consistently", () => {
@@ -53,7 +66,7 @@ describe("Unit 1: Pricing, Currency & Shipping Module (lib/store.js)", () => {
   it("supports custom store shipping thresholds and fees from Admin Settings", () => {
     assert.equal(shippingFor(14999, 15000, 400), 400);
     assert.equal(shippingFor(15000, 15000, 400), 0);
-    assert.equal(shippingFor(1000, 0, 300), 0); // threshold 0 => always free
+    assert.equal(shippingFor(1000, 0, 300), 0);
   });
 });
 
@@ -62,13 +75,13 @@ describe("Unit 2: Promo / Coupon Discount Engine (lib/store.js)", () => {
     const c = { active: true, type: "PERCENT", value: 10, minOrder: 3000 };
     assert.equal(computeCouponDiscount(c, 10000), 1000);
     assert.equal(computeCouponDiscount(c, 4555), 456);
-    assert.equal(computeCouponDiscount(c, 2999), 0); // below minOrder
+    assert.equal(computeCouponDiscount(c, 2999), 0);
   });
 
   it("computes fixed PKR discount and never exceeds subtotal", () => {
     const c = { active: true, type: "FIXED", value: 500, minOrder: 0 };
     assert.equal(computeCouponDiscount(c, 5000), 500);
-    assert.equal(computeCouponDiscount(c, 300), 300); // capped at subtotal
+    assert.equal(computeCouponDiscount(c, 300), 300);
   });
 
   it("returns 0 for inactive or null coupons", () => {
@@ -87,39 +100,51 @@ describe("Unit 3: Pakistani Phone Validation & Normalization", () => {
 
   it("rejects invalid, landline, too-short, or non-numeric phone numbers", () => {
     assert.equal(isValidPakPhone(""), false);
-    assert.equal(isValidPakPhone("04235761234"), false); // Lahore landline, not mobile 03xx
-    assert.equal(isValidPakPhone("0300123456"), false); // 10 digits
-    assert.equal(isValidPakPhone("030012345678"), false); // 12 digits
+    assert.equal(isValidPakPhone("04235761234"), false);
+    assert.equal(isValidPakPhone("0300123456"), false);
+    assert.equal(isValidPakPhone("030012345678"), false);
     assert.equal(isValidPakPhone("0300abc4567"), false);
   });
 
-  it("normalizes local 03xx and +923xx to matching 923xx format for guest order tracking", () => {
+  it("normalizes local 03xx and +923xx to matching 923xx format for guest tracking", () => {
     assert.equal(normalizePakPhone("0300-1234567"), "923001234567");
     assert.equal(normalizePakPhone("+92 300 1234567"), "923001234567");
     assert.equal(normalizePakPhone("923001234567"), "923001234567");
   });
 });
 
-describe("Unit 4: Slugs, Constants & Payment Methods", () => {
+describe("Unit 4: Slugs, Constants, Couriers & Payment Methods (No JazzCash)", () => {
   it("slugifies category and product names cleanly", () => {
     assert.equal(slugify("Decorative Shelves"), "decorative-shelves");
     assert.equal(slugify("  Bismillah Calligraphy — Gold Frame! "), "bismillah-calligraphy-gold-frame");
     assert.equal(slugify("Stands & Tabletop Decor"), "stands-tabletop-decor");
   });
 
-  it("builds dynamic payment methods using Admin Store Settings", () => {
+  it("exposes ONLY Card (1-Click), COD, Easypaisa & Bank Transfer (NO JazzCash)", () => {
     const methods = buildPaymentMethods({
-      jazzcashNote: "Custom JC 0311-9999999",
       easypaisaNote: "Custom EP 0345-8888888",
       bankNote: "HBL IBAN PK00",
     });
-    assert.equal(methods.length, 4);
+    assert.deepEqual(
+      methods.map((m) => m.id),
+      ["CARD", "COD", "EASYPAISA", "BANK"]
+    );
+    assert.equal(methods.find((m) => m.id === "JAZZCASH"), undefined);
+    assert.equal(methods.find((m) => m.id === "CARD").instant, true);
     assert.equal(methods.find((m) => m.id === "COD").needsRef, false);
-    assert.equal(methods.find((m) => m.id === "JAZZCASH").note, "Custom JC 0311-9999999");
+    assert.equal(methods.find((m) => m.id === "EASYPAISA").note, "Custom EP 0345-8888888");
     assert.equal(methods.find((m) => m.id === "EASYPAISA").needsRef, true);
     assert.equal(methods.find((m) => m.id === "BANK").note, "HBL IBAN PK00");
+    assert.equal(paymentLabel("CARD"), "Credit / Debit Card");
     assert.equal(paymentLabel("COD"), "Cash on Delivery");
-    assert.equal(paymentLabel("UNKNOWN"), "UNKNOWN");
+  });
+
+  it("generates live courier tracking URLs for Pakistani couriers", () => {
+    assert.ok(courierTrackingUrl("TCS", "123456").includes("tcsexpress.com"));
+    assert.ok(courierTrackingUrl("Leopards", "LP-99").includes("leopardscourier.com"));
+    assert.ok(courierTrackingUrl("PostEx", "PX-11").includes("postex.pk"));
+    assert.equal(courierTrackingUrl("Lahore Rider", "123"), null);
+    assert.equal(courierTrackingUrl("TCS", ""), null);
   });
 
   it("exposes complete Pakistan provinces, order statuses & custom design studio lists", () => {
@@ -129,6 +154,8 @@ describe("Unit 4: Slugs, Constants & Payment Methods", () => {
     assert.ok(CUSTOM_FINISHES.includes("Steel + Solid Walnut Wood"));
     assert.deepEqual(CUSTOM_STATUSES, ["NEW", "QUOTED", "APPROVED", "IN_PRODUCTION", "COMPLETED", "DECLINED"]);
     assert.ok(DEFAULT_STORE.storeName);
+    assert.equal(DEFAULT_STORE.whatsapp, undefined);
+    assert.equal(DEFAULT_STORE.jazzcashNote, undefined);
   });
 });
 
@@ -153,15 +180,15 @@ describe("Unit 5: Gallery & Variant Parsing + Sanitization", () => {
       JSON.stringify([
         { label: "24 in · Gold", size: "24 in", finish: "Gold", price: 8900.4, comparePrice: 10500, stock: 5 },
         { label: "30 in · Black", size: "30 in", finish: "Black", price: 11000, comparePrice: 9000, stock: -3 },
-        { label: "", price: 5000, stock: 2 }, // invalid empty label
-        { label: "Free broken", price: 0, stock: 2 }, // invalid zero price
+        { label: "", price: 5000, stock: 2 },
+        { label: "Free broken", price: 0, stock: 2 },
       ])
     );
     assert.equal(variants.length, 2);
     assert.equal(variants[0].price, 8900);
     assert.equal(variants[0].comparePrice, 10500);
-    assert.equal(variants[1].comparePrice, null); // comparePrice <= price stripped!
-    assert.equal(variants[1].stock, 0); // negative stock clamped to 0!
+    assert.equal(variants[1].comparePrice, null);
+    assert.equal(variants[1].stock, 0);
   });
 });
 
@@ -255,7 +282,6 @@ describe("Unit 9: Sliding-Window Rate Limiter (lib/rate-limit-core.js)", () => {
     assert.equal(blocked.allowed, false);
     assert.ok(blocked.retryAfterSeconds >= 1);
 
-    // Different key remains unaffected
     assert.equal(checkRateLimit(k2, { limit: 2, windowMs: 10_000 }).allowed, true);
     resetRateLimitKey(k1);
     resetRateLimitKey(k2);
@@ -268,5 +294,101 @@ describe("Unit 9: Sliding-Window Rate Limiter (lib/rate-limit-core.js)", () => {
     assert.equal(getClientIp(req1), "203.0.113.5");
     assert.equal(getClientIp(req2), "198.51.100.7");
     assert.equal(getClientIp(req3), "local");
+  });
+});
+
+describe("Unit 10: 1-Click Card Vault & PCI Validation (lib/card-utils.js)", () => {
+  it("detects Visa, Mastercard, PayPak & UnionPay and formats card numbers", () => {
+    assert.equal(detectCardBrand("4242424242424242"), "Visa");
+    assert.equal(detectCardBrand("5555555555554444"), "Mastercard");
+    assert.equal(detectCardBrand("6221260000000001"), "UnionPay");
+    assert.equal(detectCardBrand("2205123456789012"), "PayPak");
+    assert.equal(formatCardNumber("4242424242424242"), "4242 4242 4242 4242");
+  });
+
+  it("validates Luhn checksum and expiry dates accurately", () => {
+    const now = new Date("2026-12-04T00:00:00Z");
+    assert.equal(isValidLuhn("4242 4242 4242 4242"), true);
+    assert.equal(isValidLuhn("4242 4242 4242 4243"), false);
+    assert.equal(isValidLuhn("1234"), false);
+    assert.equal(isValidExpiry(12, 2026, now), true);
+    assert.equal(isValidExpiry(1, 2029, now), true);
+    assert.equal(isValidExpiry(11, 2026, now), false);
+    assert.equal(isValidExpiry(13, 2029, now), false);
+  });
+
+  it("returns ONLY PCI-safe masked card metadata (never leaks PAN or CVV)", () => {
+    const now = new Date("2026-12-04T00:00:00Z");
+    const res = validateCardInput(
+      { holderName: "Hamza Idrees", number: "4242 4242 4242 4242", expMonth: "08", expYear: "28", cvv: "123" },
+      now
+    );
+    assert.equal(res.valid, true);
+    assert.equal(res.card.brand, "Visa");
+    assert.equal(res.card.last4, "4242");
+    assert.equal(res.card.expYear, 2028);
+    assert.equal(res.card.number, undefined);
+    assert.equal(res.card.cvv, undefined);
+    assert.equal(formatCardLabel(res.card), "Visa •••• 4242 (08/28)");
+
+    assert.ok(validateCardInput({ holderName: "H", number: "4242424242424242", expMonth: 8, expYear: 2028, cvv: "123" }, now).error);
+    assert.ok(validateCardInput({ holderName: "Hamza", number: "4242424242424242", expMonth: 8, expYear: 2028, cvv: "12" }, now).error);
+  });
+});
+
+describe("Unit 11: Live SMTP Email Config, Auto-TLS & Diagnostics (lib/email-config.js)", () => {
+  it("strips Gmail App Password spaces, auto-enables SSL on port 465, and masks secrets", () => {
+    const cfg = resolveSmtpConfig({
+      SMTP_HOST: "  smtp.gmail.com  ",
+      SMTP_PORT: "465",
+      SMTP_USER: " owner@gmail.com ",
+      SMTP_PASS: "abcd efgh ijkl mnop",
+      NODE_ENV: "production",
+    });
+    assert.equal(cfg.configured, true);
+    assert.equal(cfg.host, "smtp.gmail.com");
+    assert.equal(cfg.port, 465);
+    assert.equal(cfg.secure, true);
+    assert.equal(cfg.pass, "abcdefghijklmnop");
+    assert.equal(cfg.siteUrl, "https://www.metalcanvas.me");
+
+    const safeStatus = getSmtpStatus({
+      SMTP_HOST: "smtp.gmail.com",
+      SMTP_PORT: "587",
+      SMTP_USER: "owner@gmail.com",
+      SMTP_PASS: "secret-password",
+    });
+    assert.equal(safeStatus.configured, true);
+    assert.equal(safeStatus.secure, false);
+    assert.equal(safeStatus.userMasked, "ow***@gmail.com");
+    assert.equal(safeStatus.pass, undefined);
+  });
+
+  it("reports missing vars & actionable SMTP error hints cleanly", () => {
+    const status = getSmtpStatus({});
+    assert.equal(status.configured, false);
+    assert.deepEqual(status.missingVars, ["SMTP_HOST", "SMTP_USER", "SMTP_PASS"]);
+    assert.equal(resolveSiteUrl({ NODE_ENV: "production" }), "https://www.metalcanvas.me");
+    assert.ok(diagnoseSmtpError({ code: "EAUTH", message: "535 BadCredentials" }).includes("App Password"));
+    assert.ok(diagnoseSmtpError({ message: "wrong version number" }, { port: 465 }).includes("TLS mismatch"));
+  });
+});
+
+describe("Unit 12: Zero-WhatsApp & Zero-JazzCash Storefront Compliance", () => {
+  it("has zero wa.me, WhatsApp, or JazzCash references in core app/lib/components source files", () => {
+    const checkDirs = ["app", "components", "lib"];
+    const matches = [];
+    function walk(dir) {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (/\.(js|jsx|mjs)$/.test(entry.name)) {
+          const text = fs.readFileSync(full, "utf8");
+          if (/whatsapp|wa\.me|jazzcash/i.test(text)) matches.push(full);
+        }
+      }
+    }
+    for (const d of checkDirs) walk(path.resolve(process.cwd(), d));
+    assert.deepEqual(matches, [], `Unexpected WhatsApp/JazzCash references found in: ${matches.join(", ")}`);
   });
 });

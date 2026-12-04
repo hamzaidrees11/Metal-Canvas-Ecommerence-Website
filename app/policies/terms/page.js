@@ -22,7 +22,7 @@ export default async function TermsPage() {
         </p>
         <h2>Custom orders</h2>
         <p>
-          Custom orders require proof approval on WhatsApp before laser cutting begins. Please review spellings, numbers, and dimensions carefully before approving your proof.
+          Custom orders require online proof approval on the website before laser cutting begins. Please review spellings, numbers, and dimensions carefully before approving your proof.
         </p>
         <h2>Intellectual property</h2>
         <p>

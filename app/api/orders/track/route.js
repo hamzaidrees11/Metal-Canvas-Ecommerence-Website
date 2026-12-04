@@ -14,9 +14,12 @@ export async function POST(request) {
 
   if (!cleanNo || !cleanContact) return fail("Please enter both your Order/Request Number and Phone or Email.");
 
-  // Support tracking Custom Design Requests (CR-...) directly on /track!
+  // Support tracking & managing Custom Design Requests (CR-...) directly on /track!
   if (cleanNo.startsWith("CR-")) {
-    const cr = await prisma.customRequest.findUnique({ where: { requestNo: cleanNo } });
+    const cr = await prisma.customRequest.findUnique({
+      where: { requestNo: cleanNo },
+      include: { messages: { orderBy: { createdAt: "asc" } } },
+    });
     if (!cr) return fail("No custom design request matched those details. Check your Request Number and phone/email.", 404);
     const emailMatch = cleanContact.toLowerCase() === cr.email.toLowerCase();
     const phoneMatch = normalizePakPhone(cleanContact) === normalizePakPhone(cr.phone);
@@ -34,9 +37,19 @@ export async function POST(request) {
         finish: cr.finish,
         quantity: cr.quantity,
         description: cr.description,
+        proofImage: cr.proofImage,
         status: cr.status,
         quotedPrice: cr.quotedPrice,
         adminNotes: cr.adminNotes,
+        paymentMethod: cr.paymentMethod,
+        paymentRef: cr.paymentRef,
+        paymentStatus: cr.paymentStatus,
+        cardBrand: cr.cardBrand,
+        cardLast4: cr.cardLast4,
+        paidAmount: cr.paidAmount,
+        courier: cr.courier,
+        trackingNo: cr.trackingNo,
+        messages: cr.messages,
         createdAt: cr.createdAt,
       },
     });
@@ -65,7 +78,11 @@ export async function POST(request) {
       address: order.address,
       paymentMethod: order.paymentMethod,
       paymentStatus: order.paymentStatus,
+      paymentRef: order.paymentRef,
+      cardBrand: order.cardBrand,
+      cardLast4: order.cardLast4,
       status: order.status,
+      canCancel: order.status === "PENDING",
       courier: order.courier,
       trackingNo: order.trackingNo,
       couponCode: order.couponCode,

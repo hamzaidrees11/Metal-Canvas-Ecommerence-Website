@@ -4,6 +4,8 @@ import { createSession } from "@/lib/auth";
 import { ok, fail, readJson } from "@/lib/api";
 import { isValidPakPhone } from "@/lib/store";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { getStoreSettings } from "@/lib/settings";
+import { sendWelcomeEmail } from "@/lib/email";
 
 export async function POST(request) {
   try {
@@ -32,6 +34,9 @@ export async function POST(request) {
     });
 
     await createSession(user);
+    getStoreSettings()
+      .then((settings) => sendWelcomeEmail(user, settings))
+      .catch(() => null);
     return ok({ user: { id: user.id, name: user.name, email: user.email, role: user.role } }, 201);
   } catch (err) {
     console.error("[register error]", err?.message || err);

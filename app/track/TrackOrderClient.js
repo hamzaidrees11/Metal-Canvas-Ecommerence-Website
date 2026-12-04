@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { formatPKR, paymentLabel } from "@/lib/store";
+import Link from "next/link";
+import { courierTrackingUrl, formatPKR, paymentLabel } from "@/lib/store";
+import CustomRequestOnlinePanel from "@/components/CustomRequestOnlinePanel";
 
 const ORDER_STEPS = [
   { key: "PENDING", label: "Order Received", desc: "Awaiting confirmation" },
@@ -10,21 +12,20 @@ const ORDER_STEPS = [
   { key: "DELIVERED", label: "Delivered", desc: "Enjoy your art" },
 ];
 
-const CUSTOM_STEPS = [
-  { key: "NEW", label: "Brief Received", desc: "Reviewing specs" },
-  { key: "QUOTED", label: "Quote Sent", desc: "PKR price & proof" },
-  { key: "APPROVED", label: "Approved", desc: "Ready to craft" },
-  { key: "IN_PRODUCTION", label: "In Workshop", desc: "Cutting & welding" },
-  { key: "COMPLETED", label: "Completed", desc: "Ready / dispatched" },
-];
-
-export default function TrackOrderClient({ initialOrderNo = "" }) {
+export default function TrackOrderClient({
+  initialOrderNo = "",
+  initialContact = "",
+  savedCards = [],
+  settings = {},
+  loggedIn = false,
+}) {
   const [orderNo, setOrderNo] = useState(initialOrderNo);
-  const [contact, setContact] = useState("");
+  const [contact, setContact] = useState(initialContact);
   const [order, setOrder] = useState(null);
   const [customReq, setCustomReq] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [cancelBusy, setCancelBusy] = useState(false);
 
   async function lookup(e) {
     e.preventDefault();
@@ -51,8 +52,29 @@ export default function TrackOrderClient({ initialOrderNo = "" }) {
     }
   }
 
+  async function cancelPendingOrder() {
+    if (!order || !confirm(`Cancel pending order ${order.orderNo}? Inventory will be released immediately.`)) return;
+    setCancelBusy(true);
+    setError("");
+    try {
+      const res = await fetch("/api/orders/cancel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderNo: order.orderNo, contact }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Could not cancel order.");
+        return;
+      }
+      setOrder((prev) => ({ ...prev, status: "CANCELLED", canCancel: false }));
+    } finally {
+      setCancelBusy(false);
+    }
+  }
+
   const currentOrderIdx = order ? ORDER_STEPS.findIndex((s) => s.key === order.status) : -1;
-  const currentCustomIdx = customReq ? CUSTOM_STEPS.findIndex((s) => s.key === customReq.status) : -1;
+  const courierLink = order ? courierTrackingUrl(order.courier, order.trackingNo) : null;
 
   return (
     <div style={{ paddingBottom: "3rem", display: "grid", gap: "1.5rem" }}>
@@ -92,60 +114,14 @@ export default function TrackOrderClient({ initialOrderNo = "" }) {
       </form>
 
       {customReq && (
-        <div className="panel" style={{ display: "grid", gap: "1.25rem" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem" }}>
-            <div>
-              <span className="eyebrow">Custom Design {customReq.requestNo}</span>
-              <h2 style={{ margin: "0.25rem 0 0", fontSize: "1.5rem" }}>{customReq.itemType}</h2>
-              <div className="muted" style={{ fontSize: "0.86rem" }}>
-                {customReq.name} · {customReq.city} · Submitted{" "}
-                {new Date(customReq.createdAt).toLocaleDateString("en-PK", { day: "numeric", month: "short", year: "numeric" })}
-              </div>
-            </div>
-            <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
-              <span className={`badge badge-${customReq.status}`}>{customReq.status.replace("_", " ")}</span>
-              {customReq.quotedPrice ? <strong className="price">Quote: {formatPKR(customReq.quotedPrice)}</strong> : null}
-            </div>
-          </div>
-
-          {customReq.status === "DECLINED" ? (
-            <div className="alert alert-error">This custom design request was declined or closed. Contact us on WhatsApp to revise specs.</div>
-          ) : (
-            <div className="timeline" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))" }}>
-              {CUSTOM_STEPS.map((step, idx) => (
-                <div key={step.key} className={`timeline-step ${idx <= currentCustomIdx ? "done" : ""}`}>
-                  <strong>{step.label}</strong>
-                  <span>{step.desc}</span>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <div className="order-meta">
-            <div>
-              <dt>Dimensions</dt>
-              <dd>{customReq.dimensions || "To be advised"}</dd>
-            </div>
-            <div>
-              <dt>Finish</dt>
-              <dd>{customReq.finish || "Standard"}</dd>
-            </div>
-            <div>
-              <dt>Quantity</dt>
-              <dd>{customReq.quantity}</dd>
-            </div>
-          </div>
-
-          <div className="demo-box">
-            <strong>Your design brief:</strong> {customReq.description}
-          </div>
-
-          {customReq.adminNotes && (
-            <div className="alert alert-success">
-              <strong>Workshop quote note:</strong> {customReq.adminNotes}
-            </div>
-          )}
-        </div>
+        <CustomRequestOnlinePanel
+          initialRequest={customReq}
+          contact={contact}
+          savedCards={savedCards}
+          settings={settings}
+          loggedIn={loggedIn}
+          onUpdated={(next) => setCustomReq(next)}
+        />
       )}
 
       {order && (
@@ -159,14 +135,22 @@ export default function TrackOrderClient({ initialOrderNo = "" }) {
                 {order.city}, {order.province}
               </div>
             </div>
-            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "center" }}>
               <span className={`badge badge-${order.paymentStatus}`}>{order.paymentStatus.replace("_", " ")}</span>
               <span className={`badge badge-${order.status}`}>{order.status}</span>
+              {order.canCancel && (
+                <button type="button" className="btn btn-danger btn-sm" disabled={cancelBusy} onClick={cancelPendingOrder}>
+                  {cancelBusy ? "Cancelling…" : "Cancel order"}
+                </button>
+              )}
             </div>
           </div>
 
           {order.status === "CANCELLED" ? (
-            <div className="alert alert-error">This order was cancelled. Contact us on WhatsApp if you need help.</div>
+            <div className="alert alert-error">
+              This order was cancelled. Need help?{" "}
+              <Link href="/contact" className="link">Submit a support message online</Link>.
+            </div>
           ) : (
             <div className="timeline">
               {ORDER_STEPS.map((step, idx) => (
@@ -182,6 +166,14 @@ export default function TrackOrderClient({ initialOrderNo = "" }) {
             <div className="demo-box">
               <strong>Courier dispatch:</strong> {order.courier || "Courier"} · Tracking #{" "}
               <strong>{order.trackingNo}</strong>
+              {courierLink && (
+                <>
+                  {" · "}
+                  <a href={courierLink} target="_blank" rel="noreferrer" className="link">
+                    Track live with {order.courier} ↗
+                  </a>
+                </>
+              )}
             </div>
           )}
 
@@ -206,7 +198,10 @@ export default function TrackOrderClient({ initialOrderNo = "" }) {
           <div style={{ borderTop: "1px solid var(--line)", paddingTop: "0.75rem" }}>
             <div className="summary-row">
               <span>Payment method</span>
-              <span>{paymentLabel(order.paymentMethod)}</span>
+              <span>
+                {paymentLabel(order.paymentMethod)}
+                {order.cardLast4 ? ` (${order.cardBrand || "Card"} •••• ${order.cardLast4})` : ""}
+              </span>
             </div>
             {order.discount > 0 && (
               <div className="summary-row" style={{ color: "var(--success)" }}>

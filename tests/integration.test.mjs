@@ -220,7 +220,7 @@ describe("Integration 5: Auth, Checkout, Tracking, Custom Studio & Reviews Input
       400
     );
     assert.equal(
-      (await api("/api/orders", { method: "POST", body: JSON.stringify({ ...baseOrder, paymentMethod: "JAZZCASH", paymentRef: "" }) })).status,
+      (await api("/api/orders", { method: "POST", body: JSON.stringify({ ...baseOrder, paymentMethod: "EASYPAISA", paymentRef: "" }) })).status,
       400
     );
   });

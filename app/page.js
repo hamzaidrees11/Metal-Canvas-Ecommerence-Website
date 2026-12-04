@@ -280,17 +280,15 @@ export default async function HomePage() {
                   {content.ctaBand.buttonText}
                 </Link>
               )}
-              {content.ctaBand.showWhatsapp && (
-                <a
+              {content.ctaBand.showTrackButton !== false && (
+                <Link
                   className="btn btn-ghost"
                   style={{ color: "#fff", borderColor: "rgba(255,255,255,0.35)" }}
-                  href={`https://wa.me/${settings.whatsapp}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  id="cta-whatsapp"
+                  href="/track"
+                  id="cta-track"
                 >
-                  Chat on WhatsApp
-                </a>
+                  Track Order &amp; Quotes
+                </Link>
               )}
             </div>
           </div>

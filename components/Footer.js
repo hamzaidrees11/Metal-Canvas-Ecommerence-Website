@@ -36,11 +36,12 @@ export default async function Footer() {
             </ul>
           </div>
           <div>
-            <h4>Custom &amp; Help</h4>
+            <h4>Custom &amp; Self-Service</h4>
             <ul>
               <li><Link href="/custom-design">Custom Design Studio</Link></li>
               <li><Link href="/shop?category=custom">Custom Catalog</Link></li>
-              <li><Link href="/track">Track my order</Link></li>
+              <li><Link href="/track">Track &amp; manage orders</Link></li>
+              <li><Link href="/account">1-Click cards &amp; account</Link></li>
               <li><Link href="/about">About our workshop</Link></li>
               <li><Link href="/faq">FAQs</Link></li>
               <li><Link href="/policies/shipping">Shipping policy</Link></li>
@@ -50,19 +51,18 @@ export default async function Footer() {
             </ul>
           </div>
           <div>
-            <h4>Contact</h4>
+            <h4>Online Support</h4>
             <ul>
               <li>{settings.city}</li>
-              <li>
-                <a href={`https://wa.me/${settings.whatsapp}`} target="_blank" rel="noreferrer">
-                  WhatsApp {settings.phone}
-                </a>
-              </li>
+              <li>{settings.phone}</li>
               <li>
                 <a href={`mailto:${settings.email}`}>{settings.email}</a>
               </li>
               <li>
-                <Link href="/contact">General contact form →</Link>
+                <Link href="/contact">Online support form →</Link>
+              </li>
+              <li>
+                <Link href="/track">Track / approve quotes →</Link>
               </li>
             </ul>
           </div>
@@ -72,8 +72,8 @@ export default async function Footer() {
             © {new Date().getFullYear()} {settings.storeName}. {content.footer.copyrightNote}
           </span>
           <div className="pay-pills" aria-label="Payment methods">
+            <span>1-Click Card</span>
             <span>Cash on Delivery</span>
-            <span>JazzCash</span>
             <span>Easypaisa</span>
             <span>Bank Transfer</span>
           </div>

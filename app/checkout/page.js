@@ -1,3 +1,4 @@
+import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { getStoreSettings } from "@/lib/settings";
 import CheckoutForm from "./CheckoutForm";
@@ -7,12 +8,20 @@ export const metadata = { title: "Checkout" };
 
 export default async function CheckoutPage() {
   const [user, settings] = await Promise.all([getCurrentUser(), getStoreSettings()]);
+  const savedCards = user
+    ? await prisma.savedCard.findMany({
+        where: { userId: user.id },
+        select: { id: true, holderName: true, brand: true, last4: true, expMonth: true, expYear: true, isDefault: true },
+        orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }],
+      })
+    : [];
+
   return (
     <div className="container">
       <header className="page-head">
-        <span className="eyebrow">Secure checkout</span>
+        <span className="eyebrow">1-Click &amp; Secure Checkout</span>
         <h1 style={{ marginTop: "0.5rem" }}>Checkout</h1>
-        <p className="lead">Delivery anywhere in Pakistan. Pay cash on delivery or via JazzCash, Easypaisa or bank transfer.</p>
+        <p className="lead">Delivery anywhere in Pakistan. Pay instantly with 1-Click Card, Cash on Delivery, Easypaisa, or Bank Transfer.</p>
       </header>
       <CheckoutForm
         user={
@@ -28,6 +37,7 @@ export default async function CheckoutPage() {
               }
             : null
         }
+        savedCards={savedCards}
         settings={settings}
       />
     </div>

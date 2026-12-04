@@ -18,7 +18,11 @@ export default async function AdminMessagesPage() {
         </div>
       </div>
       <AdminMessagesClient
-        messages={messages.map((m) => ({ ...m, createdAt: m.createdAt.toISOString() }))}
+        messages={messages.map((m) => ({
+          ...m,
+          createdAt: m.createdAt.toISOString(),
+          repliedAt: m.repliedAt ? m.repliedAt.toISOString() : null,
+        }))}
       />
     </>
   );

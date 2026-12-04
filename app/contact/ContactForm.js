@@ -36,7 +36,7 @@ export default function ContactForm() {
           <input id="ct-name" className="input" required value={form.name} onChange={set("name")} />
         </div>
         <div className="field">
-          <label htmlFor="ct-phone">WhatsApp / Mobile</label>
+          <label htmlFor="ct-phone">Mobile number</label>
           <input id="ct-phone" className="input" placeholder="03XX XXXXXXX" value={form.phone} onChange={set("phone")} />
         </div>
         <div className="field full">

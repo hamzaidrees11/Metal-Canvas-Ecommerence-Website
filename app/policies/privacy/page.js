@@ -19,7 +19,8 @@ export default async function PrivacyPolicyPage() {
         <h2>How we use your data</h2>
         <ul>
           <li>To craft, verify payment for, and deliver your orders through Pakistani courier partners.</li>
-          <li>To send order status updates, tracking numbers, and WhatsApp proofs for custom pieces.</li>
+          <li>To send automated order status emails, live courier tracking numbers, and online digital proofs for custom pieces.</li>
+          <li>Saved payment cards are stored using PCI-safe masked tokens only (brand, last 4 digits, expiry) — full card numbers and CVV codes are never stored.</li>
           <li>We never sell or rent your phone number, email, or address to third-party marketers.</li>
         </ul>
         <h2>Cookies &amp; security</h2>

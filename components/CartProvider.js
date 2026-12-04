@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { FREE_SHIPPING_THRESHOLD, SHIPPING_FEE, shippingFor } from "@/lib/store";
+import { FREE_SHIPPING_THRESHOLD, SHIPPING_FEE, formatPKR, shippingFor } from "@/lib/store";
 
 const CartContext = createContext(null);
 const KEY = "mc_cart_v2";
@@ -79,8 +79,12 @@ export function CartProvider({ children, shippingThreshold = FREE_SHIPPING_THRES
   const items = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   const ready = useSyncExternalStore(subscribeReady, () => true, () => false);
   const [toast, setToast] = useState(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [shipCfg, setShipCfg] = useState({ threshold: shippingThreshold, fee: shippingFee });
   const timer = useRef(null);
+
+  const openDrawer = useCallback(() => setDrawerOpen(true), []);
+  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
 
   const add = useCallback((product, quantity = 1) => {
     const entry = {
@@ -114,7 +118,7 @@ export function CartProvider({ children, shippingThreshold = FREE_SHIPPING_THRES
       image: entry.image,
     });
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => setToast(null), 2800);
+    timer.current = setTimeout(() => setToast(null), 3200);
   }, []);
 
   const update = useCallback((keyOrId, quantity) => {
@@ -165,11 +169,13 @@ export function CartProvider({ children, shippingThreshold = FREE_SHIPPING_THRES
     }
   }, [replaceAll]);
 
-  const value = useMemo(() => {
-    const count = items.reduce((n, i) => n + i.quantity, 0);
-    const subtotal = items.reduce((n, i) => n + i.price * i.quantity, 0);
-    const shipping = shippingFor(subtotal, shipCfg.threshold, shipCfg.fee);
-    return {
+  const count = items.reduce((n, i) => n + i.quantity, 0);
+  const subtotal = items.reduce((n, i) => n + i.price * i.quantity, 0);
+  const shipping = shippingFor(subtotal, shipCfg.threshold, shipCfg.fee);
+  const total = subtotal + shipping;
+
+  const value = useMemo(
+    () => ({
       items,
       ready,
       count,
@@ -177,27 +183,133 @@ export function CartProvider({ children, shippingThreshold = FREE_SHIPPING_THRES
       shipping,
       shippingThreshold: shipCfg.threshold,
       shippingFee: shipCfg.fee,
-      total: subtotal + shipping,
+      total,
+      drawerOpen,
+      openDrawer,
+      closeDrawer,
       add,
       update,
       remove,
       clear,
       syncWithServer,
-    };
-  }, [items, ready, shipCfg, add, update, remove, clear, syncWithServer]);
+    }),
+    [items, ready, count, subtotal, shipping, total, shipCfg, drawerOpen, openDrawer, closeDrawer, add, update, remove, clear, syncWithServer]
+  );
+
+  const freeRemaining = Math.max(0, shipCfg.threshold - subtotal);
+  const freePct = shipCfg.threshold > 0 ? Math.min(100, Math.round((subtotal / shipCfg.threshold) * 100)) : 100;
 
   return (
     <CartContext.Provider value={value}>
       {children}
-      {toast && (
+
+      {toast && !drawerOpen && (
         <div className="toast" role="status" aria-live="polite">
           <img src={toast.image} alt="" />
           <span>
             Added <strong>{toast.name}</strong>
-            <Link href="/cart" id="toast-view-cart">
-              View cart →
-            </Link>
+            <button
+              type="button"
+              className="text-btn"
+              id="toast-view-cart"
+              style={{ color: "var(--brass-light)", marginLeft: "0.45rem" }}
+              onClick={() => {
+                setToast(null);
+                setDrawerOpen(true);
+              }}
+            >
+              Quick checkout →
+            </button>
           </span>
+        </div>
+      )}
+
+      {drawerOpen && (
+        <div className="drawer-backdrop" role="dialog" aria-modal="true" aria-label="Shopping cart" onClick={closeDrawer}>
+          <aside className="cart-drawer" onClick={(e) => e.stopPropagation()}>
+            <div className="cart-drawer-head">
+              <strong>Your Cart ({count})</strong>
+              <button type="button" className="icon-btn" onClick={closeDrawer} aria-label="Close cart">
+                ✕
+              </button>
+            </div>
+
+            {shipCfg.threshold > 0 && items.length > 0 && (
+              <div className="ship-meter">
+                <div style={{ fontSize: "0.82rem", marginBottom: "0.35rem" }}>
+                  {freeRemaining === 0 ? (
+                    <strong style={{ color: "var(--success)" }}>🎉 FREE nationwide delivery unlocked!</strong>
+                  ) : (
+                    <>Add <strong>{formatPKR(freeRemaining)}</strong> more for <strong>FREE delivery</strong></>
+                  )}
+                </div>
+                <div className="ship-meter-bar">
+                  <div style={{ width: `${freePct}%` }} />
+                </div>
+              </div>
+            )}
+
+            <div className="cart-drawer-body">
+              {items.length === 0 ? (
+                <div style={{ textAlign: "center", padding: "3rem 1rem" }}>
+                  <p className="muted">Your cart is empty.</p>
+                  <Link href="/shop" className="btn btn-sm" onClick={closeDrawer}>
+                    Explore designs
+                  </Link>
+                </div>
+              ) : (
+                items.map((it) => (
+                  <div className="mini-line" key={it.key} style={{ paddingBottom: "0.75rem", borderBottom: "1px solid var(--line)" }}>
+                    <div className="thumb">
+                      <img src={it.image} alt="" />
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <Link href={`/product/${it.slug}`} onClick={closeDrawer} style={{ fontWeight: 600, fontSize: "0.9rem" }}>
+                        {it.name}
+                      </Link>
+                      {it.variantLabel && <div className="muted" style={{ fontSize: "0.78rem" }}>{it.variantLabel}</div>}
+                      <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginTop: "0.35rem" }}>
+                        <div className="qty" style={{ transform: "scale(0.86)", transformOrigin: "left" }}>
+                          <button type="button" onClick={() => update(it.key, it.quantity - 1)} aria-label="Decrease">−</button>
+                          <span>{it.quantity}</span>
+                          <button type="button" onClick={() => update(it.key, it.quantity + 1)} aria-label="Increase">+</button>
+                        </div>
+                        <button type="button" className="text-btn" style={{ fontSize: "0.78rem" }} onClick={() => remove(it.key)}>
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                    <strong className="price" style={{ fontSize: "0.9rem" }}>
+                      {formatPKR(it.price * it.quantity)}
+                    </strong>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {items.length > 0 && (
+              <div className="cart-drawer-foot">
+                <div className="summary-row">
+                  <span>Subtotal</span>
+                  <span>{formatPKR(subtotal)}</span>
+                </div>
+                <div className="summary-row">
+                  <span>Delivery</span>
+                  <span>{shipping === 0 ? "Free" : formatPKR(shipping)}</span>
+                </div>
+                <div className="summary-row summary-total" style={{ marginBottom: "0.85rem" }}>
+                  <span>Total</span>
+                  <span>{formatPKR(total)}</span>
+                </div>
+                <Link href="/checkout" className="btn btn-brass btn-block" onClick={closeDrawer}>
+                  ⚡ 1-Click Checkout · {formatPKR(total)}
+                </Link>
+                <Link href="/cart" className="btn btn-ghost btn-block btn-sm" style={{ marginTop: "0.5rem" }} onClick={closeDrawer}>
+                  Open full cart page
+                </Link>
+              </div>
+            )}
+          </aside>
         </div>
       )}
     </CartContext.Provider>

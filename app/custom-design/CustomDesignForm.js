@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { CUSTOM_FINISHES, CUSTOM_ITEM_TYPES, isValidPakPhone } from "@/lib/store";
 
-export default function CustomDesignForm({ user, settings, initialType = "" }) {
+export default function CustomDesignForm({ user, initialType = "" }) {
   const [form, setForm] = useState({
     itemType: CUSTOM_ITEM_TYPES.includes(initialType) ? initialType : CUSTOM_ITEM_TYPES[0],
     dimensions: "",
@@ -65,33 +65,22 @@ export default function CustomDesignForm({ user, settings, initialType = "" }) {
   }
 
   if (created) {
-    const waText = [
-      `Assalam-o-Alaikum! Custom Design Request ${created.requestNo}`,
-      `Item: ${created.itemType}`,
-      created.dimensions ? `Size: ${created.dimensions}` : "",
-      `Finish: ${created.finish}`,
-      `Qty: ${created.quantity} · City: ${created.city}`,
-      `Notes: ${created.description}`,
-    ]
-      .filter(Boolean)
-      .join("\n");
-
     return (
       <div className="panel" style={{ maxWidth: 680, margin: "0 auto 3rem", textAlign: "center", display: "grid", gap: "1rem", padding: "2.25rem" }}>
         <span className="eyebrow">Request {created.requestNo} received</span>
         <h2 style={{ margin: 0, fontSize: "2rem" }}>Shukriya, {created.name.split(" ")[0]}!</h2>
         <p className="lead" style={{ margin: 0 }}>
-          Our Lahore workshop has received your custom <strong>{created.itemType}</strong> brief. We&apos;ll prepare your digital mockup &amp; price quote and message you on WhatsApp (<strong>{created.phone}</strong>) within 24 hours.
+          Our Lahore workshop has received your custom <strong>{created.itemType}</strong> brief. We&apos;ll upload your digital mockup &amp; PKR quote directly on the website and notify you by email (<strong>{created.email}</strong>) within 24 hours — so you can review, approve, message us, and pay online in 1 click.
         </p>
         <div style={{ display: "flex", gap: "0.75rem", justifyContent: "center", flexWrap: "wrap", marginTop: "0.5rem" }}>
-          <a
-            href={`https://wa.me/${settings.whatsapp}?text=${encodeURIComponent(waText)}`}
-            target="_blank"
-            rel="noreferrer"
-            className="btn btn-brass"
-          >
-            Fast-track on WhatsApp
-          </a>
+          <Link href={`/track?orderNo=${encodeURIComponent(created.requestNo)}`} className="btn btn-brass">
+            Track &amp; Manage Request Online →
+          </Link>
+          {user && (
+            <Link href="/account" className="btn btn-ghost">
+              View in My Account
+            </Link>
+          )}
           <Link href="/shop" className="btn btn-ghost">
             Browse ready-made designs
           </Link>
@@ -208,18 +197,18 @@ export default function CustomDesignForm({ user, settings, initialType = "" }) {
         </section>
 
         <section className="panel" style={{ display: "grid", gap: "1rem" }}>
-          <h2 style={{ fontSize: "1.35rem", margin: 0 }}>3. Where should we send your digital proof &amp; quote?</h2>
+          <h2 style={{ fontSize: "1.35rem", margin: 0 }}>3. Where should we send your digital proof &amp; quote notification?</h2>
           <div className="form-grid">
             <div className="field">
               <label htmlFor="cd-name">Full name *</label>
               <input id="cd-name" className="input" required value={form.name} onChange={set("name")} />
             </div>
             <div className="field">
-              <label htmlFor="cd-phone">WhatsApp / Mobile *</label>
+              <label htmlFor="cd-phone">Mobile number *</label>
               <input id="cd-phone" className="input" required placeholder="03XX XXXXXXX" value={form.phone} onChange={set("phone")} />
             </div>
             <div className="field">
-              <label htmlFor="cd-email">Email *</label>
+              <label htmlFor="cd-email">Email (for live proof &amp; quote alerts) *</label>
               <input id="cd-email" type="email" className="input" required value={form.email} onChange={set("email")} />
             </div>
             <div className="field">
@@ -231,7 +220,7 @@ export default function CustomDesignForm({ user, settings, initialType = "" }) {
           {error && <div className="alert alert-error">{error}</div>}
 
           <button type="submit" className="btn btn-brass" disabled={submitting || uploading} id="cd-submit">
-            {submitting ? "Sending your design brief…" : "Get free quote & digital proof"}
+            {submitting ? "Sending your design brief…" : "Get free online quote & digital proof"}
           </button>
         </section>
       </div>
@@ -243,28 +232,23 @@ export default function CustomDesignForm({ user, settings, initialType = "" }) {
             alt="Custom metalwork on our Lahore studio workbench"
             style={{ width: "100%", borderRadius: "var(--radius-sm)", aspectRatio: "4 / 3", objectFit: "cover" }}
           />
-          <h3 style={{ margin: 0, fontSize: "1.2rem" }}>How custom orders work</h3>
+          <h3 style={{ margin: 0, fontSize: "1.2rem" }}>100% Online Custom Process</h3>
           <ol style={{ margin: 0, paddingLeft: "1.2rem", display: "grid", gap: "0.5rem", color: "var(--ink-2)", fontSize: "0.92rem" }}>
-            <li><strong>Share your idea:</strong> Pick item type, enter dimensions, and upload any photo or rough sketch.</li>
-            <li><strong>Free quote &amp; proof:</strong> Within 24 hours we send a transparent PKR price and digital drawing on WhatsApp.</li>
-            <li><strong>Precision crafting:</strong> Once you approve, our Lahore workshop cuts, welds, and powder-coats your piece in 4–7 days.</li>
-            <li><strong>Safe delivery:</strong> Foam-crated delivery to your doorstep anywhere in Pakistan.</li>
+            <li><strong>Share your idea:</strong> Pick item type, enter dimensions, and upload up to 3 photos or sketches.</li>
+            <li><strong>Online proof &amp; quote:</strong> Within 24 hours we upload a digital proof &amp; transparent PKR quote to your request page and email you.</li>
+            <li><strong>1-Click approve &amp; pay:</strong> Review the proof, chat with our workshop online, and pay via 1-Click Card, Easypaisa, or Bank Transfer.</li>
+            <li><strong>Craft &amp; tracked delivery:</strong> Cut, welded, powder-coated, and dispatched nationwide with live courier tracking.</li>
           </ol>
         </div>
 
         <div className="panel" style={{ display: "grid", gap: "0.6rem" }}>
-          <h3 style={{ margin: 0, fontSize: "1.1rem" }}>Prefer to chat directly?</h3>
+          <h3 style={{ margin: 0, fontSize: "1.1rem" }}>Already submitted a brief?</h3>
           <p className="muted" style={{ margin: 0, fontSize: "0.88rem" }}>
-            Send your reference photo straight to our craftsman team on WhatsApp for quick sizing advice.
+            Track status, inspect your uploaded digital proof, message our craftsmen, or approve &amp; pay directly online.
           </p>
-          <a
-            href={`https://wa.me/${settings.whatsapp}?text=${encodeURIComponent("Assalam-o-Alaikum, I want to order a custom metal shelf / art piece.")}`}
-            target="_blank"
-            rel="noreferrer"
-            className="btn btn-ghost btn-block"
-          >
-            WhatsApp {settings.phone}
-          </a>
+          <Link href="/track" className="btn btn-ghost btn-block">
+            Track &amp; Approve Custom Request →
+          </Link>
         </div>
       </aside>
     </form>

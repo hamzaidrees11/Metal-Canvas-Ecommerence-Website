@@ -14,7 +14,7 @@ export default async function FaqPage() {
   const faqs = [
     {
       q: "Can I order a completely custom shelf, stand, partition, or art piece?",
-      a: "Yes! Visit our Custom Design Studio (/custom-design), choose the item type, enter your exact dimensions and preferred finish, and upload up to 3 reference photos or rough sketches. We send a free PKR quote and digital drawing on WhatsApp within 24 hours.",
+      a: "Yes! Visit our Custom Design Studio (/custom-design), choose the item type, enter your exact dimensions and preferred finish, and upload up to 3 reference photos or rough sketches. We upload a free PKR quote and digital proof directly on the website and notify you by email within 24 hours so you can approve & pay online.",
     },
     {
       q: "How much weight can your decorative steel & wood wall shelves hold?",
@@ -34,7 +34,7 @@ export default async function FaqPage() {
     },
     {
       q: "What are the delivery charges and payment options?",
-      a: `Standard nationwide shipping is ${formatPKR(settings.shippingFee)}, and orders above ${formatPKR(settings.freeShippingThreshold)} qualify for FREE delivery. We accept Cash on Delivery (COD), JazzCash, Easypaisa, and Bank Transfer.`,
+      a: `Standard nationwide shipping is ${formatPKR(settings.shippingFee)}, and orders above ${formatPKR(settings.freeShippingThreshold)} qualify for FREE delivery. We accept 1-Click Credit/Debit Cards (Visa, Mastercard, PayPak), Cash on Delivery (COD), Easypaisa, and Bank Transfer.`,
     },
   ];
 

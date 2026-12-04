@@ -133,9 +133,10 @@ export default async function AdminOrdersPage({ searchParams }) {
                 <div>
                   <dt>Payment &amp; Promo</dt>
                   <dd>
-                    {paymentLabel(o.paymentMethod)}{" "}
+                    {paymentLabel(o.paymentMethod)}
+                    {o.cardLast4 ? ` (${o.cardBrand || "Card"} •••• ${o.cardLast4})` : ""}{" "}
                     <span className={`badge badge-${o.paymentStatus}`}>{o.paymentStatus.replace("_", " ")}</span>
-                    {o.paymentRef && <div className="muted">TID: {o.paymentRef}</div>}
+                    {o.paymentRef && <div className="muted">Ref / TID: {o.paymentRef}</div>}
                     {o.couponCode && (
                       <div className="muted">
                         Coupon: <strong>{o.couponCode}</strong> (−{formatPKR(o.discount)})

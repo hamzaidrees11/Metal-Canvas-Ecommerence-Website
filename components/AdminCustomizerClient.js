@@ -513,10 +513,10 @@ export default function AdminCustomizerClient({ initialContent }) {
               <label className="checkbox">
                 <input
                   type="checkbox"
-                  checked={content.ctaBand.showWhatsapp}
-                  onChange={(e) => updateSection("ctaBand", "showWhatsapp", e.target.checked)}
+                  checked={content.ctaBand.showTrackButton !== false}
+                  onChange={(e) => updateSection("ctaBand", "showTrackButton", e.target.checked)}
                 />
-                Include WhatsApp button in CTA Banner
+                Include Track Order &amp; Quotes button in CTA Banner
               </label>
             </div>
             <div className="field">

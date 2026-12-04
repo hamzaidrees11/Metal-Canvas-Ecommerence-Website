@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { getStoreSettings } from "@/lib/settings";
-import { parseProductImages, parseProductVariants } from "@/lib/store";
+import { isValidPakPhone, parseProductImages, parseProductVariants } from "@/lib/store";
 import ProductDetailClient from "@/components/ProductDetailClient";
 import ProductReviews from "@/components/ProductReviews";
 import ProductCard from "@/components/ProductCard";
@@ -31,14 +31,26 @@ export default async function ProductPage({ params }) {
   const [product, user, settings] = await Promise.all([getProduct(slug), getCurrentUser(), getStoreSettings()]);
   if (!product) notFound();
 
-  const related = await prisma.product.findMany({
-    where: { categoryId: product.categoryId, active: true, NOT: { id: product.id } },
-    include: {
-      category: true,
-      reviews: { where: { approved: true }, select: { rating: true } },
-    },
-    take: 4,
-  });
+  const [related, savedCards] = await Promise.all([
+    prisma.product.findMany({
+      where: { categoryId: product.categoryId, active: true, NOT: { id: product.id } },
+      include: {
+        category: true,
+        reviews: { where: { approved: true }, select: { rating: true } },
+      },
+      take: 4,
+    }),
+    user
+      ? prisma.savedCard.findMany({
+          where: { userId: user.id },
+          select: { id: true, holderName: true, brand: true, last4: true, expMonth: true, expYear: true, isDefault: true },
+          orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }],
+        })
+      : Promise.resolve([]),
+  ]);
+
+  const defaultCard = savedCards.find((c) => c.isDefault) || savedCards[0] || null;
+  const hasAddress = Boolean(user?.address && user?.city && user?.province && isValidPakPhone(user?.phone));
 
   const images = parseProductImages(product);
   const variants = parseProductVariants(product.variants);
@@ -75,6 +87,24 @@ export default async function ProductPage({ params }) {
         avgRating={avgRating}
         reviewCount={reviewCount}
         freeShippingThreshold={settings.freeShippingThreshold}
+        shippingFee={settings.shippingFee}
+        expressProfile={
+          user
+            ? {
+                loggedIn: true,
+                ready: Boolean(hasAddress && defaultCard),
+                name: user.name,
+                email: user.email,
+                phone: user.phone || "",
+                address: user.address || "",
+                city: user.city || "",
+                province: user.province || "Punjab",
+                postalCode: user.postalCode || "",
+                defaultCard,
+                savedCards,
+              }
+            : null
+        }
       />
 
       <ProductReviews

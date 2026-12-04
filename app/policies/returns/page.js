@@ -14,7 +14,7 @@ export default async function ReturnsPolicyPage() {
       <div className="prose">
         <h2>Transit damage replacement (free)</h2>
         <p>
-          Every piece is packed with reinforced foam corners. If your artwork arrives bent, scratched, or damaged in transit, send photos of the item and packaging on WhatsApp ({settings.phone}) within <strong>48 hours</strong> of delivery. We will ship a replacement completely free of cost.
+          Every piece is packed with reinforced foam corners. If your artwork arrives bent, scratched, or damaged in transit, submit a support message on our <a href="/contact" className="link">Contact page</a> or email {settings.email} with photos within <strong>48 hours</strong> of delivery. We will ship a replacement completely free of cost.
         </p>
         <h2>7-day return &amp; exchange window</h2>
         <ul>
@@ -27,7 +27,7 @@ export default async function ReturnsPolicyPage() {
         </p>
         <h2>Refund processing</h2>
         <p>
-          Approved refunds are issued via Bank Transfer, JazzCash, or Easypaisa within 3–5 working days after the returned item reaches our Lahore studio.
+          Approved refunds are issued back to your original Card, Bank Account, or Easypaisa within 3–5 working days after the returned item reaches our Lahore studio.
         </p>
       </div>
     </div>
