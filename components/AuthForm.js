@@ -28,7 +28,7 @@ export default function AuthForm({ mode, next = "/account" }) {
     } catch {}
     if (!res.ok) {
       setLoading(false);
-      return setError(data.error || `Login failed (HTTP ${res.status}). Please try again.`);
+      return setError(data.error || `Request failed (HTTP ${res.status}). Please try again.`);
     }
     const target = !isRegister && data.user?.role === "ADMIN" && next === "/account" ? "/admin" : next;
     router.push(target);
