@@ -104,6 +104,11 @@ export default function ProductDetailClient({ product, images, variants, avgRati
       <div>
         <nav className="crumbs" aria-label="Breadcrumb">
           <Link href="/shop">Shop</Link>/
+          {product.category.parent && (
+            <>
+              <Link href={`/shop?category=${product.category.parent.slug}`}>{product.category.parent.name}</Link>/
+            </>
+          )}
           <Link href={`/shop?category=${product.category.slug}`}>{product.category.name}</Link>
         </nav>
 

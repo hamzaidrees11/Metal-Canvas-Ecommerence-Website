@@ -1,14 +1,14 @@
 import Link from "next/link";
-import { findProductsPaginated, getCategories } from "@/lib/catalog";
+import { findProductsPaginated, getCategoryTree } from "@/lib/catalog";
 import ProductCard from "@/components/ProductCard";
 import ShopToolbar from "@/components/ShopToolbar";
 
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Shop Ready-Made Metal Decor, Shelves & Art Pieces",
+  title: "Shop Ready-Made & Custom Metal Decor",
   description:
-    "Browse decorative metal shelves, sculptures, tabletop art pieces, planter & console stands, room partitions, Islamic art, clocks and name plates. Prices in PKR with nationwide delivery.",
+    "Browse Ready Made sub-categories (Decorative Shelves, Stands & Tabletop Decor, Art Pieces, Partitions, Islamic Art, Clocks) and Custom metal designs crafted in Lahore.",
 };
 
 export default async function ShopPage({ searchParams }) {
@@ -21,7 +21,7 @@ export default async function ShopPage({ searchParams }) {
   const inStock = sp.inStock === "1";
   const page = Math.max(1, parseInt(sp.page, 10) || 1);
 
-  const [result, categories] = await Promise.all([
+  const [result, { roots, all }] = await Promise.all([
     findProductsPaginated({
       q: q || undefined,
       category: category || undefined,
@@ -32,12 +32,13 @@ export default async function ShopPage({ searchParams }) {
       page,
       limit: 12,
     }),
-    getCategories(),
+    getCategoryTree(),
   ]);
 
   const { products, total, totalPages } = result;
-  const active = categories.find((c) => c.slug === category);
-  const allCount = categories.reduce((n, c) => n + c._count.products, 0);
+  const active = all.find((c) => c.slug === category);
+  const activeParent = active?.parentId ? all.find((c) => c.id === active.parentId) : null;
+  const allCount = roots.reduce((n, r) => n + r.totalProducts, 0);
 
   const hrefFor = (overrides = {}) => {
     const merged = {
@@ -68,14 +69,16 @@ export default async function ShopPage({ searchParams }) {
     <div className="container">
       <header className="page-head" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: "1rem", flexWrap: "wrap" }}>
         <div>
-          <span className="eyebrow">{active ? "Collection" : "Ready-made designs"}</span>
+          <span className="eyebrow">
+            {activeParent ? `${activeParent.name} · Sub-category` : active ? "Category" : "All collections"}
+          </span>
           <h1 style={{ marginTop: "0.5rem" }}>{active ? active.name : "All metal decor & shelves"}</h1>
           <p className="lead">
-            {active?.description || "Decorative shelves, art pieces, stands, partitions, clocks, and calligraphy crafted in Lahore."}
+            {active?.description || "Browse Ready Made shelves, stands & art pieces, or order a custom bespoke design."}
           </p>
         </div>
         <Link href="/custom-design" className="btn btn-brass btn-sm">
-          Want a custom design instead? →
+          Open Custom Design Studio →
         </Link>
       </header>
 
@@ -86,14 +89,33 @@ export default async function ShopPage({ searchParams }) {
             <ul className="filter-list">
               <li>
                 <Link href={hrefFor({ category: "" })} className={!category ? "active" : ""} id="filter-all">
-                  All <span>{allCount}</span>
+                  All products <span>{allCount}</span>
                 </Link>
               </li>
-              {categories.map((c) => (
-                <li key={c.id}>
-                  <Link href={hrefFor(c.slug ? { category: c.slug } : {})} className={category === c.slug ? "active" : ""} id={`filter-${c.slug}`}>
-                    {c.name} <span>{c._count.products}</span>
+              {roots.map((root) => (
+                <li key={root.id} className="filter-tree-node">
+                  <Link
+                    href={hrefFor({ category: root.slug })}
+                    className={`filter-parent-link ${category === root.slug ? "active" : ""}`}
+                    id={`filter-${root.slug}`}
+                  >
+                    <strong>{root.name}</strong> <span>{root.totalProducts}</span>
                   </Link>
+                  {root.children.length > 0 && (
+                    <ul className="filter-sublist">
+                      {root.children.map((ch) => (
+                        <li key={ch.id}>
+                          <Link
+                            href={hrefFor({ category: ch.slug })}
+                            className={category === ch.slug ? "active" : ""}
+                            id={`filter-${ch.slug}`}
+                          >
+                            {ch.name} <span>{ch._count.products}</span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </li>
               ))}
             </ul>
@@ -144,6 +166,17 @@ export default async function ShopPage({ searchParams }) {
         </aside>
 
         <section>
+          {(category === "custom" || activeParent?.slug === "custom") && (
+            <div className="demo-box" style={{ marginBottom: "1.25rem", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "1rem", flexWrap: "wrap" }}>
+              <span>
+                <strong>Want something 100% custom-built from your own sketch or photo?</strong> Submit exact dimensions &amp; photos for a free 24-hour quote.
+              </span>
+              <Link href="/custom-design" className="btn btn-brass btn-sm">
+                Upload Custom Design
+              </Link>
+            </div>
+          )}
+
           <ShopToolbar
             key={`${q}-${minPrice}-${maxPrice}-${inStock}`}
             q={q}
@@ -181,8 +214,8 @@ export default async function ShopPage({ searchParams }) {
             </>
           ) : (
             <div className="empty">
-              <h3>No ready-made pieces matched</h3>
-              <p className="muted">Try different filters — or let us custom-craft exactly what you have in mind.</p>
+              <h3>No pieces matched</h3>
+              <p className="muted">Try another category — or let us custom-craft exactly what you have in mind.</p>
               <div style={{ display: "flex", gap: "0.6rem", justifyContent: "center", flexWrap: "wrap" }}>
                 <Link href="/shop" className="btn btn-ghost btn-sm">
                   Clear filters

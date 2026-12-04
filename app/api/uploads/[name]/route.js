@@ -9,7 +9,7 @@ export async function GET(_request, ctx) {
   const { name } = await ctx.params;
   if (!/^[\w-]+\.(jpg|png|webp)$/.test(name)) return new Response("Not found", { status: 404 });
   try {
-    const data = await readFile(path.join(UPLOAD_DIR, name));
+    const data = await readFile(path.join(/*turbopackIgnore: true*/ UPLOAD_DIR, name));
     return new Response(data, {
       headers: {
         "Content-Type": MIME[name.split(".").pop()],

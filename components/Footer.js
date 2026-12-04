@@ -1,9 +1,14 @@
 import Link from "next/link";
 import { getStoreSettings } from "@/lib/settings";
+import { getSiteContent } from "@/lib/site-content";
+import { getCategoryTree } from "@/lib/catalog";
 import { LogoMark } from "./Icons";
 
 export default async function Footer() {
-  const settings = await getStoreSettings();
+  const [settings, content, { roots }] = await Promise.all([getStoreSettings(), getSiteContent(), getCategoryTree()]);
+  const readyRoot = roots.find((r) => r.slug === "ready-made") || roots[0];
+  const readyLinks = readyRoot?.children?.length ? readyRoot.children : roots;
+
   return (
     <footer className="footer">
       <div className="container">
@@ -15,26 +20,26 @@ export default async function Footer() {
               </span>
               {settings.storeName}
             </Link>
-            <p style={{ marginTop: "1rem", maxWidth: "36ch" }}>
-              Handcrafted decorative metal shelves, sculptural art pieces, planter &amp; console stands, partitions, wall
-              decor, and 100% custom metalwork made in our Lahore workshop.
-            </p>
+            <p style={{ marginTop: "1rem", maxWidth: "36ch" }}>{content.footer.description}</p>
           </div>
           <div>
-            <h4>Shop Ready-Made</h4>
+            <h4>{readyRoot ? readyRoot.name : "Ready Made"}</h4>
             <ul>
-              <li><Link href="/shop?category=decorative-shelves">Decorative Shelves</Link></li>
-              <li><Link href="/shop?category=stands-decor">Stands &amp; Tabletop Decor</Link></li>
-              <li><Link href="/shop?category=wall-sculptures">Art Pieces &amp; Sculptures</Link></li>
-              <li><Link href="/shop?category=partitions-screens">Screens &amp; Partitions</Link></li>
-              <li><Link href="/shop?category=islamic-art">Islamic Art &amp; Calligraphy</Link></li>
-              <li><Link href="/shop?category=name-plates">Name Plates &amp; Signage</Link></li>
+              <li>
+                <Link href={readyRoot ? `/shop?category=${readyRoot.slug}` : "/shop"}>All {readyRoot?.name || "Products"}</Link>
+              </li>
+              {readyLinks.slice(0, 7).map((c) => (
+                <li key={c.id}>
+                  <Link href={`/shop?category=${c.slug}`}>{c.name}</Link>
+                </li>
+              ))}
             </ul>
           </div>
           <div>
             <h4>Custom &amp; Help</h4>
             <ul>
               <li><Link href="/custom-design">Custom Design Studio</Link></li>
+              <li><Link href="/shop?category=custom">Custom Catalog</Link></li>
               <li><Link href="/track">Track my order</Link></li>
               <li><Link href="/about">About our workshop</Link></li>
               <li><Link href="/faq">FAQs</Link></li>
@@ -63,7 +68,9 @@ export default async function Footer() {
           </div>
         </div>
         <div className="footer-bottom">
-          <span>© {new Date().getFullYear()} {settings.storeName}. All prices in Pakistani Rupees (PKR).</span>
+          <span>
+            © {new Date().getFullYear()} {settings.storeName}. {content.footer.copyrightNote}
+          </span>
           <div className="pay-pills" aria-label="Payment methods">
             <span>Cash on Delivery</span>
             <span>JazzCash</span>

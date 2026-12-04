@@ -17,6 +17,7 @@ import {
 
 const LINKS = [
   { href: "/admin", label: "Overview", icon: GridIcon, exact: true },
+  { href: "/admin/customize", label: "Page Customizer", icon: SparkIcon },
   { href: "/admin/orders", label: "Orders", icon: ReceiptIcon },
   { href: "/admin/custom-orders", label: "Custom Designs", icon: SparkIcon },
   { href: "/admin/products", label: "Products", icon: BoxIcon },

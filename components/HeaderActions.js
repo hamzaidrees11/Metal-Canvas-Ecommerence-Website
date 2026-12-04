@@ -75,12 +75,22 @@ export default function HeaderActions({ user, nav }) {
       {open && (
         <nav className="mobile-nav" aria-label="Mobile" style={{ position: "absolute", top: "100%", left: 0, right: 0 }}>
           {nav.map((n) => (
-            <Link key={n.href} href={n.href}>
-              {n.label}
-            </Link>
+            <div key={n.label} style={{ display: "grid", gap: "0.25rem" }}>
+              <Link href={n.href} style={{ fontWeight: 700 }}>
+                {n.label}
+              </Link>
+              {n.children?.length > 0 && (
+                <div style={{ display: "grid", gap: "0.15rem", paddingLeft: "0.9rem", borderLeft: "2px solid var(--line)" }}>
+                  {n.children.map((sub) => (
+                    <Link key={sub.href} href={sub.href} style={{ fontSize: "0.9rem", padding: "0.25rem 0" }}>
+                      {sub.label}
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
           ))}
           <Link href="/wishlist">Wishlist ({wishCount})</Link>
-          <Link href="/about">About us</Link>
           <Link href="/faq">FAQs</Link>
           {user ? (
             <>

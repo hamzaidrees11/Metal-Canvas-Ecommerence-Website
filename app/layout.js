@@ -1,6 +1,7 @@
 import { Fraunces, Manrope } from "next/font/google";
 import "./globals.css";
 import { getStoreSettings } from "@/lib/settings";
+import { getSiteContent, themeStyleFor } from "@/lib/site-content";
 import { CartProvider } from "@/components/CartProvider";
 import { WishlistProvider } from "@/components/WishlistProvider";
 import Header from "@/components/Header";
@@ -8,6 +9,8 @@ import Footer from "@/components/Footer";
 
 const fraunces = Fraunces({ variable: "--font-fraunces", subsets: ["latin"], axes: ["opsz"] });
 const manrope = Manrope({ variable: "--font-manrope", subsets: ["latin"] });
+
+export const dynamic = "force-dynamic";
 
 export const metadata = {
   title: {
@@ -19,10 +22,12 @@ export const metadata = {
 };
 
 export default async function RootLayout({ children }) {
-  const settings = await getStoreSettings();
+  const [settings, content] = await Promise.all([getStoreSettings(), getSiteContent()]);
+  const themeVars = themeStyleFor(content);
+
   return (
-    <html lang="en" className={`${fraunces.variable} ${manrope.variable}`}>
-      <body>
+    <html lang="en" className={`${fraunces.variable} ${manrope.variable}`} style={themeVars} suppressHydrationWarning>
+      <body suppressHydrationWarning>
         <WishlistProvider>
           <CartProvider shippingThreshold={settings.freeShippingThreshold} shippingFee={settings.shippingFee}>
             <Header />

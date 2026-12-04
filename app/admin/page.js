@@ -30,6 +30,9 @@ export default async function AdminOverviewPage() {
           <h1 style={{ marginTop: "0.25rem" }}>Store overview</h1>
         </div>
         <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+          <Link href="/admin/customize" className="btn btn-ghost btn-sm">
+            Customize pages
+          </Link>
           <Link href="/admin/custom-orders" className="btn btn-ghost btn-sm">
             Custom designs {newCustomCount > 0 ? `(${newCustomCount} new)` : ""}
           </Link>

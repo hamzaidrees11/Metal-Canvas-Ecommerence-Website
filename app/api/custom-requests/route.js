@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { ok, fail, readJson } from "@/lib/api";
-import { CUSTOM_ITEM_TYPES, isValidPakPhone } from "@/lib/store";
+import { CUSTOM_ITEM_TYPES, isAllowedUploadUrl, isValidPakPhone } from "@/lib/store";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { getStoreSettings } from "@/lib/settings";
 import { sendCustomRequestEmail } from "@/lib/email";
@@ -53,7 +53,8 @@ export async function POST(request) {
 
   const rawImgs = Array.isArray(body.referenceImgs) ? body.referenceImgs : [];
   const referenceImgs = rawImgs
-    .filter((u) => typeof u === "string" && u.startsWith("/api/uploads/"))
+    .filter((u) => isAllowedUploadUrl(u))
+    .map((u) => u.trim().slice(0, 500))
     .slice(0, 3);
 
   const saved = await prisma.customRequest.create({

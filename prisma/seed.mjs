@@ -1,63 +1,122 @@
-// Seeds Metal Canvas with all metal decor categories (shelves, art pieces, stands, partitions, calligraphy, clocks, prints, signage),
-// rich ready-made + customizable products, starter reviews, promo codes, store settings, and the admin account.
+// Seeds Metal Canvas with 2 top-level categories (Ready Made & Custom),
+// sub-categories under Ready Made (Decorative Shelves, Stands & Tabletop Decor, Art Pieces & Sculptures, etc.),
+// rich products with variants & galleries, starter reviews, coupons, settings, and admin account.
 // Run with: npm run db:seed
 import "dotenv/config";
 import pkg from "@prisma/client";
 const { PrismaClient } = pkg;
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
+import { PrismaPg } from "@prisma/adapter-pg";
+import pg from "pg";
 import bcrypt from "bcryptjs";
 
-const adapter = new PrismaBetterSqlite3({ url: process.env.DATABASE_URL || "file:./dev.db" });
-const prisma = new PrismaClient({ adapter });
+const url = process.env.DATABASE_URL || "postgresql://postgres:postgres@localhost:5432/metalcanvas";
+const isLocal = url.includes("localhost") || url.includes("127.0.0.1");
+const useSsl = process.env.DATABASE_SSL === "true" || (process.env.DATABASE_SSL !== "false" && !isLocal);
+const pool = new pg.Pool({
+  connectionString: url,
+  ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
+});
+const prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
 
-const categories = [
+const topCategories = [
+  {
+    name: "Ready Made",
+    slug: "ready-made",
+    description: "In-stock decorative metal shelves, art pieces, stands, partitions, clocks, calligraphy & metal prints.",
+    image: "/images/console_stand.jpg",
+    sortOrder: 1,
+  },
+  {
+    name: "Custom",
+    slug: "custom",
+    description: "Made-to-order bespoke metalwork — custom dimensions, custom text, personal photos & architectural designs.",
+    image: "/images/custom_craft.jpg",
+    sortOrder: 2,
+  },
+];
+
+const subCategories = [
+  // Sub-categories under Ready Made
   {
     name: "Decorative Shelves",
     slug: "decorative-shelves",
     description: "Handcrafted steel & solid wood floating shelves, geometric wall racks, and display organisers.",
     image: "/images/metal_shelf.jpg",
-  },
-  {
-    name: "Art Pieces & Sculptures",
-    slug: "wall-sculptures",
-    description: "Dimensional metal sculptures, statement wall decor, and handcrafted accent pieces.",
-    image: "/images/tree_of_life.jpg",
+    parentSlug: "ready-made",
+    sortOrder: 1,
   },
   {
     name: "Stands & Tabletop Decor",
     slug: "stands-decor",
     description: "Minimalist steel console tables, indoor planter stands, and sculptural tabletop centerpieces.",
     image: "/images/tabletop_decor.jpg",
+    parentSlug: "ready-made",
+    sortOrder: 2,
+  },
+  {
+    name: "Art Pieces & Sculptures",
+    slug: "wall-sculptures",
+    description: "Dimensional metal sculptures, statement wall decor, and handcrafted accent pieces.",
+    image: "/images/tree_of_life.jpg",
+    parentSlug: "ready-made",
+    sortOrder: 3,
   },
   {
     name: "Screens & Partitions",
     slug: "partitions-screens",
     description: "Laser-cut geometric jali panels, room dividers, and architectural privacy screens.",
     image: "/images/partition_screen.jpg",
+    parentSlug: "ready-made",
+    sortOrder: 4,
   },
   {
     name: "Islamic Art",
     slug: "islamic-art",
     description: "Thuluth calligraphy and mosque-inspired geometric patterns cut in heavy-gauge steel.",
     image: "/images/calligraphy_gold.jpg",
+    parentSlug: "ready-made",
+    sortOrder: 5,
   },
   {
     name: "Metal Prints",
     slug: "metal-prints",
-    description: "HD photographs and custom artwork infused directly onto high-gloss aluminium.",
+    description: "HD photographs and artwork infused directly onto high-gloss aluminium.",
     image: "/images/metal_print_k2.jpg",
+    parentSlug: "ready-made",
+    sortOrder: 6,
   },
   {
     name: "Clocks",
     slug: "clocks",
     description: "Functional laser-cut metal wall clocks with silent sweep movements.",
     image: "/images/metal_clock.jpg",
+    parentSlug: "ready-made",
+    sortOrder: 7,
   },
+  // Sub-categories under Custom
   {
     name: "Name Plates & Signage",
     slug: "name-plates",
     description: "Custom weatherproof house name plates, business logos, and office metal signage.",
     image: "/images/name_plate.jpg",
+    parentSlug: "custom",
+    sortOrder: 1,
+  },
+  {
+    name: "Custom Shelves & Stands",
+    slug: "custom-shelves-stands",
+    description: "Bespoke shelves, console tables, and display racks built to your exact room measurements.",
+    image: "/images/metal_shelf.jpg",
+    parentSlug: "custom",
+    sortOrder: 2,
+  },
+  {
+    name: "Custom Partitions & Art",
+    slug: "custom-partitions-art",
+    description: "Floor-to-ceiling jali dividers, custom logos, Quranic calligraphy, and photo metal prints.",
+    image: "/images/partition_screen.jpg",
+    parentSlug: "custom",
+    sortOrder: 3,
   },
 ];
 
@@ -328,6 +387,26 @@ const products = [
     featured: true,
     category: "name-plates",
   },
+  {
+    name: "Custom-Sized Floating Shelf & Wall Rack",
+    slug: "custom-sized-floating-shelf",
+    description:
+      "Order a bespoke heavy-gauge steel & solid walnut/oak shelf cut and welded to your exact wall width, depth, and tier count. Upload a sketch or photo of your wall below and we will send a digital drawing on WhatsApp before crafting.",
+    price: 12500,
+    image: "/images/metal_shelf.jpg",
+    images: JSON.stringify(["/images/custom_craft.jpg"]),
+    material: "16-gauge welded steel + walnut / oak",
+    size: "Made to your measurements",
+    stock: 40,
+    variants: JSON.stringify([
+      { label: "Up to 3 ft Wide · Matte Black + Wood", size: "Custom up to 36 in", finish: "Matte Black + Walnut", price: 12500, stock: 20 },
+      { label: "3 to 5 ft Wide · Matte Black / Brass + Wood", size: "Custom 36–60 in", finish: "Matte Black / Brass + Wood", price: 18500, stock: 20 },
+    ]),
+    customizable: true,
+    customPrompt: "Enter exact width × height × depth, number of shelves, wood colour, and upload your wall/inspiration photo.",
+    featured: false,
+    category: "custom-shelves-stands",
+  },
 ];
 
 const starterReviews = [
@@ -352,32 +431,11 @@ const starterReviews = [
     rating: 5,
     comment: "They sent a proof of our name plate on WhatsApp before cutting. Two monsoons later it still looks brand new.",
   },
-  {
-    slug: "tiered-steel-planter-stand",
-    name: "Usman M.",
-    city: "Clifton, Karachi",
-    rating: 5,
-    comment: "Ordered a custom-height planter console for our foyer — welds are super clean and powder coat finish is flawless.",
-  },
 ];
 
 const starterCoupons = [
-  {
-    code: "WELCOME10",
-    type: "PERCENT",
-    value: 10,
-    minOrder: 3000,
-    maxUses: 500,
-    active: true,
-  },
-  {
-    code: "METAL500",
-    type: "FIXED",
-    value: 500,
-    minOrder: 5000,
-    maxUses: 200,
-    active: true,
-  },
+  { code: "WELCOME10", type: "PERCENT", value: 10, minOrder: 3000, maxUses: 500, active: true },
+  { code: "METAL500", type: "FIXED", value: 500, minOrder: 5000, maxUses: 200, active: true },
 ];
 
 const defaultSettings = {
@@ -395,8 +453,23 @@ const defaultSettings = {
 };
 
 async function main() {
-  for (const c of categories) {
-    await prisma.category.upsert({ where: { slug: c.slug }, update: c, create: c });
+  const parentMap = new Map();
+  for (const c of topCategories) {
+    const saved = await prisma.category.upsert({
+      where: { slug: c.slug },
+      update: { ...c, parentId: null },
+      create: { ...c, parentId: null },
+    });
+    parentMap.set(c.slug, saved.id);
+  }
+
+  for (const { parentSlug, ...c } of subCategories) {
+    const parentId = parentMap.get(parentSlug) ?? null;
+    await prisma.category.upsert({
+      where: { slug: c.slug },
+      update: { ...c, parentId },
+      create: { ...c, parentId },
+    });
   }
 
   for (const { category, ...p } of products) {
@@ -408,48 +481,23 @@ async function main() {
     });
   }
 
-  const existingReviewCount = await prisma.review.count();
-  if (existingReviewCount === 0) {
+  if ((await prisma.review.count()) === 0) {
     for (const r of starterReviews) {
       const prod = await prisma.product.findUnique({ where: { slug: r.slug } });
       if (prod) {
         await prisma.review.create({
-          data: {
-            productId: prod.id,
-            name: r.name,
-            city: r.city,
-            rating: r.rating,
-            comment: r.comment,
-            approved: true,
-          },
+          data: { productId: prod.id, name: r.name, city: r.city, rating: r.rating, comment: r.comment, approved: true },
         });
       }
-    }
-  } else {
-    // Ensure shelf review exists for newly added products
-    const shelf = await prisma.product.findUnique({ where: { slug: "hexa-geometric-wall-shelf" } });
-    if (shelf && (await prisma.review.count({ where: { productId: shelf.id } })) === 0) {
-      const r = starterReviews[0];
-      await prisma.review.create({
-        data: { productId: shelf.id, name: r.name, city: r.city, rating: r.rating, comment: r.comment, approved: true },
-      });
     }
   }
 
   for (const coupon of starterCoupons) {
-    await prisma.coupon.upsert({
-      where: { code: coupon.code },
-      update: {},
-      create: coupon,
-    });
+    await prisma.coupon.upsert({ where: { code: coupon.code }, update: {}, create: coupon });
   }
 
   for (const [key, value] of Object.entries(defaultSettings)) {
-    await prisma.storeSetting.upsert({
-      where: { key },
-      update: key === "tagline" ? { value } : {},
-      create: { key, value },
-    });
+    await prisma.storeSetting.upsert({ where: { key }, update: {}, create: { key, value } });
   }
 
   const email = (process.env.ADMIN_EMAIL || "admin@metalcanvas.pk").toLowerCase();
@@ -460,7 +508,7 @@ async function main() {
     create: { name: "Metal Canvas Admin", email, password, role: "ADMIN" },
   });
 
-  console.log(`Seeded ${categories.length} categories, ${products.length} products, coupons, settings and admin ${email}`);
+  console.log(`Seeded ${topCategories.length} main categories, ${subCategories.length} sub-categories, and ${products.length} products.`);
 }
 
 main()
@@ -468,4 +516,7 @@ main()
     console.error(e);
     process.exit(1);
   })
-  .finally(() => prisma.$disconnect());
+  .finally(async () => {
+    await prisma.$disconnect();
+    await pool.end();
+  });

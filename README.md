@@ -1,53 +1,52 @@
 # Metal Canvas — Decorative Metal Shelves, Art Pieces & Custom Metalwork (`metalcanvas.me`)
 
-Full-stack e-commerce platform & bespoke custom-design studio for handcrafted decorative metal shelves, sculptures, tabletop art pieces, planter & console stands, jali room partitions, Islamic calligraphy, HD metal prints, clocks, and house/office signage — built in Lahore, Pakistan with PKR (`Rs`) pricing and local payment methods.
+Full-stack e-commerce platform & bespoke custom-design studio for handcrafted decorative metal shelves, sculptures, tabletop art pieces, planter & console stands, jali room partitions, Islamic calligraphy, HD metal prints, clocks, and house/office signage — built for Pakistan with PKR (`Rs`) pricing and local payment methods.
 
 ## Features
 
-- **Ready-Made Storefront & Catalog (8 Categories):** Decorative Shelves, Art Pieces & Sculptures, Stands & Tabletop Decor, Screens & Partitions, Islamic Art, Metal Prints, Clocks, and Name Plates & Signage — with search, category/price/in-stock filters, sorting, pagination, wishlist, image galleries, size/finish variants, and verified customer reviews.
-- **Custom Design Studio (`/custom-design`):** Dedicated bespoke order builder where customers choose the item type, enter custom dimensions (W × H × D), select finish/wood combo, upload up to 3 reference photos/sketches, and receive a tracked Request Number (`CR-...`), email confirmation, and WhatsApp fast-track.
-- **Per-Product Personalisation:** Custom text & photo/logo uploader directly on customisable products (shelves, console stands, room partitions, metal prints, and house name plates).
-- **Cart & Pakistan Checkout:** Persistent cart with live server price/stock sync, free-delivery meter, promo/coupon codes (`WELCOME10`, `METAL500`), Pakistani province & mobile validation, saved customer addresses, and **Cash on Delivery (COD)**, **JazzCash**, **Easypaisa**, and **Bank Transfer**.
-- **Order Tracking & Email Notifications:** Guest order tracking (`/track`) with visual progress timeline & courier tracking numbers, privacy-protected order receipts, and SMTP email notifications (`nodemailer`) for orders, status updates, custom quotes, password resets, and inquiries.
-- **Customer Accounts:** Registration, `httpOnly` JWT sessions, forgot/reset password flow, editable profile & saved delivery address, order history, and custom design request quotes.
-- **Complete Admin Panel (`/admin`):**
-  - Revenue & KPI overview dashboard
-  - **Orders:** Search/filters, courier & tracking # updates, safe stock restocking on cancel/un-cancel, printable invoices (`/admin/orders/[id]/invoice`), and CSV export
-  - **Custom Designs (`/admin/custom-orders`):** View reference photos, set PKR quotes, update workflow status (`NEW → QUOTED → APPROVED → IN PRODUCTION → COMPLETED`), email updates, and send pre-filled WhatsApp quotes
-  - **Products:** Full CRUD with multi-image galleries, dynamic size/finish variant editor, and customisation toggle
-  - **Categories, Coupons, Customers, Reviews Moderation, Inquiries Inbox & Live Store Settings** (`/admin/settings`) to update phone, WhatsApp, email, shipping rules, and JazzCash/Easypaisa/Bank details without touching code.
-- **Policies & Trust Pages:** `/about`, `/contact`, `/faq`, `/policies/shipping`, `/policies/returns`, `/policies/privacy`, `/policies/terms`.
+- **2 Main Categories (`Ready Made` & `Custom`) + Dynamic Sub-Categories:** Decorative Shelves, Stands & Tabletop Decor, Art Pieces & Sculptures, Screens & Partitions, Islamic Art, Metal Prints, Clocks, Name Plates & Signage, Custom Shelves & Stands, Custom Partitions & Art — all managed hierarchically in `/admin/categories`.
+- **Visual Page Customizer (`/admin/customize`):** Edit website color theme (5 presets), top announcement bar, hero headings/photos/stats, Ready Made & Custom cards, trust bar, workshop section, section visibility toggles, About story, and footer directly from the Admin Panel.
+- **Custom Design Studio (`/custom-design`):** Customers select item type, enter dimensions & finish, upload up to 3 reference photos/sketches, and receive a tracked Request # (`CR-...`), email alert, and WhatsApp fast-track.
+- **Storefront & Pakistan Checkout:** Multi-image galleries, size/finish variants, per-product customisation uploads, reviews, wishlist, live cart sync, promo codes (`WELCOME10`, `METAL500`), guest order tracking (`/track`), and COD / JazzCash / Easypaisa / Bank Transfer.
+- **Complete Admin Panel (`/admin`):** Dashboard KPIs, Orders (search/filter, courier & tracking #, printable invoices, CSV export, safe cancel restocking), Custom Design Orders (PKR quotes + WhatsApp quote button), Products, Categories, Coupons, Customers, Reviews moderation, Inquiries inbox, and live Store Settings (`/admin/settings`).
 
 ## Tech Stack
 
 - **Framework:** Next.js 16 (App Router) + React 19
-- **Database:** SQLite via Prisma 7 (`@prisma/adapter-better-sqlite3`)
-- **Auth & Security:** `bcryptjs`, `jose` JWT cookies, sliding-window rate limiting
-- **Email:** `nodemailer` (SMTP optional; logs dev previews when unconfigured)
-- **Styling:** Custom Vanilla CSS design system (`app/globals.css`)
+- **Database:** PostgreSQL via Prisma 7 (`@prisma/adapter-pg` + `pg`) — Heroku Postgres ready
+- **Image Storage:** Cloudinary (`cloudinary`) with local disk fallback for dev
+- **Auth & Security:** `bcryptjs`, `jose` JWT `httpOnly` cookies, rate limiting
+- **Email:** `nodemailer` (optional SMTP)
 
-## Local Setup
+## Deploy on Heroku (`metalcanvas.me`)
+
+This repository is pre-configured with `Procfile`, PostgreSQL Prisma migrations, automatic first-boot seeding (`scripts/heroku-release.mjs`), and Cloudinary uploads.
+
+1. **Create a free Cloudinary account** at https://cloudinary.com and copy your `Cloud Name`, `API Key`, and `API Secret`.
+2. **Create a Heroku App** at https://dashboard.heroku.com (Region: **Europe** recommended for Pakistan).
+3. **Add Heroku Postgres:** Go to **Resources → Add-ons** and add **Heroku Postgres** (`DATABASE_URL` is configured automatically).
+4. **Connect GitHub:** Go to **Deploy → Deployment method → GitHub**, connect `Metal-Canvas-Ecommerence-Website` (`main` branch), and enable automatic deploys.
+5. **Set Config Vars (`Settings → Reveal Config Vars`):**
+   - `AUTH_SECRET` = a long random secret (48+ chars)
+   - `NEXT_PUBLIC_SITE_URL` = `https://www.metalcanvas.me`
+   - `ADMIN_EMAIL` = your admin email
+   - `ADMIN_PASSWORD` = a strong admin password
+   - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`
+   - *(Optional for live emails)* `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`
+6. **Click Deploy Branch (`main`).** During release phase, Heroku automatically runs `npx prisma migrate deploy` and seeds the starter catalog & admin once on an empty database.
+7. **Connect Custom Domain `metalcanvas.me`:**
+   - In Heroku **Settings → Domains**, add `www.metalcanvas.me` and `metalcanvas.me`.
+   - Add the provided CNAME DNS Target for `www` (and ALIAS / Cloudflare flattened CNAME for `@`) at your domain registrar.
+   - Enable **Automated Certificate Management (ACM)** under **Settings → SSL Certificates** for free HTTPS.
+8. **First Login:** Visit `https://www.metalcanvas.me/login`, log in with your `ADMIN_EMAIL` / `ADMIN_PASSWORD`, and update your real WhatsApp, phone, email, JazzCash, Easypaisa & Bank IBAN inside **Admin → Store Settings** (`/admin/settings`).
+
+## Local Setup (PostgreSQL)
 
 ```bash
 cp .env.example .env
+# Set DATABASE_URL to your local Postgres (or Neon/Supabase free Postgres URL)
 npm install
-npx prisma migrate dev
-npx prisma generate
+npx prisma migrate deploy
 npm run db:seed
 npm run dev
 ```
-
-Open `http://localhost:3000` in your browser.
-Default seeded admin login (set in `.env`): `admin@metalcanvas.pk` / `admin123` — update in `.env` before deploying and update your real WhatsApp/Phone/Bank/JazzCash details inside **Admin → Store Settings** (`/admin/settings`).
-
-## Deploy on Microsoft Azure (App Service — Linux)
-
-1. Connect this GitHub repository in **Azure Portal → Web App → Deployment Center** (Node 22 LTS, Linux).
-2. Configure environment variables:
-   - `DATABASE_URL` = `file:/home/data/dev.db`
-   - `UPLOAD_DIR` = `/home/data/uploads`
-   - `AUTH_SECRET` = a long random secret string (required in production)
-   - `NEXT_PUBLIC_SITE_URL` = `https://your-domain.pk`
-   - `ADMIN_EMAIL` & `ADMIN_PASSWORD`
-   - Optional `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`
-3. Set Startup Command to `npm run start:azure`.

@@ -1,4 +1,4 @@
-// Metal Canvas — full e-commerce database schema (SQLite via Prisma)
+// Metal Canvas — full e-commerce database schema (PostgreSQL via Prisma — Heroku Postgres ready)
 // All money values are stored as whole Pakistani Rupees (PKR) in Int columns.
 
 generator client {
@@ -6,7 +6,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
 }
 
 model User {
@@ -30,11 +30,15 @@ model User {
 }
 
 model Category {
-  id          Int       @id @default(autoincrement())
+  id          Int        @id @default(autoincrement())
   name        String
-  slug        String    @unique
+  slug        String     @unique
   description String?
   image       String?
+  parentId    Int?
+  parent      Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children    Category[] @relation("CategoryTree")
+  sortOrder   Int        @default(0)
   products    Product[]
 }
 

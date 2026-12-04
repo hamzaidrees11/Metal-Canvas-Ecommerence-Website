@@ -13,7 +13,7 @@ async function getProduct(slug) {
   return prisma.product.findFirst({
     where: { slug, active: true },
     include: {
-      category: true,
+      category: { include: { parent: true } },
       reviews: { where: { approved: true }, orderBy: { createdAt: "desc" } },
     },
   });
@@ -62,7 +62,13 @@ export default async function ProductPage({ params }) {
           stock: product.stock,
           customizable: product.customizable,
           customPrompt: product.customPrompt,
-          category: { name: product.category.name, slug: product.category.slug },
+          category: {
+            name: product.category.name,
+            slug: product.category.slug,
+            parent: product.category.parent
+              ? { name: product.category.parent.name, slug: product.category.parent.slug }
+              : null,
+          },
         }}
         images={images}
         variants={variants}

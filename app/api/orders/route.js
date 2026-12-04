@@ -7,6 +7,7 @@ import {
   buildPaymentMethods,
   computeCouponDiscount,
   formatPKR,
+  isAllowedUploadUrl,
   isValidPakPhone,
   parseProductVariants,
   shippingFor,
@@ -76,10 +77,7 @@ export async function POST(request) {
     if (!Number.isFinite(productId) || !Number.isFinite(quantity) || quantity <= 0) continue;
     const variantLabel = l.variantLabel ? String(l.variantLabel).trim().slice(0, 120) : null;
     const customText = l.customText ? String(l.customText).trim().slice(0, 400) : null;
-    const customImage =
-      l.customImage && typeof l.customImage === "string" && l.customImage.startsWith("/api/uploads/")
-        ? l.customImage.trim().slice(0, 200)
-        : null;
+    const customImage = isAllowedUploadUrl(l.customImage) ? l.customImage.trim().slice(0, 500) : null;
     lines.push({ productId, quantity, variantLabel, customText, customImage });
   }
   if (lines.length === 0) return fail("Your cart is empty.");

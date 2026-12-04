@@ -138,11 +138,11 @@ export default function ProductForm({ categories, product = null }) {
               />
             </div>
             <div className="field">
-              <label htmlFor="pf-cat">Category *</label>
+              <label htmlFor="pf-cat">Category / Sub-Category *</label>
               <select id="pf-cat" className="select" value={form.categoryId} onChange={set("categoryId")}>
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.name}
+                    {c.parent ? `${c.parent.name} › ${c.name}` : c.name}
                   </option>
                 ))}
               </select>

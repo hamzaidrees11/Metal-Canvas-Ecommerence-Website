@@ -19,11 +19,11 @@ export default async function AdminOrdersPage({ searchParams }) {
   }
   if (q) {
     where.OR = [
-      { orderNo: { contains: q } },
-      { name: { contains: q } },
-      { phone: { contains: q } },
-      { city: { contains: q } },
-      { trackingNo: { contains: q } },
+      { orderNo: { contains: q, mode: "insensitive" } },
+      { name: { contains: q, mode: "insensitive" } },
+      { phone: { contains: q, mode: "insensitive" } },
+      { city: { contains: q, mode: "insensitive" } },
+      { trackingNo: { contains: q, mode: "insensitive" } },
     ];
   }
 
