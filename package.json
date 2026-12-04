@@ -13,6 +13,11 @@
     "start:heroku": "node scripts/start-heroku.mjs",
     "start:azure": "node scripts/start-azure.mjs",
     "lint": "eslint",
+    "test": "node --test tests/unit.test.mjs",
+    "test:unit": "node --test tests/unit.test.mjs",
+    "test:integration": "node --test tests/integration.test.mjs",
+    "test:system": "node --test tests/system.test.mjs",
+    "test:all": "node --test tests/unit.test.mjs tests/integration.test.mjs tests/system.test.mjs",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed"

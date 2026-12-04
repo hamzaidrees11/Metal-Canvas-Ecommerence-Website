@@ -13,16 +13,28 @@ export async function PUT(request, ctx) {
   if (!id) return fail("Coupon not found.", 404);
   const body = await readJson(request);
 
+  const existing = await prisma.coupon.findUnique({ where: { id } });
+  if (!existing) return fail("Coupon not found.", 404);
+
   const data = {};
   if (body.active !== undefined) data.active = Boolean(body.active);
   if (body.value !== undefined) {
     const v = parseInt(body.value, 10);
     if (!Number.isFinite(v) || v <= 0) return fail("Invalid discount value.");
+    if (existing.type === "PERCENT" && v > 90) return fail("Percentage discount cannot exceed 90%.");
     data.value = v;
   }
   if (body.minOrder !== undefined) data.minOrder = Math.max(0, parseInt(body.minOrder, 10) || 0);
   if (body.maxUses !== undefined) data.maxUses = body.maxUses ? Math.max(1, parseInt(body.maxUses, 10)) : null;
-  if (body.expiresAt !== undefined) data.expiresAt = body.expiresAt ? new Date(body.expiresAt) : null;
+  if (body.expiresAt !== undefined) {
+    if (!body.expiresAt) {
+      data.expiresAt = null;
+    } else {
+      const d = new Date(body.expiresAt);
+      if (Number.isNaN(d.getTime())) return fail("Invalid expiry date.");
+      data.expiresAt = d;
+    }
+  }
 
   try {
     const coupon = await prisma.coupon.update({ where: { id }, data });

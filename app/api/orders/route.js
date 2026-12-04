@@ -88,7 +88,6 @@ export async function POST(request) {
     const order = await prisma.$transaction(async (tx) => {
       const productIds = [...new Set(lines.map((l) => l.productId))];
       const products = await tx.product.findMany({ where: { id: { in: productIds }, active: true } });
-      const byId = new Map(products.map((p) => [p.id, p]));
       if (products.length !== productIds.length) {
         throw new Error("Some items in your cart are no longer available.");
       }
@@ -112,7 +111,10 @@ export async function POST(request) {
         let unitPrice = p.price;
         let resolvedVariant = null;
 
-        if (state.variants.length > 0 && line.variantLabel) {
+        if (state.variants.length > 0) {
+          if (!line.variantLabel) {
+            throw new Error(`Please select a size/finish option for “${p.name}”.`);
+          }
           const v = state.variants.find((x) => x.label === line.variantLabel);
           if (!v) throw new Error(`Selected option “${line.variantLabel}” for “${p.name}” is no longer available.`);
           if (v.stock < line.quantity) {

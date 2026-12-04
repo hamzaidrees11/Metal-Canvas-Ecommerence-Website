@@ -11,8 +11,9 @@ async function getId(ctx) {
 
 export async function GET(_request, ctx) {
   const id = await getId(ctx);
-  const product = id && (await prisma.product.findUnique({ where: { id }, include: { category: true } }));
+  const product = id && (await prisma.product.findUnique({ where: { id }, include: { category: { include: { parent: true } } } }));
   if (!product) return fail("Product not found.", 404);
+  if (!product.active && !(await requireAdmin())) return fail("Product not found.", 404);
   return ok({ product });
 }
 

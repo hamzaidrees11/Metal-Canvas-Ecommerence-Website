@@ -43,8 +43,13 @@ export async function POST(request) {
     let stock = p.stock;
     let variantLabel = item.variantLabel || null;
 
-    if (variants.length > 0 && variantLabel) {
-      const v = variants.find((x) => x.label === variantLabel);
+    if (variants.length > 0) {
+      let v = variantLabel ? variants.find((x) => x.label === variantLabel) : null;
+      if (!v && !variantLabel) {
+        v = variants.find((x) => x.stock > 0) || variants[0];
+        variantLabel = v?.label || null;
+        changed = true;
+      }
       if (!v) {
         changed = true;
         removed.push(`${p.name} (${variantLabel})`);

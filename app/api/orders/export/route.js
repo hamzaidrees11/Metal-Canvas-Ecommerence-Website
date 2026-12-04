@@ -3,8 +3,12 @@ import { requireAdmin } from "@/lib/auth";
 import { fail } from "@/lib/api";
 
 function csvCell(val) {
-  const s = String(val ?? "").replace(/"/g, '""');
-  return `"${s}"`;
+  let s = String(val ?? "");
+  // Prevent CSV formula injection in Excel/Sheets while preserving +92 phone numbers
+  if (/^[=@\t\r]/.test(s) || (/^[+-]/.test(s) && !/^\+?\d[\d\s-]+$/.test(s))) {
+    s = `'${s}`;
+  }
+  return `"${s.replace(/"/g, '""')}"`;
 }
 
 export async function GET() {

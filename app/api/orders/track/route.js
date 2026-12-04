@@ -12,7 +12,35 @@ export async function POST(request) {
   const cleanNo = String(orderNo || "").trim().toUpperCase();
   const cleanContact = String(contact || "").trim();
 
-  if (!cleanNo || !cleanContact) return fail("Please enter both your Order Number and Phone or Email.");
+  if (!cleanNo || !cleanContact) return fail("Please enter both your Order/Request Number and Phone or Email.");
+
+  // Support tracking Custom Design Requests (CR-...) directly on /track!
+  if (cleanNo.startsWith("CR-")) {
+    const cr = await prisma.customRequest.findUnique({ where: { requestNo: cleanNo } });
+    if (!cr) return fail("No custom design request matched those details. Check your Request Number and phone/email.", 404);
+    const emailMatch = cleanContact.toLowerCase() === cr.email.toLowerCase();
+    const phoneMatch = normalizePakPhone(cleanContact) === normalizePakPhone(cr.phone);
+    if (!emailMatch && !phoneMatch) {
+      return fail("No custom design request matched those details. Check your Request Number and phone/email.", 404);
+    }
+    return ok({
+      kind: "custom",
+      customRequest: {
+        requestNo: cr.requestNo,
+        name: cr.name,
+        city: cr.city,
+        itemType: cr.itemType,
+        dimensions: cr.dimensions,
+        finish: cr.finish,
+        quantity: cr.quantity,
+        description: cr.description,
+        status: cr.status,
+        quotedPrice: cr.quotedPrice,
+        adminNotes: cr.adminNotes,
+        createdAt: cr.createdAt,
+      },
+    });
+  }
 
   const order = await prisma.order.findUnique({
     where: { orderNo: cleanNo },
@@ -28,6 +56,7 @@ export async function POST(request) {
   }
 
   return ok({
+    kind: "order",
     order: {
       orderNo: order.orderNo,
       name: order.name,
