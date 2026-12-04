@@ -1,0 +1,59 @@
+import bcrypt from "bcryptjs";
+import { prisma } from "@/lib/prisma";
+import { getCurrentUser } from "@/lib/auth";
+import { ok, fail, readJson } from "@/lib/api";
+import { PROVINCES, isValidPakPhone } from "@/lib/store";
+
+export async function PATCH(request) {
+  const current = await getCurrentUser();
+  if (!current) return fail("Please log in.", 401);
+
+  const body = await readJson(request);
+  const data = {};
+
+  if (body.name !== undefined) {
+    const name = String(body.name || "").trim();
+    if (!name) return fail("Full name cannot be empty.");
+    data.name = name;
+  }
+  if (body.phone !== undefined) {
+    const phone = String(body.phone || "").trim();
+    if (phone && !isValidPakPhone(phone)) return fail("Enter a valid Pakistani mobile number, e.g. 03001234567.");
+    data.phone = phone || null;
+  }
+  if (body.address !== undefined) data.address = String(body.address || "").trim() || null;
+  if (body.city !== undefined) data.city = String(body.city || "").trim() || null;
+  if (body.postalCode !== undefined) data.postalCode = String(body.postalCode || "").trim() || null;
+  if (body.province !== undefined) {
+    const province = String(body.province || "").trim();
+    if (province && !PROVINCES.includes(province)) return fail("Please choose a valid province.");
+    data.province = province || null;
+  }
+
+  if (body.newPassword) {
+    if (String(body.newPassword).length < 6) return fail("New password must be at least 6 characters.");
+    const fullUser = await prisma.user.findUnique({ where: { id: current.id } });
+    if (!body.currentPassword || !(await bcrypt.compare(String(body.currentPassword), fullUser.password))) {
+      return fail("Current password is incorrect.", 400);
+    }
+    data.password = await bcrypt.hash(String(body.newPassword), 10);
+  }
+
+  const user = await prisma.user.update({
+    where: { id: current.id },
+    data,
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      phone: true,
+      role: true,
+      address: true,
+      city: true,
+      province: true,
+      postalCode: true,
+    },
+  });
+
+  return ok({ user });
+}

@@ -1,0 +1,133 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { prisma } from "@/lib/prisma";
+import { getStoreSettings } from "@/lib/settings";
+import { formatPKR, paymentLabel } from "@/lib/store";
+import PrintButton from "@/components/PrintButton";
+
+export const dynamic = "force-dynamic";
+
+export default async function AdminOrderInvoicePage({ params }) {
+  const id = parseInt((await params).id, 10);
+  if (!Number.isFinite(id)) notFound();
+
+  const [order, settings] = await Promise.all([
+    prisma.order.findUnique({ where: { id }, include: { items: true } }),
+    getStoreSettings(),
+  ]);
+  if (!order) notFound();
+
+  return (
+    <>
+      <div className="admin-head no-print">
+        <div>
+          <span className="eyebrow">Invoice &amp; Packing Slip</span>
+          <h1 style={{ marginTop: "0.25rem" }}>{order.orderNo}</h1>
+        </div>
+        <div style={{ display: "flex", gap: "0.5rem" }}>
+          <Link href="/admin/orders" className="btn btn-ghost btn-sm">
+            ← Back to orders
+          </Link>
+          <PrintButton />
+        </div>
+      </div>
+
+      <article className="invoice-sheet">
+        <header className="invoice-head">
+          <div>
+            <h2 style={{ margin: 0, fontSize: "1.8rem" }}>{settings.storeName}</h2>
+            <div style={{ fontSize: "0.9rem", color: "#555", marginTop: "0.25rem" }}>
+              {settings.city} · {settings.phone} · {settings.email}
+            </div>
+          </div>
+          <div style={{ textAlign: "right" }}>
+            <strong style={{ fontSize: "1.1rem", display: "block" }}>INVOICE</strong>
+            <div>Order #: <strong>{order.orderNo}</strong></div>
+            <div>Date: {new Date(order.createdAt).toLocaleDateString("en-PK", { day: "numeric", month: "short", year: "numeric" })}</div>
+          </div>
+        </header>
+
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1.5rem", marginBottom: "1.75rem" }}>
+          <div>
+            <div style={{ fontSize: "0.78rem", textTransform: "uppercase", color: "#666", fontWeight: 700 }}>Ship To</div>
+            <strong>{order.name}</strong>
+            <div>{order.address}</div>
+            <div>
+              {order.city}, {order.province} {order.postalCode || ""}
+            </div>
+            <div>Phone: {order.phone}</div>
+            <div>Email: {order.email}</div>
+          </div>
+          <div>
+            <div style={{ fontSize: "0.78rem", textTransform: "uppercase", color: "#666", fontWeight: 700 }}>Payment &amp; Dispatch</div>
+            <div>Method: <strong>{paymentLabel(order.paymentMethod)}</strong></div>
+            <div>Payment Status: <strong>{order.paymentStatus.replace("_", " ")}</strong></div>
+            {order.paymentRef && <div>Transaction ID: {order.paymentRef}</div>}
+            <div>Order Status: <strong>{order.status}</strong></div>
+            {order.trackingNo && (
+              <div>
+                Courier: {order.courier || "Courier"} · <strong>{order.trackingNo}</strong>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <table className="table" style={{ border: "1px solid #ddd" }}>
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th style={{ textAlign: "right" }}>Price</th>
+              <th style={{ textAlign: "right" }}>Qty</th>
+              <th style={{ textAlign: "right" }}>Subtotal</th>
+            </tr>
+          </thead>
+          <tbody>
+            {order.items.map((it) => (
+              <tr key={it.id}>
+                <td>
+                  <strong>{it.name}</strong>
+                  {it.variantLabel && <div style={{ fontSize: "0.82rem", color: "#555" }}>{it.variantLabel}</div>}
+                  {it.customText && <div style={{ fontSize: "0.82rem", color: "#555" }}>Custom: “{it.customText}”</div>}
+                </td>
+                <td className="num">{formatPKR(it.price)}</td>
+                <td className="num">{it.quantity}</td>
+                <td className="num">{formatPKR(it.price * it.quantity)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        <div style={{ maxWidth: 300, marginLeft: "auto", marginTop: "1.25rem" }}>
+          <div className="summary-row">
+            <span>Subtotal</span>
+            <span>{formatPKR(order.subtotal)}</span>
+          </div>
+          {order.discount > 0 && (
+            <div className="summary-row">
+              <span>Discount ({order.couponCode})</span>
+              <span>−{formatPKR(order.discount)}</span>
+            </div>
+          )}
+          <div className="summary-row">
+            <span>Delivery</span>
+            <span>{order.shipping === 0 ? "Free" : formatPKR(order.shipping)}</span>
+          </div>
+          <div className="summary-row summary-total">
+            <span>Total {order.paymentMethod === "COD" && order.paymentStatus !== "PAID" ? "(COD Due)" : ""}</span>
+            <span>{formatPKR(order.total)}</span>
+          </div>
+        </div>
+
+        {order.notes && (
+          <div style={{ marginTop: "1.5rem", padding: "0.75rem", background: "#f7f5f0", borderRadius: 6, fontSize: "0.9rem" }}>
+            <strong>Order Notes:</strong> {order.notes}
+          </div>
+        )}
+
+        <footer style={{ marginTop: "2rem", paddingTop: "1rem", borderTop: "1px solid #ddd", fontSize: "0.82rem", color: "#666", textAlign: "center" }}>
+          Shukriya for supporting Pakistani craftsmanship · {settings.storeName} · 1-Year Rust-Proof Finish Warranty
+        </footer>
+      </article>
+    </>
+  );
+}

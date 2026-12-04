@@ -1,0 +1,323 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { parseJsonArray, parseProductVariants } from "@/lib/store";
+
+export default function ProductForm({ categories, product = null }) {
+  const router = useRouter();
+  const isEdit = Boolean(product);
+  const [form, setForm] = useState({
+    name: product?.name || "",
+    description: product?.description || "",
+    price: product?.price ?? "",
+    comparePrice: product?.comparePrice ?? "",
+    image: product?.image || "",
+    material: product?.material || "1.5mm mild steel, powder coated",
+    size: product?.size || "24 x 24 in",
+    stock: product?.stock ?? 10,
+    categoryId: product?.categoryId ?? categories[0]?.id ?? "",
+    customizable: product?.customizable ?? false,
+    customPrompt: product?.customPrompt || "",
+    featured: product?.featured ?? false,
+    active: product?.active ?? true,
+  });
+  const [gallery, setGallery] = useState(() => parseJsonArray(product?.images));
+  const [newGalleryUrl, setNewGalleryUrl] = useState("");
+  const [variants, setVariants] = useState(() => parseProductVariants(product?.variants));
+  const [uploading, setUploading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const set = (k) => (e) => {
+    const value = e.target.type === "checkbox" ? e.target.checked : e.target.value;
+    setForm((f) => ({ ...f, [k]: value }));
+  };
+
+  async function uploadFile(e, target = "main") {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    setError("");
+    const fd = new FormData();
+    fd.append("file", file);
+    const res = await fetch("/api/upload", { method: "POST", body: fd });
+    const data = await res.json();
+    setUploading(false);
+    if (!res.ok) return setError(data.error || "Upload failed.");
+    if (target === "main") {
+      setForm((f) => ({ ...f, image: data.url }));
+    } else {
+      setGallery((g) => [...new Set([...g, data.url])]);
+    }
+  }
+
+  function addVariant() {
+    setVariants((v) => [
+      ...v,
+      { label: "", size: form.size || "24 x 24 in", finish: "Matte Black", price: Number(form.price) || 5000, stock: 10 },
+    ]);
+  }
+
+  function updateVariant(idx, field, val) {
+    setVariants((list) => list.map((item, i) => (i === idx ? { ...item, [field]: val } : item)));
+  }
+
+  function removeVariant(idx) {
+    setVariants((list) => list.filter((_, i) => i !== idx));
+  }
+
+  async function submit(e) {
+    e.preventDefault();
+    setError("");
+    setSaving(true);
+    const cleanVariants = variants
+      .filter((v) => String(v.label || "").trim() && Number(v.price) > 0)
+      .map((v) => ({
+        label: String(v.label).trim(),
+        size: String(v.size || "").trim(),
+        finish: String(v.finish || "").trim(),
+        price: Number(v.price),
+        stock: Math.max(0, Number(v.stock || 0)),
+      }));
+
+    const syncedStock =
+      cleanVariants.length > 0 ? cleanVariants.reduce((sum, v) => sum + v.stock, 0) : Number(form.stock);
+
+    const url = isEdit ? `/api/products/${product.id}` : "/api/products";
+    const res = await fetch(url, {
+      method: isEdit ? "PUT" : "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...form,
+        images: gallery,
+        variants: cleanVariants,
+        price: Number(form.price),
+        comparePrice: form.comparePrice ? Number(form.comparePrice) : null,
+        stock: syncedStock,
+        categoryId: Number(form.categoryId),
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setSaving(false);
+      return setError(data.error || "Could not save product.");
+    }
+    router.push("/admin/products");
+    router.refresh();
+  }
+
+  return (
+    <form className="admin-form" onSubmit={submit}>
+      <div style={{ display: "grid", gap: "1.25rem" }}>
+        <section className="panel">
+          <div className="form-grid">
+            <div className="field full">
+              <label htmlFor="pf-name">Product name *</label>
+              <input id="pf-name" className="input" required value={form.name} onChange={set("name")} />
+            </div>
+            <div className="field full">
+              <label htmlFor="pf-desc">Description *</label>
+              <textarea id="pf-desc" className="textarea" required value={form.description} onChange={set("description")} />
+            </div>
+            <div className="field">
+              <label htmlFor="pf-price">Base price (PKR) *</label>
+              <input id="pf-price" className="input" type="number" min="1" required value={form.price} onChange={set("price")} />
+            </div>
+            <div className="field">
+              <label htmlFor="pf-compare">Compare-at price (optional)</label>
+              <input
+                id="pf-compare"
+                className="input"
+                type="number"
+                min="1"
+                placeholder="Original price before discount"
+                value={form.comparePrice}
+                onChange={set("comparePrice")}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="pf-cat">Category *</label>
+              <select id="pf-cat" className="select" value={form.categoryId} onChange={set("categoryId")}>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="pf-stock">Stock {variants.length > 0 ? "(auto-summed from variants)" : "*"}</label>
+              <input id="pf-stock" className="input" type="number" min="0" required value={form.stock} onChange={set("stock")} />
+            </div>
+            <div className="field">
+              <label htmlFor="pf-material">Material</label>
+              <input id="pf-material" className="input" value={form.material} onChange={set("material")} />
+            </div>
+            <div className="field">
+              <label htmlFor="pf-size">Default size</label>
+              <input id="pf-size" className="input" value={form.size} onChange={set("size")} />
+            </div>
+            <div className="field full" style={{ display: "flex", gap: "1.5rem", flexWrap: "wrap", paddingTop: "0.5rem" }}>
+              <label className="checkbox">
+                <input type="checkbox" checked={form.featured} onChange={set("featured")} id="pf-featured" />
+                Show on home page (bestseller)
+              </label>
+              <label className="checkbox">
+                <input type="checkbox" checked={form.active} onChange={set("active")} id="pf-active" />
+                Active in store
+              </label>
+              <label className="checkbox">
+                <input type="checkbox" checked={form.customizable} onChange={set("customizable")} id="pf-customizable" />
+                Allow customer text / photo customisation
+              </label>
+            </div>
+            {form.customizable && (
+              <div className="field full">
+                <label htmlFor="pf-custom-prompt">Customisation prompt shown to customer</label>
+                <input
+                  id="pf-custom-prompt"
+                  className="input"
+                  placeholder="e.g. Enter family name & house number, or upload your photo/logo"
+                  value={form.customPrompt}
+                  onChange={set("customPrompt")}
+                />
+              </div>
+            )}
+          </div>
+        </section>
+
+        <section className="panel" style={{ display: "grid", gap: "0.9rem" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem" }}>
+            <div>
+              <h3 style={{ margin: 0, fontSize: "1.1rem" }}>Size &amp; Finish Variants (optional)</h3>
+              <span className="muted" style={{ fontSize: "0.84rem" }}>Let customers pick sizes, finishes, and pricing tiers.</span>
+            </div>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={addVariant}>
+              + Add variant
+            </button>
+          </div>
+          {variants.map((v, idx) => (
+            <div className="variant-editor-row" key={idx}>
+              <input
+                className="input"
+                placeholder="Label (e.g. 30 × 30 in · Gold)"
+                value={v.label}
+                onChange={(e) => updateVariant(idx, "label", e.target.value)}
+              />
+              <input
+                className="input"
+                placeholder="Size"
+                value={v.size}
+                onChange={(e) => updateVariant(idx, "size", e.target.value)}
+              />
+              <input
+                className="input"
+                placeholder="Finish"
+                value={v.finish}
+                onChange={(e) => updateVariant(idx, "finish", e.target.value)}
+              />
+              <input
+                className="input"
+                type="number"
+                min="1"
+                placeholder="Price"
+                value={v.price}
+                onChange={(e) => updateVariant(idx, "price", e.target.value)}
+              />
+              <input
+                className="input"
+                type="number"
+                min="0"
+                placeholder="Stock"
+                value={v.stock}
+                onChange={(e) => updateVariant(idx, "stock", e.target.value)}
+              />
+              <button type="button" className="btn btn-danger btn-sm" onClick={() => removeVariant(idx)}>
+                ×
+              </button>
+            </div>
+          ))}
+        </section>
+      </div>
+
+      <aside className="panel image-drop">
+        <h3 style={{ fontSize: "1.1rem", marginBottom: 0 }}>Main product photo</h3>
+        <div className="image-preview">
+          {form.image ? <img src={form.image} alt="Preview" /> : <span>No image selected</span>}
+        </div>
+        <div className="field">
+          <label htmlFor="pf-upload">Upload image (JPG, PNG, WebP)</label>
+          <input id="pf-upload" type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => uploadFile(e, "main")} disabled={uploading} />
+          {uploading && <span className="hint">Uploading…</span>}
+        </div>
+        <div className="field">
+          <label htmlFor="pf-image">Or paste image path / URL *</label>
+          <input
+            id="pf-image"
+            className="input"
+            required
+            placeholder="/images/calligraphy_gold.jpg"
+            value={form.image}
+            onChange={set("image")}
+          />
+        </div>
+
+        <div style={{ borderTop: "1px solid var(--line)", paddingTop: "0.85rem", display: "grid", gap: "0.6rem" }}>
+          <h4 style={{ margin: 0, fontSize: "0.95rem" }}>Extra gallery photos ({gallery.length})</h4>
+          {gallery.length > 0 && (
+            <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }}>
+              {gallery.map((url) => (
+                <div key={url} style={{ position: "relative" }}>
+                  <img src={url} alt="" style={{ width: 56, height: 56, objectFit: "cover", borderRadius: 6, border: "1px solid var(--line)" }} />
+                  <button
+                    type="button"
+                    onClick={() => setGallery((g) => g.filter((u) => u !== url))}
+                    style={{ position: "absolute", top: -6, right: -6, width: 20, height: 20, borderRadius: "50%", border: "none", background: "var(--danger)", color: "#fff", cursor: "pointer", fontSize: 12 }}
+                    aria-label="Remove photo"
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => uploadFile(e, "gallery")} disabled={uploading} />
+          <div style={{ display: "flex", gap: "0.4rem" }}>
+            <input
+              className="input"
+              placeholder="/images/..."
+              value={newGalleryUrl}
+              onChange={(e) => setNewGalleryUrl(e.target.value)}
+            />
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => {
+                if (!newGalleryUrl.trim()) return;
+                setGallery((g) => [...new Set([...g, newGalleryUrl.trim()])]);
+                setNewGalleryUrl("");
+              }}
+            >
+              Add
+            </button>
+          </div>
+        </div>
+
+        {error && (
+          <div className="alert alert-error" role="alert">
+            {error}
+          </div>
+        )}
+
+        <button type="submit" className="btn btn-brass btn-block" disabled={saving || uploading} id="pf-submit">
+          {saving ? "Saving…" : isEdit ? "Save changes" : "Create product"}
+        </button>
+        <Link href="/admin/products" className="btn btn-ghost btn-block">
+          Cancel
+        </Link>
+      </aside>
+    </form>
+  );
+}

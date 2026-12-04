@@ -1,0 +1,23 @@
+import bcrypt from "bcryptjs";
+import { prisma } from "@/lib/prisma";
+import { createSession } from "@/lib/auth";
+import { ok, fail, readJson } from "@/lib/api";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+
+export async function POST(request) {
+  const ip = getClientIp(request);
+  const rl = checkRateLimit(`login:${ip}`, { limit: 15, windowMs: 15 * 60_000 });
+  if (!rl.allowed) return fail(`Too many login attempts. Please try again in ${rl.retryAfterSeconds}s.`, 429);
+
+  const { email, password } = await readJson(request);
+  const cleanEmail = String(email || "").trim().toLowerCase();
+  if (!cleanEmail || !password) return fail("Email and password are required.");
+
+  const user = await prisma.user.findUnique({ where: { email: cleanEmail } });
+  if (!user || !(await bcrypt.compare(password, user.password))) {
+    return fail("Incorrect email or password.", 401);
+  }
+
+  await createSession(user);
+  return ok({ user: { id: user.id, name: user.name, email: user.email, role: user.role } });
+}

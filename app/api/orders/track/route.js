@@ -1,0 +1,51 @@
+import { prisma } from "@/lib/prisma";
+import { ok, fail, readJson } from "@/lib/api";
+import { normalizePakPhone } from "@/lib/store";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+
+export async function POST(request) {
+  const ip = getClientIp(request);
+  const rl = checkRateLimit(`track:${ip}`, { limit: 20, windowMs: 15 * 60_000 });
+  if (!rl.allowed) return fail(`Too many lookup attempts. Please try again in ${rl.retryAfterSeconds}s.`, 429);
+
+  const { orderNo, contact } = await readJson(request);
+  const cleanNo = String(orderNo || "").trim().toUpperCase();
+  const cleanContact = String(contact || "").trim();
+
+  if (!cleanNo || !cleanContact) return fail("Please enter both your Order Number and Phone or Email.");
+
+  const order = await prisma.order.findUnique({
+    where: { orderNo: cleanNo },
+    include: { items: true },
+  });
+
+  if (!order) return fail("No order matched those details. Please check your Order Number and phone/email.", 404);
+
+  const emailMatch = cleanContact.toLowerCase() === order.email.toLowerCase();
+  const phoneMatch = normalizePakPhone(cleanContact) === normalizePakPhone(order.phone);
+  if (!emailMatch && !phoneMatch) {
+    return fail("No order matched those details. Please check your Order Number and phone/email.", 404);
+  }
+
+  return ok({
+    order: {
+      orderNo: order.orderNo,
+      name: order.name,
+      city: order.city,
+      province: order.province,
+      address: order.address,
+      paymentMethod: order.paymentMethod,
+      paymentStatus: order.paymentStatus,
+      status: order.status,
+      courier: order.courier,
+      trackingNo: order.trackingNo,
+      couponCode: order.couponCode,
+      discount: order.discount,
+      subtotal: order.subtotal,
+      shipping: order.shipping,
+      total: order.total,
+      createdAt: order.createdAt,
+      items: order.items,
+    },
+  });
+}

@@ -1,0 +1,177 @@
+// Metal Canvas — full e-commerce database schema (SQLite via Prisma)
+// All money values are stored as whole Pakistani Rupees (PKR) in Int columns.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id            Int       @id @default(autoincrement())
+  name          String
+  email         String    @unique
+  phone         String?
+  password      String
+  role          String    @default("USER") // USER | ADMIN
+  address       String?
+  city          String?
+  province      String?
+  postalCode    String?
+  resetToken    String?   @unique
+  resetTokenExp DateTime?
+  orders         Order[]
+  reviews        Review[]
+  customRequests CustomRequest[]
+  createdAt      DateTime        @default(now())
+  updatedAt     DateTime  @default(now()) @updatedAt
+}
+
+model Category {
+  id          Int       @id @default(autoincrement())
+  name        String
+  slug        String    @unique
+  description String?
+  image       String?
+  products    Product[]
+}
+
+model Product {
+  id           Int         @id @default(autoincrement())
+  name         String
+  slug         String      @unique
+  description  String
+  price        Int
+  comparePrice Int?
+  image        String
+  images       String      @default("[]") // JSON array of additional gallery image URLs
+  material     String      @default("Mild steel, powder coated")
+  size         String      @default("24 x 24 in")
+  stock        Int         @default(10)
+  variants     String      @default("[]") // JSON array of { label, size, finish, price, comparePrice?, stock }
+  customizable Boolean     @default(false)
+  customPrompt String?
+  featured     Boolean     @default(false)
+  active       Boolean     @default(true)
+  categoryId   Int
+  category     Category    @relation(fields: [categoryId], references: [id])
+  orderItems   OrderItem[]
+  reviews      Review[]
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+}
+
+model Review {
+  id        Int      @id @default(autoincrement())
+  productId Int
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  userId    Int?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  name      String
+  city      String?
+  rating    Int // 1..5
+  comment   String
+  approved  Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+model Coupon {
+  id        Int       @id @default(autoincrement())
+  code      String    @unique
+  type      String    @default("PERCENT") // PERCENT | FIXED
+  value     Int // percentage (1-90) or flat PKR amount
+  minOrder  Int       @default(0)
+  maxUses   Int?
+  usedCount Int       @default(0)
+  active    Boolean   @default(true)
+  expiresAt DateTime?
+  createdAt DateTime  @default(now())
+}
+
+model Order {
+  id            Int         @id @default(autoincrement())
+  orderNo       String      @unique
+  accessToken   String      @default("")
+  userId        Int?
+  user          User?       @relation(fields: [userId], references: [id])
+  name          String
+  email         String
+  phone         String
+  address       String
+  city          String
+  province      String
+  postalCode    String?
+  notes         String?
+  paymentMethod String // COD | JAZZCASH | EASYPAISA | BANK
+  paymentRef    String? // transaction ID for wallet / bank payments
+  paymentStatus String      @default("UNPAID") // UNPAID | PENDING_VERIFICATION | PAID
+  status        String      @default("PENDING") // PENDING | CONFIRMED | SHIPPED | DELIVERED | CANCELLED
+  courier       String?
+  trackingNo    String?
+  couponCode    String?
+  discount      Int         @default(0)
+  subtotal      Int
+  shipping      Int
+  total         Int
+  items         OrderItem[]
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @default(now()) @updatedAt
+}
+
+model OrderItem {
+  id           Int     @id @default(autoincrement())
+  orderId      Int
+  order        Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId    Int
+  product      Product @relation(fields: [productId], references: [id])
+  name         String
+  image        String
+  price        Int
+  quantity     Int
+  variantLabel String?
+  customText   String?
+  customImage  String?
+}
+
+model ContactMessage {
+  id        Int      @id @default(autoincrement())
+  name      String
+  email     String
+  phone     String?
+  subject   String
+  message   String
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model StoreSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+model CustomRequest {
+  id            Int      @id @default(autoincrement())
+  requestNo     String   @unique
+  userId        Int?
+  user          User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  name          String
+  email         String
+  phone         String
+  city          String
+  itemType      String
+  dimensions    String?
+  material      String?
+  finish        String?
+  quantity      Int      @default(1)
+  budget        String?
+  description   String
+  referenceImgs String   @default("[]") // JSON array of uploaded image URLs
+  status        String   @default("NEW") // NEW | QUOTED | APPROVED | IN_PRODUCTION | COMPLETED | DECLINED
+  quotedPrice   Int?
+  adminNotes    String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @default(now()) @updatedAt
+}
