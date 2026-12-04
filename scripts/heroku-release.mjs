@@ -1,11 +1,14 @@
 // Heroku Release Phase script (runs automatically before each dyno boot):
 // 1. Applies pending PostgreSQL Prisma migrations.
 // 2. Seeds the initial Metal Canvas categories, products, coupons, settings & admin ONCE if the database is empty.
-import "dotenv/config";
 import { execSync } from "node:child_process";
 import pkg from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
+
+try {
+  await import("dotenv/config");
+} catch {}
 
 const { PrismaClient } = pkg;
 
@@ -15,7 +18,7 @@ if (!process.env.DATABASE_URL) {
 }
 
 console.log("[release] Running Prisma PostgreSQL migrations...");
-execSync("npx prisma migrate deploy", { stdio: "inherit" });
+execSync("npx --no-install prisma migrate deploy", { stdio: "inherit" });
 
 const url = process.env.DATABASE_URL;
 const isLocal = url.includes("localhost") || url.includes("127.0.0.1");
