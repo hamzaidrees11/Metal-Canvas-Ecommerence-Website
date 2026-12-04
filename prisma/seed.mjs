@@ -500,11 +500,12 @@ async function main() {
     await prisma.storeSetting.upsert({ where: { key }, update: {}, create: { key, value } });
   }
 
-  const email = (process.env.ADMIN_EMAIL || "admin@metalcanvas.pk").toLowerCase();
-  const password = await bcrypt.hash(process.env.ADMIN_PASSWORD || "admin123", 10);
+  const email = (process.env.ADMIN_EMAIL || "admin@metalcanvas.pk").trim().toLowerCase();
+  const rawPassword = (process.env.ADMIN_PASSWORD || "admin123").trim();
+  const password = await bcrypt.hash(rawPassword, 10);
   await prisma.user.upsert({
     where: { email },
-    update: { role: "ADMIN" },
+    update: { role: "ADMIN", password },
     create: { name: "Metal Canvas Admin", email, password, role: "ADMIN" },
   });
 

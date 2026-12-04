@@ -22,10 +22,13 @@ export default function AuthForm({ mode, next = "/account" }) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(form),
     });
-    const data = await res.json();
+    let data = {};
+    try {
+      data = await res.json();
+    } catch {}
     if (!res.ok) {
       setLoading(false);
-      return setError(data.error || "Something went wrong.");
+      return setError(data.error || `Login failed (HTTP ${res.status}). Please try again.`);
     }
     const target = !isRegister && data.user?.role === "ADMIN" && next === "/account" ? "/admin" : next;
     router.push(target);

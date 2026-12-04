@@ -13,11 +13,19 @@ export async function POST(request) {
   const cleanEmail = String(email || "").trim().toLowerCase();
   if (!cleanEmail || !password) return fail("Email and password are required.");
 
+  const cleanPassword = String(password || "").trim();
   const user = await prisma.user.findUnique({ where: { email: cleanEmail } });
-  if (!user || !(await bcrypt.compare(password, user.password))) {
+  const matched =
+    user && ((await bcrypt.compare(String(password), user.password)) || (await bcrypt.compare(cleanPassword, user.password)));
+  if (!matched) {
     return fail("Incorrect email or password.", 401);
   }
 
-  await createSession(user);
+  try {
+    await createSession(user);
+  } catch (err) {
+    console.error("[login session error]", err?.message || err);
+    return fail("Login session error — please verify AUTH_SECRET is set in server Config Vars.", 500);
+  }
   return ok({ user: { id: user.id, name: user.name, email: user.email, role: user.role } });
 }
