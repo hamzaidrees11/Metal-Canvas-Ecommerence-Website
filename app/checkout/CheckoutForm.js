@@ -92,13 +92,14 @@ export default function CheckoutForm({
     if (ready) syncWithServer();
   }, [ready, syncWithServer]);
 
-  // Verify guest first-order eligibility live on the server once email or valid mobile is entered
+  // Verify multi-signal first-order eligibility live on the server as email, phone, or delivery address are entered
   useEffect(() => {
-    if (user || autoCoupons.length === 0 || subtotal <= 0) return;
+    if (autoCoupons.length === 0 || subtotal <= 0) return;
     const cleanEmail = form.email.trim();
     const hasEmail = /^\S+@\S+\.\S+$/.test(cleanEmail);
     const hasPhone = isValidPakPhone(form.phone);
-    if (!hasEmail && !hasPhone) return;
+    const hasAddr = form.address.trim().length >= 4 && form.city.trim().length >= 2;
+    if (!hasEmail && !hasPhone && !hasAddr) return;
 
     let cancelled = false;
     const timer = setTimeout(async () => {
@@ -108,13 +109,16 @@ export default function CheckoutForm({
           subtotal,
           email: hasEmail ? cleanEmail : "",
           phone: hasPhone ? form.phone : "",
+          address: hasAddr ? form.address : "",
+          city: hasAddr ? form.city : "",
+          province: form.province || "",
         }),
       });
       if (cancelled || !ok || !data) return;
       const eligible = Boolean(data.isFirstOrder);
       setIsFirstOrder(eligible);
       if (!eligible) {
-        setReturningNotice("Welcome back! First-order welcome coupons apply to first-time orders only.");
+        setReturningNotice("Welcome back! First-order welcome coupons are limited to one order per customer, phone, device, or address.");
       } else {
         setReturningNotice("");
       }
@@ -124,7 +128,7 @@ export default function CheckoutForm({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [user, autoCoupons.length, subtotal, form.email, form.phone]);
+  }, [autoCoupons.length, subtotal, form.email, form.phone, form.address, form.city, form.province]);
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const selected = paymentMethods.find((m) => m.id === method);
@@ -153,6 +157,9 @@ export default function CheckoutForm({
         subtotal,
         email: form.email,
         phone: form.phone,
+        address: form.address,
+        city: form.city,
+        province: form.province,
       }),
     });
     setCouponBusy(false);

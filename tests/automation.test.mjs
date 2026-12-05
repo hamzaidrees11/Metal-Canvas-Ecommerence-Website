@@ -172,12 +172,23 @@ describe("Automation 4: Security Headers, Image Caching, Health Check & Accessib
     assert.ok((res.headers.get("cache-control") || "").includes("no-store"));
   });
 
-  it("resolves /api/coupons/auto cleanly for first-time visitors without crashing", async () => {
-    const r = await api("/api/coupons/auto", {
+  it("resolves /api/coupons/auto cleanly and stamps an HttpOnly mc_did anti-abuse device cookie", async () => {
+    const res = await fetch(`${BASE}/api/coupons/auto`, {
       method: "POST",
-      body: JSON.stringify({ subtotal: 5000, email: "brandnew-visitor@example.com", phone: "03009998877" }),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        subtotal: 5000,
+        email: "brandnew-visitor@example.com",
+        phone: "03009998877",
+        address: "House 1, Model Town",
+        city: "Lahore",
+        province: "Punjab",
+      }),
     });
-    assert.equal(r.status, 200);
-    assert.equal(typeof r.json?.isFirstOrder, "boolean");
+    const data = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(typeof data?.isFirstOrder, "boolean");
+    const setCookie = res.headers.get("set-cookie") || "";
+    assert.ok(setCookie.includes("mc_did=") && /httponly/i.test(setCookie), "Expected HttpOnly mc_did device cookie");
   });
 });

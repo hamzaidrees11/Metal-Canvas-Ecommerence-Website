@@ -1,15 +1,24 @@
+import { headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { getStoreSettings } from "@/lib/settings";
-import { getActiveAutoCoupons, hasPreviousOrders } from "@/lib/coupons";
+import { checkFirstOrderEligibility, getActiveAutoCoupons, getDeviceIdFromCookies } from "@/lib/coupons";
 import CheckoutForm from "./CheckoutForm";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Checkout" };
 
 export default async function CheckoutPage() {
-  const [user, settings] = await Promise.all([getCurrentUser(), getStoreSettings()]);
-  const [savedCards, hasPrior, autoCoupons] = await Promise.all([
+  const [user, settings, deviceId, reqHeaders] = await Promise.all([
+    getCurrentUser(),
+    getStoreSettings(),
+    getDeviceIdFromCookies(),
+    headers(),
+  ]);
+  const xff = reqHeaders.get("x-forwarded-for");
+  const clientIp = xff ? xff.split(",")[0].trim() : reqHeaders.get("x-real-ip") || "";
+
+  const [savedCards, elig, autoCoupons] = await Promise.all([
     user
       ? prisma.savedCard.findMany({
           where: { userId: user.id },
@@ -17,9 +26,16 @@ export default async function CheckoutPage() {
           orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }],
         })
       : Promise.resolve([]),
-    user
-      ? hasPreviousOrders(prisma, { userId: user.id, email: user.email, phone: user.phone || "" }).catch(() => false)
-      : Promise.resolve(false),
+    checkFirstOrderEligibility(prisma, {
+      userId: user?.id ?? null,
+      email: user?.email || "",
+      phone: user?.phone || "",
+      address: user?.address || "",
+      city: user?.city || "",
+      province: user?.province || "",
+      deviceId,
+      ip: clientIp,
+    }).catch(() => ({ eligible: true })),
     getActiveAutoCoupons(prisma).catch(() => []),
   ]);
 
@@ -46,7 +62,7 @@ export default async function CheckoutPage() {
         }
         savedCards={savedCards}
         settings={settings}
-        initialIsFirstOrder={!hasPrior}
+        initialIsFirstOrder={Boolean(elig?.eligible)}
         autoCoupons={autoCoupons}
       />
     </div>

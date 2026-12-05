@@ -60,6 +60,14 @@ import {
 } from "../lib/seo.js";
 import { resolveDirectMigrationUrl } from "../lib/db-url.js";
 import { makeIdempotencyKey } from "../lib/fetch-safe.js";
+import {
+  buildAntiAbuseFingerprints,
+  canonicalizeEmail,
+  createDeviceId,
+  normalizeDeliveryAddress,
+  signDeviceId,
+  verifyDeviceCookie,
+} from "../lib/coupon-guard-core.js";
 
 describe("Unit 1: Pricing, Currency & Shipping Module (lib/store.js)", () => {
   it("formats Pakistani Rupee amounts consistently", () => {
@@ -650,5 +658,68 @@ describe("Unit 20: Automatic First-Order Coupons & Free Shipping Engine (lib/sto
 
     const benefit = computeCouponBenefit(sampleCoupons[1], 4000, { shippingFee: 250, freeShippingThreshold: 10000 });
     assert.deepEqual(benefit, { discount: 0, freeShipping: true, shippingSaved: 250, totalSavings: 250 });
+  });
+});
+
+describe("Unit 21: Multi-Account Coupon Anti-Abuse Guard (lib/coupon-guard-core.js)", () => {
+  it("canonicalizes Gmail dots, googlemail.com, and +alias tricks to the same identity", () => {
+    assert.equal(canonicalizeEmail("H.a.m.z.a+welcome2@googlemail.com"), "hamza@gmail.com");
+    assert.equal(canonicalizeEmail("hamza+shop1@gmail.com"), "hamza@gmail.com");
+    assert.equal(canonicalizeEmail("hamza@gmail.com"), "hamza@gmail.com");
+    assert.equal(canonicalizeEmail("ali.khan+promo@outlook.com"), "ali.khan@outlook.com");
+  });
+
+  it("normalizes Pakistani street addresses so reworded addresses still match the same house", () => {
+    const a = normalizeDeliveryAddress("House # 14-B, St. 5, Blk C, Model Town", "Lahore", "Punjab");
+    const b = normalizeDeliveryAddress("H.No 14 B Street 5 Block C Model Town", "lahore", "Punjab");
+    const c = normalizeDeliveryAddress("House 99, Phase 6, DHA", "Lahore", "Punjab");
+    assert.equal(a, b);
+    assert.notEqual(a, c);
+  });
+
+  it("produces matching phone, address, card, and device hashes even when buyer creates a different email", () => {
+    const secret = "test-anti-abuse-secret";
+    const did = createDeviceId();
+    const account1 = buildAntiAbuseFingerprints(
+      {
+        email: "buyer1@gmail.com",
+        phone: "0300-1234567",
+        address: "House # 14-B, St. 5, Model Town",
+        city: "Lahore",
+        province: "Punjab",
+        deviceId: did,
+        cardMeta: { brand: "Visa", last4: "4242", expMonth: 8, expYear: 2028 },
+        ip: "182.185.10.22",
+      },
+      secret
+    );
+    const fakeAccount2 = buildAntiAbuseFingerprints(
+      {
+        email: "totallynewfake99@yahoo.com",
+        phone: "+92 300 1234567",
+        address: "h 14 b street 5 model town",
+        city: "Lahore",
+        province: "Punjab",
+        deviceId: did,
+        cardMeta: { brand: "VISA", last4: "4242", expMonth: "08", expYear: "2028" },
+        ip: "182.185.10.22",
+      },
+      secret
+    );
+    assert.notEqual(account1.emailHash, fakeAccount2.emailHash);
+    assert.equal(account1.phoneHash, fakeAccount2.phoneHash);
+    assert.equal(account1.addressHash, fakeAccount2.addressHash);
+    assert.equal(account1.deviceHash, fakeAccount2.deviceHash);
+    assert.equal(account1.cardHash, fakeAccount2.cardHash);
+    assert.equal(account1.ipHash, fakeAccount2.ipHash);
+  });
+
+  it("signs and verifies HttpOnly mc_did device cookies and rejects forged cookies", () => {
+    const secret = "test-anti-abuse-secret";
+    const id = createDeviceId();
+    const signed = signDeviceId(id, secret);
+    assert.equal(verifyDeviceCookie(signed, secret), id);
+    assert.equal(verifyDeviceCookie(`${id}.00000000000000000000000000000000`, secret), "");
+    assert.equal(verifyDeviceCookie("forged-value", secret), "");
   });
 });

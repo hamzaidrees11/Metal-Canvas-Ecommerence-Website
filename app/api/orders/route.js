@@ -4,6 +4,8 @@ import { ok, fail, readJson } from "@/lib/api";
 import { getStoreSettings } from "@/lib/settings";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { createOrderWithPayment } from "@/lib/order-service";
+import { getDeviceIdFromCookies, setDeviceCookie } from "@/lib/coupons";
+import { createDeviceId } from "@/lib/coupon-guard-core";
 
 // GET /api/orders -> current user's orders (admins may pass ?all=1)
 export async function GET(request) {
@@ -24,7 +26,13 @@ export async function POST(request) {
   const rl = checkRateLimit(`order:${ip}`, { limit: 15, windowMs: 15 * 60_000 });
   if (!rl.allowed) return fail(`Too many order attempts. Please try again in ${rl.retryAfterSeconds}s.`, 429);
 
-  const [body, user, settings] = await Promise.all([readJson(request), getCurrentUser(), getStoreSettings()]);
+  const [body, user, settings, existingDeviceId] = await Promise.all([
+    readJson(request),
+    getCurrentUser(),
+    getStoreSettings(),
+    getDeviceIdFromCookies(),
+  ]);
+  const deviceId = existingDeviceId || createDeviceId();
   const idempotencyKey = request.headers.get("idempotency-key") || body.idempotencyKey || null;
 
   const res = await createOrderWithPayment({
@@ -47,12 +55,14 @@ export async function POST(request) {
     saveAddress: body.saveAddress !== false,
     couponCode: body.couponCode || "",
     idempotencyKey,
+    deviceId,
+    clientIp: ip,
     user,
     settings,
   });
 
   if (res.error) return fail(res.error, res.status || 400);
-  return ok(
+  const response = ok(
     {
       orderNo: res.order.orderNo,
       accessToken: res.order.accessToken,
@@ -63,4 +73,6 @@ export async function POST(request) {
     },
     res.status || 201
   );
+  if (!existingDeviceId) setDeviceCookie(response, deviceId);
+  return response;
 }

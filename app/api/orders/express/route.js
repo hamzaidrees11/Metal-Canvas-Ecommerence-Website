@@ -4,6 +4,8 @@ import { ok, fail, readJson } from "@/lib/api";
 import { getStoreSettings } from "@/lib/settings";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { createOrderWithPayment } from "@/lib/order-service";
+import { getDeviceIdFromCookies, setDeviceCookie } from "@/lib/coupons";
+import { createDeviceId } from "@/lib/coupon-guard-core";
 
 // POST /api/orders/express -> True 1-Click Buy Now using logged-in user's saved address & saved card
 export async function POST(request) {
@@ -14,14 +16,16 @@ export async function POST(request) {
   const rl = checkRateLimit(`express:${user.id}:${ip}`, { limit: 15, windowMs: 15 * 60_000 });
   if (!rl.allowed) return fail(`Too many express checkout attempts. Try again in ${rl.retryAfterSeconds}s.`, 429);
 
-  const [body, settings, defaultCard] = await Promise.all([
+  const [body, settings, defaultCard, existingDeviceId] = await Promise.all([
     readJson(request),
     getStoreSettings(),
     prisma.savedCard.findFirst({
       where: { userId: user.id },
       orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }],
     }),
+    getDeviceIdFromCookies(),
   ]);
+  const deviceId = existingDeviceId || createDeviceId();
 
   if (!user.address || !user.city || !user.province || !user.phone) {
     return ok(
@@ -78,13 +82,15 @@ export async function POST(request) {
     savedCardId: paymentMethod === "CARD" ? chosenCardId : null,
     couponCode: body.couponCode || "",
     idempotencyKey,
+    deviceId,
+    clientIp: ip,
     user,
     settings,
   });
 
   if (res.error) return fail(res.error, res.status || 400);
 
-  return ok(
+  const response = ok(
     {
       orderNo: res.order.orderNo,
       accessToken: res.order.accessToken,
@@ -97,4 +103,6 @@ export async function POST(request) {
     },
     res.status || 201
   );
+  if (!existingDeviceId) setDeviceCookie(response, deviceId);
+  return response;
 }
