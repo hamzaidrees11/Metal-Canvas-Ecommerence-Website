@@ -46,6 +46,7 @@ import {
   validateCardInput,
 } from "../lib/card-utils.js";
 import { diagnoseSmtpError, getSmtpStatus, resolveSiteUrl, resolveSmtpConfig } from "../lib/email-config.js";
+import { diagnoseCloudinaryError, getCloudinaryStatus, resolveCloudinaryConfig } from "../lib/cloudinary-config.js";
 
 describe("Unit 1: Pricing, Currency & Shipping Module (lib/store.js)", () => {
   it("formats Pakistani Rupee amounts consistently", () => {
@@ -390,5 +391,34 @@ describe("Unit 12: Zero-WhatsApp & Zero-JazzCash Storefront Compliance", () => {
     }
     for (const d of checkDirs) walk(path.resolve(process.cwd(), d));
     assert.deepEqual(matches, [], `Unexpected WhatsApp/JazzCash references found in: ${matches.join(", ")}`);
+  });
+});
+
+describe("Unit 13: Cloudinary Config Auto-Cleanup & Diagnostics (lib/cloudinary-config.js)", () => {
+  it("auto-strips accidental CLOUDINARY_URL= prefix and quotes from Heroku Config Vars", () => {
+    const cfg = resolveCloudinaryConfig({
+      CLOUDINARY_URL: '"CLOUDINARY_URL=cloudinary://123456789:mySecretKey@dmycloud99"',
+    });
+    assert.equal(cfg.configured, true);
+    assert.equal(cfg.cloudName, "dmycloud99");
+    assert.equal(cfg.apiKey, "123456789");
+    assert.equal(cfg.apiSecret, "mySecretKey");
+    assert.equal(cfg.hasPlaceholders, false);
+
+    const status = getCloudinaryStatus({
+      CLOUDINARY_URL: "CLOUDINARY_URL=cloudinary://123456789:mySecretKey@dmycloud99",
+    });
+    assert.equal(status.cloudName, "dmycloud99");
+    assert.equal(status.apiKeyMasked, "123***89");
+    assert.equal(status.apiSecret, undefined);
+  });
+
+  it("detects unreplaced <your_api_secret> placeholders and returns clear diagnostics", () => {
+    const cfg = resolveCloudinaryConfig({
+      CLOUDINARY_URL: "cloudinary://123456:<your_api_secret>@dmycloud99",
+    });
+    assert.equal(cfg.hasPlaceholders, true);
+    assert.ok(diagnoseCloudinaryError("", cfg).includes("placeholder"));
+    assert.ok(diagnoseCloudinaryError({ message: "Invalid Signature" }, {}).includes("API Secret"));
   });
 });

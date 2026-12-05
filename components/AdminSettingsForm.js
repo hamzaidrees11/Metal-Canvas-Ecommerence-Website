@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-export default function AdminSettingsForm({ initial, smtpStatus, paymentGateway }) {
+export default function AdminSettingsForm({ initial, smtpStatus, paymentGateway, cloudinaryStatus }) {
   const router = useRouter();
   const [form, setForm] = useState(initial);
   const [saving, setSaving] = useState(false);
@@ -14,6 +14,10 @@ export default function AdminSettingsForm({ initial, smtpStatus, paymentGateway 
   const [testTo, setTestTo] = useState(initial.email || "");
   const [smtpBusy, setSmtpBusy] = useState(false);
   const [smtpResult, setSmtpResult] = useState(null);
+
+  // Live Cloudinary Verification state
+  const [cloudBusy, setCloudBusy] = useState(false);
+  const [cloudResult, setCloudResult] = useState(null);
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
@@ -75,6 +79,24 @@ export default function AdminSettingsForm({ initial, smtpStatus, paymentGateway 
       setSmtpResult({ ok: false, message: "Network error while sending test email." });
     } finally {
       setSmtpBusy(false);
+    }
+  }
+
+  async function verifyCloudinary() {
+    setCloudBusy(true);
+    setCloudResult(null);
+    try {
+      const res = await fetch("/api/admin/test-cloudinary?verify=1");
+      const data = await res.json();
+      setCloudResult({
+        ok: Boolean(data.ok),
+        message: data.ok ? data.message : data.error || "Cloudinary connection failed.",
+        hint: data.hint || "",
+      });
+    } catch {
+      setCloudResult({ ok: false, message: "Network error while checking Cloudinary." });
+    } finally {
+      setCloudBusy(false);
     }
   }
 
@@ -199,6 +221,53 @@ export default function AdminSettingsForm({ initial, smtpStatus, paymentGateway 
           <div className={`alert ${smtpResult.ok ? "alert-success" : "alert-error"}`} style={{ fontSize: "0.88rem" }}>
             <strong>{smtpResult.ok ? "Success:" : "SMTP Issue:"}</strong> {smtpResult.message}
             {smtpResult.hint && <div style={{ marginTop: "0.35rem" }}><strong>Fix hint:</strong> {smtpResult.hint}</div>}
+          </div>
+        )}
+      </section>
+
+      {/* Live Cloudinary Image Storage Diagnostics */}
+      <section className="panel" id="cloudinary-diagnostics" style={{ display: "grid", gap: "1rem" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
+          <div>
+            <span className="eyebrow">Permanent Cloud Image Storage</span>
+            <h2 style={{ fontSize: "1.25rem", margin: "0.2rem 0 0" }}>Cloudinary Diagnostics</h2>
+          </div>
+          <span className={`badge ${cloudinaryStatus?.configured && !cloudinaryStatus?.hasPlaceholders ? "badge-PAID" : "badge-PENDING"}`}>
+            {cloudinaryStatus?.configured && !cloudinaryStatus?.hasPlaceholders ? "CLOUDINARY CONFIGURED" : "NEEDS FIX"}
+          </span>
+        </div>
+
+        <dl className="order-meta" style={{ fontSize: "0.88rem" }}>
+          <div>
+            <dt>Cloud Name</dt>
+            <dd>{cloudinaryStatus?.cloudName || "Not set"}</dd>
+          </div>
+          <div>
+            <dt>API Key</dt>
+            <dd>{cloudinaryStatus?.apiKeyMasked || "Not set"}</dd>
+          </div>
+          <div>
+            <dt>Config Source</dt>
+            <dd>{cloudinaryStatus?.source || "Not configured (using ephemeral local disk)"}</dd>
+          </div>
+        </dl>
+
+        {cloudinaryStatus?.hasPlaceholders && (
+          <div className="alert alert-error" style={{ fontSize: "0.88rem" }}>
+            Your <code>CLOUDINARY_URL</code> still has placeholder text (like <code>&lt;your_api_secret&gt;</code>). Replace it with your real API Secret in Heroku Config Vars!
+          </div>
+        )}
+
+        <div>
+          <button type="button" className="btn btn-brass btn-sm" disabled={cloudBusy} onClick={verifyCloudinary} id="verify-cloudinary-btn">
+            {cloudBusy ? "Checking Cloudinary…" : "Verify Cloudinary Connection"}
+          </button>
+        </div>
+
+        {cloudResult && (
+          <div className={`alert ${cloudResult.ok ? "alert-success" : "alert-error"}`} style={{ fontSize: "0.88rem" }}>
+            <strong>{cloudResult.ok ? "Success:" : "Cloudinary Issue:"}</strong> {cloudResult.message}
+            {cloudResult.hint && <div style={{ marginTop: "0.35rem" }}><strong>Fix hint:</strong> {cloudResult.hint}</div>}
           </div>
         )}
       </section>

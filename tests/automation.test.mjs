@@ -62,10 +62,12 @@ describe("Automation 1: 1-Click Saved Cards Vault & Express Checkout Guards", ()
 });
 
 describe("Automation 2: Live SMTP Tester, Stock Alerts & On-Website Self-Service Guards", () => {
-  it("protects /api/admin/test-email and GET /api/stock-alerts with 403 Forbidden for non-admins", async () => {
+  it("protects /api/admin/test-email, /api/admin/test-cloudinary and GET /api/stock-alerts with 403 Forbidden for non-admins", async () => {
     assert.equal((await api("/api/admin/test-email")).status, 403);
     assert.equal((await api("/api/admin/test-email?verify=1")).status, 403);
     assert.equal((await api("/api/admin/test-email", { method: "POST", body: JSON.stringify({ to: "a@b.com" }) })).status, 403);
+    assert.equal((await api("/api/admin/test-cloudinary")).status, 403);
+    assert.equal((await api("/api/admin/test-cloudinary?verify=1")).status, 403);
     assert.equal((await api("/api/stock-alerts")).status, 403);
   });
 
