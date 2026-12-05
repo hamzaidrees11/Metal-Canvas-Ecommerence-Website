@@ -74,9 +74,17 @@ export default function ProductForm({ categories, product = null }) {
   }
 
   function addVariant() {
+    const allPhotos = [form.image, ...gallery].filter(Boolean);
     setVariants((v) => [
       ...v,
-      { label: "", size: form.size || "24 x 24 in", finish: "Matte Black", price: Number(form.price) || 5000, stock: 10 },
+      {
+        label: "",
+        size: form.size || "24 x 24 in",
+        finish: "Matte Black",
+        image: allPhotos[v.length] || form.image || "",
+        price: Number(form.price) || 5000,
+        stock: 10,
+      },
     ]);
   }
 
@@ -98,6 +106,7 @@ export default function ProductForm({ categories, product = null }) {
         label: String(v.label).trim(),
         size: String(v.size || "").trim(),
         finish: String(v.finish || "").trim(),
+        image: String(v.image || "").trim() || null,
         price: Number(v.price),
         stock: Math.max(0, Number(v.stock || 0)),
       }));
@@ -213,54 +222,78 @@ export default function ProductForm({ categories, product = null }) {
         <section className="panel" style={{ display: "grid", gap: "0.9rem" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem" }}>
             <div>
-              <h3 style={{ margin: 0, fontSize: "1.1rem" }}>Size &amp; Finish Variants (optional)</h3>
-              <span className="muted" style={{ fontSize: "0.84rem" }}>Let customers pick sizes, finishes, and pricing tiers.</span>
+              <h3 style={{ margin: 0, fontSize: "1.1rem" }}>Colour, Size &amp; Finish Variants (optional)</h3>
+              <span className="muted" style={{ fontSize: "0.84rem" }}>
+                Add named colours/finishes and link each variant to its matching uploaded photo so customers pick the exact colour at checkout.
+              </span>
             </div>
             <button type="button" className="btn btn-ghost btn-sm" onClick={addVariant}>
               + Add variant
             </button>
           </div>
-          {variants.map((v, idx) => (
-            <div className="variant-editor-row" key={idx}>
-              <input
-                className="input"
-                placeholder="Label (e.g. 30 × 30 in · Gold)"
-                value={v.label}
-                onChange={(e) => updateVariant(idx, "label", e.target.value)}
-              />
-              <input
-                className="input"
-                placeholder="Size"
-                value={v.size}
-                onChange={(e) => updateVariant(idx, "size", e.target.value)}
-              />
-              <input
-                className="input"
-                placeholder="Finish"
-                value={v.finish}
-                onChange={(e) => updateVariant(idx, "finish", e.target.value)}
-              />
-              <input
-                className="input"
-                type="number"
-                min="1"
-                placeholder="Price"
-                value={v.price}
-                onChange={(e) => updateVariant(idx, "price", e.target.value)}
-              />
-              <input
-                className="input"
-                type="number"
-                min="0"
-                placeholder="Stock"
-                value={v.stock}
-                onChange={(e) => updateVariant(idx, "stock", e.target.value)}
-              />
-              <button type="button" className="btn btn-danger btn-sm" onClick={() => removeVariant(idx)}>
-                ×
-              </button>
-            </div>
-          ))}
+          {variants.map((v, idx) => {
+            const availablePhotos = [...new Set([form.image, ...gallery].filter(Boolean))];
+            return (
+              <div key={idx} style={{ display: "grid", gap: "0.45rem", paddingBottom: "0.7rem", borderBottom: "1px solid var(--line)" }}>
+                <div className="variant-editor-row">
+                  <input
+                    className="input"
+                    placeholder="Colour / Label (e.g. Matte Black · Walnut)"
+                    value={v.label}
+                    onChange={(e) => updateVariant(idx, "label", e.target.value)}
+                  />
+                  <input
+                    className="input"
+                    placeholder="Size"
+                    value={v.size}
+                    onChange={(e) => updateVariant(idx, "size", e.target.value)}
+                  />
+                  <input
+                    className="input"
+                    placeholder="Colour / Finish"
+                    value={v.finish}
+                    onChange={(e) => updateVariant(idx, "finish", e.target.value)}
+                  />
+                  <input
+                    className="input"
+                    type="number"
+                    min="1"
+                    placeholder="Price"
+                    value={v.price}
+                    onChange={(e) => updateVariant(idx, "price", e.target.value)}
+                  />
+                  <input
+                    className="input"
+                    type="number"
+                    min="0"
+                    placeholder="Stock"
+                    value={v.stock}
+                    onChange={(e) => updateVariant(idx, "stock", e.target.value)}
+                  />
+                  <button type="button" className="btn btn-danger btn-sm" onClick={() => removeVariant(idx)}>
+                    ×
+                  </button>
+                </div>
+                {availablePhotos.length > 0 && (
+                  <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
+                    <span className="muted" style={{ fontSize: "0.76rem" }}>Linked photo:</span>
+                    {availablePhotos.map((pUrl, pIdx) => (
+                      <button
+                        key={pUrl}
+                        type="button"
+                        onClick={() => updateVariant(idx, "image", pUrl)}
+                        className={`checkout-color-chip ${v.image === pUrl ? "selected" : ""}`}
+                        style={{ minHeight: 34, padding: "0.15rem 0.4rem 0.15rem 0.15rem" }}
+                      >
+                        <img src={optimizeImageUrl(pUrl, 90)} alt="" style={{ width: 26, height: 26 }} />
+                        <span>#{pIdx + 1}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </section>
       </div>
 

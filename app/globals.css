@@ -2394,6 +2394,71 @@ p {
   text-decoration: line-through;
 }
 
+.variant-pill-img {
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  object-fit: cover;
+  border: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+.checkout-color-picker {
+  margin-top: 0.45rem;
+  padding: 0.55rem 0.65rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--bg);
+  display: grid;
+  gap: 0.4rem;
+}
+
+.checkout-color-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.checkout-color-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.5rem 0.25rem 0.25rem;
+  min-height: 40px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--line);
+  background: var(--surface);
+  font-size: 0.76rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease);
+}
+
+.checkout-color-chip:hover {
+  border-color: var(--ink-2);
+}
+
+.checkout-color-chip.selected {
+  border-color: var(--brass);
+  background: hsl(37 44% 50% / 0.12);
+  box-shadow: 0 0 0 1px var(--brass);
+  font-weight: 600;
+}
+
+.checkout-color-chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  text-decoration: line-through;
+}
+
+.checkout-color-chip img {
+  width: 30px;
+  height: 30px;
+  border-radius: 5px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
 .custom-box {
   margin: 1.25rem 0;
   padding: 1.1rem;

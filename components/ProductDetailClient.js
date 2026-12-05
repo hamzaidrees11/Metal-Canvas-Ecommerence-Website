@@ -104,13 +104,26 @@ export default function ProductDetailClient({
   const activeMaterial = activeVariant?.finish ? `${product.material} (${activeVariant.finish})` : product.material;
   const onSale = activeCompare && activeCompare > activePrice;
 
+  // Chosen colour/variant photo & label sent to Cart & OrderItem so the exact selected colour is delivered
+  const hasPhotoChoice = variants.length === 0 && gallery.length > 1;
+  const selectedVariantImage = activeVariant
+    ? activeVariant.image || gallery[selectedVariantIdx] || product.image
+    : activeImage || product.image;
+  const selectedOptionLabel = activeVariant
+    ? activeVariant.label
+    : hasPhotoChoice
+    ? activeIdx === 0
+      ? "Option 1 (Main)"
+      : `Option ${activeIdx + 1}`
+    : null;
+
   const lineSubtotal = activePrice * qty;
   const estShipping = shippingFor(lineSubtotal, freeShippingThreshold, shippingFee);
   const estTotal = lineSubtotal + estShipping;
 
   const currentItemKey = cartKeyFor({
     id: product.id,
-    variantLabel: activeVariant?.label || null,
+    variantLabel: selectedOptionLabel,
     customText: customText.trim(),
     customImage,
   });
@@ -146,9 +159,9 @@ export default function ProductDetailClient({
       slug: product.slug,
       name: product.name,
       price: activePrice,
-      image: product.image,
+      image: selectedVariantImage,
       stock: activeStock,
-      variantLabel: activeVariant?.label || null,
+      variantLabel: selectedOptionLabel,
       customText: product.customizable ? customText.trim() : "",
       customImage: product.customizable ? customImage : "",
     };
@@ -178,7 +191,8 @@ export default function ProductDetailClient({
         body: JSON.stringify({
           productId: product.id,
           quantity: qty,
-          variantLabel: activeVariant?.label || null,
+          variantLabel: selectedOptionLabel,
+          selectedImage: selectedVariantImage,
           customText: product.customizable ? customText.trim() : null,
           customImage: product.customizable ? customImage : null,
           paymentMethod: "CARD",
@@ -223,7 +237,8 @@ export default function ProductDetailClient({
           {
             productId: product.id,
             quantity: qty,
-            variantLabel: activeVariant?.label || null,
+            variantLabel: selectedOptionLabel,
+            selectedImage: selectedVariantImage,
             customText: product.customizable ? customText.trim() : null,
             customImage: product.customizable ? customImage : null,
           },
@@ -345,27 +360,71 @@ export default function ProductDetailClient({
 
         {variants.length > 0 && (
           <div className="variant-group">
-            <span className="variant-group-label">Size &amp; Finish</span>
-            <div className="variant-pills" role="radiogroup" aria-label="Size and finish options">
-              {variants.map((v, idx) => (
-                <button
-                  key={v.label}
-                  type="button"
-                  role="radio"
-                  aria-checked={selectedVariantIdx === idx}
-                  disabled={v.stock <= 0}
-                  className={`variant-pill ${selectedVariantIdx === idx ? "selected" : ""}`}
-                  onClick={() => {
-                    setSelectedVariantIdx(idx);
-                    setQty(1);
-                  }}
-                >
-                  <span>{v.label}</span>
-                  <span className="muted" style={{ fontSize: "0.82rem" }}>
-                    {formatPKR(v.price)}
-                  </span>
-                </button>
-              ))}
+            <span className="variant-group-label">Choose Colour, Size &amp; Finish *</span>
+            <div className="variant-pills" role="radiogroup" aria-label="Colour, size and finish options">
+              {variants.map((v, idx) => {
+                const vImg = v.image || gallery[idx] || null;
+                return (
+                  <button
+                    key={v.label}
+                    type="button"
+                    role="radio"
+                    aria-checked={selectedVariantIdx === idx}
+                    disabled={v.stock <= 0}
+                    className={`variant-pill ${selectedVariantIdx === idx ? "selected" : ""}`}
+                    onClick={() => {
+                      setSelectedVariantIdx(idx);
+                      setQty(1);
+                      if (vImg) {
+                        const gIdx = gallery.indexOf(vImg);
+                        if (gIdx >= 0) setActiveIdx(gIdx);
+                      }
+                    }}
+                  >
+                    {vImg && (
+                      <img
+                        src={optimizeImageUrl(vImg, 100)}
+                        alt=""
+                        className="variant-pill-img"
+                        loading="lazy"
+                        decoding="async"
+                      />
+                    )}
+                    <span style={{ display: "grid", textAlign: "left" }}>
+                      <span>{v.label}</span>
+                      <span className="muted" style={{ fontSize: "0.82rem" }}>
+                        {formatPKR(v.price)}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {hasPhotoChoice && (
+          <div className="variant-group">
+            <span className="variant-group-label">
+              Select Colour / Variant Photo: <strong>{selectedOptionLabel}</strong>
+            </span>
+            <div className="checkout-color-grid" role="radiogroup" aria-label="Select colour or variant photo">
+              {gallery.map((src, i) => {
+                const lbl = i === 0 ? "Option 1 (Main)" : `Option ${i + 1}`;
+                return (
+                  <button
+                    key={`${src}-${i}`}
+                    type="button"
+                    role="radio"
+                    aria-checked={activeIdx === i}
+                    className={`checkout-color-chip ${activeIdx === i ? "selected" : ""}`}
+                    onClick={() => setActiveIdx(i)}
+                  >
+                    <img src={optimizeImageUrl(src, 100)} alt="" loading="lazy" decoding="async" />
+                    <span>{lbl}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}

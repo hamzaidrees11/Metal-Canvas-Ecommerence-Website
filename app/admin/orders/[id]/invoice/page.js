@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getStoreSettings } from "@/lib/settings";
-import { formatPKR, paymentLabel } from "@/lib/store";
+import { formatPKR, optimizeImageUrl, paymentLabel } from "@/lib/store";
 import PrintButton from "@/components/PrintButton";
 
 export const dynamic = "force-dynamic";
@@ -85,9 +85,20 @@ export default async function AdminOrderInvoicePage({ params }) {
             {order.items.map((it) => (
               <tr key={it.id}>
                 <td>
-                  <strong>{it.name}</strong>
-                  {it.variantLabel && <div style={{ fontSize: "0.82rem", color: "#555" }}>{it.variantLabel}</div>}
-                  {it.customText && <div style={{ fontSize: "0.82rem", color: "#555" }}>Custom: “{it.customText}”</div>}
+                  <div style={{ display: "flex", alignItems: "center", gap: "0.65rem" }}>
+                    {it.image && (
+                      <img
+                        src={optimizeImageUrl(it.image, 120)}
+                        alt=""
+                        style={{ width: 44, height: 44, objectFit: "cover", borderRadius: 6, border: "1px solid #ddd", flexShrink: 0 }}
+                      />
+                    )}
+                    <div>
+                      <strong>{it.name}</strong>
+                      {it.variantLabel && <div style={{ fontSize: "0.82rem", color: "#555" }}>Colour / Variant: <strong>{it.variantLabel}</strong></div>}
+                      {it.customText && <div style={{ fontSize: "0.82rem", color: "#555" }}>Custom: “{it.customText}”</div>}
+                    </div>
+                  </div>
                 </td>
                 <td className="num">{formatPKR(it.price)}</td>
                 <td className="num">{it.quantity}</td>

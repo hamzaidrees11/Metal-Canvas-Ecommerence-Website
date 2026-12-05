@@ -2,7 +2,8 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { FREE_SHIPPING_THRESHOLD, SHIPPING_FEE, formatPKR, shippingFor } from "@/lib/store";
+import { FREE_SHIPPING_THRESHOLD, SHIPPING_FEE, formatPKR, optimizeImageUrl, shippingFor } from "@/lib/store";
+import { fetchJson } from "@/lib/fetch-safe";
 
 const CartContext = createContext(null);
 const KEY = "mc_cart_v2";
@@ -81,6 +82,7 @@ export function CartProvider({ children, shippingThreshold = FREE_SHIPPING_THRES
   const [toast, setToast] = useState(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [shipCfg, setShipCfg] = useState({ threshold: shippingThreshold, fee: shippingFee });
+  const [productOptions, setProductOptions] = useState({});
   const timer = useRef(null);
 
   const openDrawer = useCallback(() => setDrawerOpen(true), []);
@@ -157,30 +159,58 @@ export function CartProvider({ children, shippingThreshold = FREE_SHIPPING_THRES
 
   const clear = useCallback(() => writeItems(() => []), []);
 
+  const updateOption = useCallback((oldKey, { variantLabel, image, price, stock }) => {
+    writeItems((prev) => {
+      const target = prev.find((i) => i.key === oldKey);
+      if (!target) return prev;
+      const nextItem = {
+        ...target,
+        variantLabel: variantLabel ?? target.variantLabel,
+        image: image || target.image,
+        price: Number.isFinite(price) ? price : target.price,
+        stock: Number.isFinite(stock) ? stock : target.stock,
+      };
+      nextItem.key = cartKeyFor(nextItem);
+      const max = nextItem.stock ?? 20;
+      nextItem.quantity = Math.min(nextItem.quantity, max);
+      if (nextItem.key === oldKey) {
+        return prev.map((i) => (i.key === oldKey ? nextItem : i));
+      }
+      const existing = prev.find((i) => i.key === nextItem.key);
+      if (existing) {
+        return prev
+          .filter((i) => i.key !== oldKey)
+          .map((i) =>
+            i.key === nextItem.key
+              ? { ...nextItem, quantity: Math.min(i.quantity + nextItem.quantity, max) }
+              : i
+          );
+      }
+      return prev.map((i) => (i.key === oldKey ? nextItem : i));
+    });
+  }, []);
+
   const syncWithServer = useCallback(async () => {
     const current = getSnapshot();
-    if (current.length === 0) return { changed: false, removed: [] };
-    try {
-      const res = await fetch("/api/cart/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items: current }),
+    if (current.length === 0) return { changed: false, removed: [], productOptions: {} };
+    const { ok, data } = await fetchJson("/api/cart/sync", {
+      method: "POST",
+      body: JSON.stringify({ items: current }),
+    });
+    if (!ok || !data) return { changed: false, removed: [], productOptions: {} };
+    if (data.shippingConfig) {
+      setShipCfg({
+        threshold: data.shippingConfig.freeShippingThreshold,
+        fee: data.shippingConfig.shippingFee,
       });
-      if (!res.ok) return { changed: false, removed: [] };
-      const data = await res.json();
-      if (data.shippingConfig) {
-        setShipCfg({
-          threshold: data.shippingConfig.freeShippingThreshold,
-          fee: data.shippingConfig.shippingFee,
-        });
-      }
-      if (data.changed) {
-        replaceAll(data.items || []);
-      }
-      return { changed: Boolean(data.changed), removed: data.removed || [] };
-    } catch {
-      return { changed: false, removed: [] };
     }
+    if (data.productOptions) {
+      setProductOptions(data.productOptions);
+    }
+    if (data.changed) {
+      replaceAll(data.items || []);
+    }
+    return { changed: Boolean(data.changed), removed: data.removed || [], productOptions: data.productOptions || {} };
   }, [replaceAll]);
 
   const count = items.reduce((n, i) => n + i.quantity, 0);
@@ -198,16 +228,18 @@ export function CartProvider({ children, shippingThreshold = FREE_SHIPPING_THRES
       shippingThreshold: shipCfg.threshold,
       shippingFee: shipCfg.fee,
       total,
+      productOptions,
       drawerOpen,
       openDrawer,
       closeDrawer,
       add,
       update,
+      updateOption,
       remove,
       clear,
       syncWithServer,
     }),
-    [items, ready, count, subtotal, shipping, total, shipCfg, drawerOpen, openDrawer, closeDrawer, add, update, remove, clear, syncWithServer]
+    [items, ready, count, subtotal, shipping, total, shipCfg, productOptions, drawerOpen, openDrawer, closeDrawer, add, update, updateOption, remove, clear, syncWithServer]
   );
 
   const freeRemaining = Math.max(0, shipCfg.threshold - subtotal);
@@ -275,7 +307,7 @@ export function CartProvider({ children, shippingThreshold = FREE_SHIPPING_THRES
                 items.map((it) => (
                   <div className="mini-line" key={it.key} style={{ paddingBottom: "0.75rem", borderBottom: "1px solid var(--line)" }}>
                     <div className="thumb">
-                      <img src={it.image} alt="" />
+                      <img src={optimizeImageUrl(it.image, 160)} alt="" />
                     </div>
                     <div style={{ flex: 1 }}>
                       <Link href={`/product/${it.slug}`} onClick={closeDrawer} style={{ fontWeight: 600, fontSize: "0.9rem" }}>
@@ -316,7 +348,7 @@ export function CartProvider({ children, shippingThreshold = FREE_SHIPPING_THRES
                   <span>{formatPKR(total)}</span>
                 </div>
                 <Link href="/checkout" className="btn btn-brass btn-block" onClick={closeDrawer}>
-                  ⚡ 1-Click Checkout · {formatPKR(total)}
+                  Proceed to Checkout · {formatPKR(total)}
                 </Link>
                 <Link href="/cart" className="btn btn-ghost btn-block btn-sm" style={{ marginTop: "0.5rem" }} onClick={closeDrawer}>
                   Open full cart page

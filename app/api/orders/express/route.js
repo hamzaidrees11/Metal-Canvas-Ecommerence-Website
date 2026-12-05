@@ -58,6 +58,7 @@ export async function POST(request) {
           productId: body.productId,
           quantity: body.quantity || 1,
           variantLabel: body.variantLabel || null,
+          selectedImage: body.selectedImage || null,
           customText: body.customText || null,
           customImage: body.customImage || null,
         },

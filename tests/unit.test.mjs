@@ -29,6 +29,7 @@ import {
   parseJsonArray,
   parseProductImages,
   parseProductVariants,
+  buildProductColorOptions,
   computeCouponDiscount,
   computeCouponBenefit,
   formatCouponLabel,
@@ -755,5 +756,51 @@ describe("Unit 22: Verified-Buyer-Only Product Reviews Guard (lib/reviews-core.j
     assert.equal(verifiedBuyer.canReview, true);
     assert.equal(verifiedBuyer.status, "eligible");
     assert.equal(verifiedBuyer.httpStatus, 200);
+  });
+});
+
+describe("Unit 23: Colour & Variant Photo Picker Engine (lib/store.js)", () => {
+  it("preserves safe variant image URLs and strips unsafe XSS URLs", () => {
+    const parsed = parseProductVariants(
+      JSON.stringify([
+        { label: "Walnut Brown", finish: "Walnut", price: 6500, stock: 5, image: "https://res.cloudinary.com/demo/image/upload/v1/walnut.png" },
+        { label: "Matte Black", finish: "Black", price: 6500, stock: 4, image: "javascript:alert(1)" },
+      ])
+    );
+    assert.equal(parsed[0].image, "https://res.cloudinary.com/demo/image/upload/v1/walnut.png");
+    assert.equal(parsed[1].image, null);
+  });
+
+  it("builds variant options when variants exist, photo options for multi-photo products, and none for single-photo items", () => {
+    const withVariants = buildProductColorOptions({
+      image: "/images/a.jpg",
+      images: JSON.stringify(["/images/b.jpg"]),
+      price: 5000,
+      stock: 10,
+      variants: JSON.stringify([
+        { label: "Matte Black", finish: "Black", price: 5000, stock: 5, image: "/images/a.jpg" },
+        { label: "Brushed Gold", finish: "Gold", price: 5500, stock: 3, image: "/images/b.jpg" },
+      ]),
+    });
+    assert.equal(withVariants.mode, "variants");
+    assert.equal(withVariants.options.length, 2);
+    assert.equal(withVariants.options[1].image, "/images/b.jpg");
+
+    const multiPhoto = buildProductColorOptions({
+      image: "/images/main.jpg",
+      images: JSON.stringify(["/images/color2.jpg", "/images/color3.jpg"]),
+      price: 4500,
+      stock: 8,
+      variants: "[]",
+    });
+    assert.equal(multiPhoto.mode, "photos");
+    assert.equal(multiPhoto.options.length, 3);
+    assert.equal(multiPhoto.options[0].label, "Option 1 (Main)");
+    assert.equal(multiPhoto.options[2].label, "Option 3");
+    assert.equal(multiPhoto.options[2].image, "/images/color3.jpg");
+
+    const single = buildProductColorOptions({ image: "/images/only.jpg", images: "[]", price: 3000, stock: 2, variants: "[]" });
+    assert.equal(single.mode, "none");
+    assert.equal(single.options.length, 0);
   });
 });

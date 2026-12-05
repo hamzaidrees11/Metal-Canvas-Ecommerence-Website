@@ -10,6 +10,7 @@ import {
   formatCouponLabel,
   formatPKR,
   isValidPakPhone,
+  optimizeImageUrl,
   pickBestAutoCoupon,
   shippingFor,
 } from "@/lib/store";
@@ -23,7 +24,7 @@ export default function CheckoutForm({
   initialIsFirstOrder = true,
   autoCoupons = [],
 }) {
-  const { items, ready, subtotal, clear, syncWithServer } = useCart();
+  const { items, ready, subtotal, clear, syncWithServer, productOptions, updateOption } = useCart();
   const router = useRouter();
   const paymentMethods = buildPaymentMethods(settings);
 
@@ -206,6 +207,7 @@ export default function CheckoutForm({
           productId: i.id,
           quantity: i.quantity,
           variantLabel: i.variantLabel || null,
+          selectedImage: i.image || null,
           customText: i.customText || null,
           customImage: i.customImage || null,
         })),
@@ -254,6 +256,7 @@ export default function CheckoutForm({
           productId: i.id,
           quantity: i.quantity,
           variantLabel: i.variantLabel || null,
+          selectedImage: i.image || null,
           customText: i.customText || null,
           customImage: i.customImage || null,
         })),
@@ -611,22 +614,72 @@ export default function CheckoutForm({
       <aside className="panel summary">
         <h2 style={{ fontSize: "1.4rem" }}>Your order</h2>
         <div className="mini-lines">
-          {items.map((i) => (
-            <div className="mini-line" key={i.key}>
-              <div className="thumb">
-                <img src={i.image} alt="" />
-                <b>{i.quantity}</b>
+          {items.map((i) => {
+            const optGroup = productOptions?.[i.id];
+            const choices = optGroup?.options || [];
+            return (
+              <div key={i.key} style={{ display: "grid", gap: "0.35rem" }}>
+                <div className="mini-line">
+                  <div className="thumb">
+                    <img src={optimizeImageUrl(i.image, 160)} alt="" />
+                    <b>{i.quantity}</b>
+                  </div>
+                  <span>
+                    {i.name}
+                    {i.variantLabel && (
+                      <div className="muted" style={{ fontSize: "0.78rem" }}>
+                        Selected: <strong>{i.variantLabel}</strong>
+                      </div>
+                    )}
+                    {i.customText && <div className="muted" style={{ fontSize: "0.75rem" }}>“{i.customText}”</div>}
+                  </span>
+                  <span className="price" style={{ fontSize: "0.9rem" }}>
+                    {formatPKR(i.price * i.quantity)}
+                  </span>
+                </div>
+
+                {choices.length > 1 && (
+                  <div className="checkout-color-picker">
+                    <span className="muted" style={{ fontSize: "0.75rem", fontWeight: 600 }}>
+                      Choose colour / variant to deliver:
+                    </span>
+                    <div className="checkout-color-grid" role="radiogroup" aria-label={`Choose colour for ${i.name}`}>
+                      {choices.map((opt) => {
+                        const isSelected =
+                          optGroup.mode === "variants"
+                            ? i.variantLabel === opt.label
+                            : i.image === opt.image || i.variantLabel === opt.label;
+                        const soldOut = opt.stock <= 0;
+                        return (
+                          <button
+                            key={opt.key}
+                            type="button"
+                            role="radio"
+                            aria-checked={isSelected}
+                            disabled={soldOut}
+                            className={`checkout-color-chip ${isSelected ? "selected" : ""}`}
+                            onClick={() =>
+                              updateOption(i.key, {
+                                variantLabel: opt.label,
+                                image: opt.image,
+                                price: opt.price,
+                                stock: opt.stock,
+                              })
+                            }
+                          >
+                            {opt.image && (
+                              <img src={optimizeImageUrl(opt.image, 100)} alt="" loading="lazy" decoding="async" />
+                            )}
+                            <span>{opt.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
-              <span>
-                {i.name}
-                {i.variantLabel && <div className="muted" style={{ fontSize: "0.78rem" }}>{i.variantLabel}</div>}
-                {i.customText && <div className="muted" style={{ fontSize: "0.75rem" }}>“{i.customText}”</div>}
-              </span>
-              <span className="price" style={{ fontSize: "0.9rem" }}>
-                {formatPKR(i.price * i.quantity)}
-              </span>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         <div className="coupon-row">
