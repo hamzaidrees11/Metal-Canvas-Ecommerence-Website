@@ -39,6 +39,7 @@ export default function CheckoutForm({ user, savedCards = [], settings }) {
   });
   const [saveCard, setSaveCard] = useState(Boolean(user));
   const [paymentRef, setPaymentRef] = useState("");
+  const [copiedMethod, setCopiedMethod] = useState("");
   const [couponInput, setCouponInput] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [couponError, setCouponError] = useState("");
@@ -72,23 +73,28 @@ export default function CheckoutForm({ user, savedCards = [], settings }) {
     if (!couponInput.trim()) return;
     setCouponError("");
     setCouponBusy(true);
-    try {
-      const res = await fetch("/api/coupons/validate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: couponInput.trim(), subtotal }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setAppliedCoupon(null);
-        setCouponError(data.error || "Invalid promo code.");
-      } else {
-        setAppliedCoupon({ code: data.coupon.code, discount: data.discount });
-        setCouponInput(data.coupon.code);
-      }
-    } finally {
-      setCouponBusy(false);
+    const { ok, data, error: reqErr } = await fetchJson("/api/coupons/validate", {
+      method: "POST",
+      body: JSON.stringify({ code: couponInput.trim(), subtotal }),
+    });
+    setCouponBusy(false);
+    if (!ok) {
+      setAppliedCoupon(null);
+      setCouponError(reqErr || "Invalid promo code.");
+    } else {
+      setAppliedCoupon({ code: data.coupon.code, discount: data.discount });
+      setCouponInput(data.coupon.code);
     }
+  }
+
+  async function copyPaymentDetails(methodId, text) {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        setCopiedMethod(methodId);
+        setTimeout(() => setCopiedMethod((cur) => (cur === methodId ? "" : cur)), 2000);
+      }
+    } catch {}
   }
 
   async function runOneClickExpress() {
@@ -312,163 +318,196 @@ export default function CheckoutForm({ user, savedCards = [], settings }) {
               <h2 style={{ fontSize: "1.4rem" }}>2. Payment method</h2>
               <div className="pay-options" role="radiogroup">
                 {paymentMethods.map((m) => (
-                  <label key={m.id} className={`pay-option ${method === m.id ? "selected" : ""}`} htmlFor={`pay-${m.id}`}>
-                    <input
-                      type="radio"
-                      id={`pay-${m.id}`}
-                      name="payment"
-                      value={m.id}
-                      checked={method === m.id}
-                      onChange={() => setMethod(m.id)}
-                    />
-                    <div style={{ width: "100%" }}>
-                      <strong>{m.label}</strong>
-                      <p>{m.note}</p>
+                  <div key={m.id} className={`pay-option ${method === m.id ? "selected" : ""}`}>
+                    <label className="pay-option-head" htmlFor={`pay-${m.id}`}>
+                      <input
+                        type="radio"
+                        id={`pay-${m.id}`}
+                        name="payment"
+                        value={m.id}
+                        checked={method === m.id}
+                        onChange={() => {
+                          setMethod(m.id);
+                          setError("");
+                        }}
+                      />
+                      <div>
+                        <strong>{m.label}</strong>
+                        <p>{m.note}</p>
+                      </div>
+                    </label>
 
-                      {method === "CARD" && m.id === "CARD" && (
-                        <div style={{ display: "grid", gap: "0.75rem", marginTop: "0.75rem" }} onClick={(e) => e.stopPropagation()}>
-                          {savedCards.length > 0 && (
-                            <div style={{ display: "grid", gap: "0.45rem" }}>
-                              {savedCards.map((c) => (
-                                <label
-                                  key={c.id}
-                                  style={{
-                                    display: "flex",
-                                    alignItems: "center",
-                                    gap: "0.6rem",
-                                    padding: "0.6rem 0.75rem",
-                                    borderRadius: "var(--radius-sm)",
-                                    border: selectedCardId === String(c.id) ? "1.5px solid var(--brass)" : "1px solid var(--line)",
-                                    background: "var(--surface)",
-                                    cursor: "pointer",
-                                  }}
-                                >
-                                  <input
-                                    type="radio"
-                                    name="savedCard"
-                                    checked={selectedCardId === String(c.id)}
-                                    onChange={() => setSelectedCardId(String(c.id))}
-                                  />
-                                  <span style={{ fontWeight: 600 }}>{formatCardLabel(c)}</span>
-                                  {c.isDefault && <span className="badge badge-PAID" style={{ marginLeft: "auto" }}>Default</span>}
-                                </label>
-                              ))}
+                    {method === "CARD" && m.id === "CARD" && (
+                      <div className="pay-option-body">
+                        {savedCards.length > 0 && (
+                          <div style={{ display: "grid", gap: "0.45rem" }}>
+                            {savedCards.map((c) => (
                               <label
+                                key={c.id}
                                 style={{
                                   display: "flex",
                                   alignItems: "center",
                                   gap: "0.6rem",
-                                  padding: "0.55rem 0.75rem",
+                                  padding: "0.6rem 0.75rem",
                                   borderRadius: "var(--radius-sm)",
-                                  border: selectedCardId === "new" ? "1.5px solid var(--brass)" : "1px solid var(--line)",
+                                  border: selectedCardId === String(c.id) ? "1.5px solid var(--brass)" : "1px solid var(--line)",
+                                  background: "var(--surface)",
                                   cursor: "pointer",
                                 }}
                               >
                                 <input
                                   type="radio"
                                   name="savedCard"
-                                  checked={selectedCardId === "new"}
-                                  onChange={() => setSelectedCardId("new")}
+                                  checked={selectedCardId === String(c.id)}
+                                  onChange={() => setSelectedCardId(String(c.id))}
                                 />
-                                <span>+ Use a different Visa / Mastercard / PayPak card</span>
+                                <span style={{ fontWeight: 600 }}>{formatCardLabel(c)}</span>
+                                {c.isDefault && <span className="badge badge-PAID" style={{ marginLeft: "auto" }}>Default</span>}
                               </label>
-                            </div>
-                          )}
+                            ))}
+                            <label
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: "0.6rem",
+                                padding: "0.55rem 0.75rem",
+                                borderRadius: "var(--radius-sm)",
+                                border: selectedCardId === "new" ? "1.5px solid var(--brass)" : "1px solid var(--line)",
+                                cursor: "pointer",
+                              }}
+                            >
+                              <input
+                                type="radio"
+                                name="savedCard"
+                                checked={selectedCardId === "new"}
+                                onChange={() => setSelectedCardId("new")}
+                              />
+                              <span>+ Use a different Visa / Mastercard / PayPak card</span>
+                            </label>
+                          </div>
+                        )}
 
-                          {(savedCards.length === 0 || selectedCardId === "new") && (
-                            <div className="form-grid" style={{ paddingTop: "0.25rem" }}>
-                              <div className="field full">
-                                <label htmlFor="co-cc-name">Cardholder name *</label>
-                                <input
-                                  id="co-cc-name"
-                                  className="input"
-                                  placeholder="Name on card"
-                                  value={newCard.holderName}
-                                  onChange={(e) => setNewCard((c) => ({ ...c, holderName: e.target.value }))}
-                                  autoComplete="cc-name"
-                                />
-                              </div>
-                              <div className="field full">
-                                <label htmlFor="co-cc-num" style={{ display: "flex", justifyContent: "space-between" }}>
-                                  <span>Card number *</span>
-                                  {newCard.number.replace(/\D/g, "").length >= 1 && <span className="eyebrow">{cardBrand}</span>}
-                                </label>
-                                <input
-                                  id="co-cc-num"
-                                  className="input"
-                                  inputMode="numeric"
-                                  placeholder="4242 4242 4242 4242"
-                                  value={newCard.number}
-                                  onChange={(e) => setNewCard((c) => ({ ...c, number: formatCardNumber(e.target.value) }))}
-                                  autoComplete="cc-number"
-                                />
-                              </div>
-                              <div className="field">
-                                <label htmlFor="co-cc-mm">Expiry MM *</label>
-                                <input
-                                  id="co-cc-mm"
-                                  className="input"
-                                  inputMode="numeric"
-                                  maxLength={2}
-                                  placeholder="08"
-                                  value={newCard.expMonth}
-                                  onChange={(e) => setNewCard((c) => ({ ...c, expMonth: e.target.value.replace(/\D/g, "").slice(0, 2) }))}
-                                  autoComplete="cc-exp-month"
-                                />
-                              </div>
-                              <div className="field">
-                                <label htmlFor="co-cc-yy">Expiry YYYY *</label>
-                                <input
-                                  id="co-cc-yy"
-                                  className="input"
-                                  inputMode="numeric"
-                                  maxLength={4}
-                                  placeholder="2028"
-                                  value={newCard.expYear}
-                                  onChange={(e) => setNewCard((c) => ({ ...c, expYear: e.target.value.replace(/\D/g, "").slice(0, 4) }))}
-                                  autoComplete="cc-exp-year"
-                                />
-                              </div>
-                              <div className="field">
-                                <label htmlFor="co-cc-cvv">CVV *</label>
-                                <input
-                                  id="co-cc-cvv"
-                                  type="password"
-                                  className="input"
-                                  inputMode="numeric"
-                                  maxLength={4}
-                                  placeholder="•••"
-                                  value={newCard.cvv}
-                                  onChange={(e) => setNewCard((c) => ({ ...c, cvv: e.target.value.replace(/\D/g, "").slice(0, 4) }))}
-                                  autoComplete="cc-csc"
-                                />
-                              </div>
-                              {user && (
-                                <label className="field full" style={{ display: "flex", flexDirection: "row", alignItems: "center", gap: "0.5rem", cursor: "pointer" }}>
-                                  <input type="checkbox" checked={saveCard} onChange={(e) => setSaveCard(e.target.checked)} />
-                                  <span style={{ fontSize: "0.88rem" }}>Save this card securely for <strong>1-Click Checkout</strong> on future orders</span>
-                                </label>
-                              )}
+                        {(savedCards.length === 0 || selectedCardId === "new") && (
+                          <div className="form-grid" style={{ paddingTop: "0.25rem" }}>
+                            <div className="field full">
+                              <label htmlFor="co-cc-name">Cardholder name *</label>
+                              <input
+                                id="co-cc-name"
+                                className="input"
+                                placeholder="Name on card"
+                                value={newCard.holderName}
+                                onChange={(e) => setNewCard((c) => ({ ...c, holderName: e.target.value }))}
+                                autoComplete="cc-name"
+                              />
                             </div>
-                          )}
+                            <div className="field full">
+                              <label htmlFor="co-cc-num" style={{ display: "flex", justifyContent: "space-between" }}>
+                                <span>Card number *</span>
+                                {newCard.number.replace(/\D/g, "").length >= 1 && <span className="eyebrow">{cardBrand}</span>}
+                              </label>
+                              <input
+                                id="co-cc-num"
+                                className="input"
+                                inputMode="numeric"
+                                placeholder="4242 4242 4242 4242"
+                                value={newCard.number}
+                                onChange={(e) => setNewCard((c) => ({ ...c, number: formatCardNumber(e.target.value) }))}
+                                autoComplete="cc-number"
+                              />
+                            </div>
+                            <div className="field">
+                              <label htmlFor="co-cc-mm">Expiry MM *</label>
+                              <input
+                                id="co-cc-mm"
+                                className="input"
+                                inputMode="numeric"
+                                maxLength={2}
+                                placeholder="08"
+                                value={newCard.expMonth}
+                                onChange={(e) => setNewCard((c) => ({ ...c, expMonth: e.target.value.replace(/\D/g, "").slice(0, 2) }))}
+                                autoComplete="cc-exp-month"
+                              />
+                            </div>
+                            <div className="field">
+                              <label htmlFor="co-cc-yy">Expiry YYYY *</label>
+                              <input
+                                id="co-cc-yy"
+                                className="input"
+                                inputMode="numeric"
+                                maxLength={4}
+                                placeholder="2028"
+                                value={newCard.expYear}
+                                onChange={(e) => setNewCard((c) => ({ ...c, expYear: e.target.value.replace(/\D/g, "").slice(0, 4) }))}
+                                autoComplete="cc-exp-year"
+                              />
+                            </div>
+                            <div className="field">
+                              <label htmlFor="co-cc-cvv">CVV *</label>
+                              <input
+                                id="co-cc-cvv"
+                                type="password"
+                                className="input"
+                                inputMode="numeric"
+                                maxLength={4}
+                                placeholder="•••"
+                                value={newCard.cvv}
+                                onChange={(e) => setNewCard((c) => ({ ...c, cvv: e.target.value.replace(/\D/g, "").slice(0, 4) }))}
+                                autoComplete="cc-csc"
+                              />
+                            </div>
+                            {user && (
+                              <label className="field full" style={{ display: "flex", flexDirection: "row", alignItems: "center", gap: "0.5rem", cursor: "pointer" }}>
+                                <input type="checkbox" checked={saveCard} onChange={(e) => setSaveCard(e.target.checked)} />
+                                <span style={{ fontSize: "0.88rem" }}>Save this card securely for <strong>1-Click Checkout</strong> on future orders</span>
+                              </label>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {method === m.id && m.needsRef && (
+                      <div className="pay-option-body">
+                        <div className="pay-transfer-box">
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+                            <span>
+                              <strong>Amount to transfer:</strong> {formatPKR(total)}
+                            </span>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => copyPaymentDetails(m.id, m.note)}
+                            >
+                              {copiedMethod === m.id ? "Copied ✓" : "Copy account details"}
+                            </button>
+                          </div>
+                          <span className="muted">{m.note}</span>
                         </div>
-                      )}
-
-                      {method === m.id && m.needsRef && (
-                        <div className="field" style={{ marginTop: "0.6rem" }}>
-                          <label htmlFor="co-payref">Transaction ID (TID) *</label>
+                        <div className="field">
+                          <label htmlFor="co-payref">
+                            {m.id === "EASYPAISA" ? "Easypaisa Transaction ID (TID) *" : "Bank Transfer Reference / TID *"}
+                          </label>
                           <input
                             id="co-payref"
+                            type="text"
                             className="input"
-                            placeholder="e.g. 0123456789"
+                            required
+                            autoComplete="off"
+                            maxLength={64}
+                            placeholder={m.id === "EASYPAISA" ? "e.g. 12345678901" : "e.g. IBFT-987654321"}
                             value={paymentRef}
-                            onChange={(e) => setPaymentRef(e.target.value)}
+                            onChange={(e) => {
+                              setPaymentRef(e.target.value);
+                              if (error) setError("");
+                            }}
                           />
-                          <span className="hint">We verify your transfer online and email your confirmation automatically.</span>
+                          <span className="hint">
+                            After sending payment, paste your Transaction ID / Reference No here and click Place order.
+                          </span>
                         </div>
-                      )}
-                    </div>
-                  </label>
+                      </div>
+                    )}
+                  </div>
                 ))}
               </div>
             </section>

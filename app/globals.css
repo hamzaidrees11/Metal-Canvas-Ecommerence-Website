@@ -1582,14 +1582,11 @@ p {
 
 .pay-option {
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0.85rem;
-  align-items: start;
+  gap: 0.75rem;
   padding: 1rem 1.1rem;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
   background: var(--surface);
-  cursor: pointer;
   transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
 }
 
@@ -1603,26 +1600,58 @@ p {
   box-shadow: 0 0 0 1px var(--ink);
 }
 
-.pay-option input {
+.pay-option-head {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.85rem;
+  align-items: start;
+  cursor: pointer;
+}
+
+.pay-option-body {
+  padding-left: calc(18px + 0.85rem);
+  display: grid;
+  gap: 0.75rem;
+}
+
+@media (max-width: 640px) {
+  .pay-option-body {
+    padding-left: 0;
+  }
+}
+
+.pay-option input[type="radio"],
+.pay-option input[type="checkbox"] {
   margin-top: 0.3rem;
   width: 18px;
   height: 18px;
   accent-color: var(--ink);
+  flex-shrink: 0;
 }
 
-.pay-option strong {
+.pay-option-head strong {
   display: block;
   font-size: 0.98rem;
 }
 
-.pay-option p {
+.pay-option-head p {
   font-size: 0.85rem;
   color: var(--muted);
   margin-top: 0.2rem;
 }
 
 .pay-option .field {
-  margin-top: 0.85rem;
+  margin-top: 0.25rem;
+}
+
+.pay-transfer-box {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.8rem 0.9rem;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--brass);
+  background: var(--bg);
+  font-size: 0.86rem;
 }
 
 .checkout-steps {

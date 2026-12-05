@@ -526,3 +526,24 @@ describe("Unit 16: Production Performance (WebP/AVIF) & Idempotency Keys", () =>
     assert.notEqual(a, b);
   });
 });
+
+describe("Unit 17: Checkout Payment Reference & Card Inputs Regression Guard", () => {
+  it("scopes .pay-option CSS sizing to radio/checkbox only and keeps #co-payref outside radio <label>", () => {
+    const css = fs.readFileSync(path.resolve(process.cwd(), "app/globals.css"), "utf8");
+    assert.ok(
+      !/\.pay-option\s+input\s*\{/.test(css),
+      "Unscoped .pay-option input {} breaks text inputs (#co-payref and card fields) by forcing 18x18px"
+    );
+    assert.ok(
+      css.includes('.pay-option input[type="radio"]'),
+      "Expected .pay-option radio rule to be scoped to input[type=\"radio\"]"
+    );
+
+    const checkout = fs.readFileSync(path.resolve(process.cwd(), "app/checkout/CheckoutForm.js"), "utf8");
+    assert.ok(
+      checkout.includes('className="pay-option-head"') && checkout.includes('className="pay-option-body"'),
+      "CheckoutForm must separate clickable radio header (.pay-option-head) from editable inputs (.pay-option-body)"
+    );
+    assert.ok(checkout.includes('id="co-payref"'), "CheckoutForm must render editable #co-payref transaction ID input");
+  });
+});
