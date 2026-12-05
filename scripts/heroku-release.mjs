@@ -1,8 +1,8 @@
 // Release Phase script (runs automatically on Heroku before each dyno boot & works with Neon):
-// 1. Applies pending PostgreSQL Prisma migrations (uses DATABASE_URL_UNPOOLED when available).
-// 2. Seeds base categories (Ready Made & Custom + sub-categories) & clean settings ONCE if DB is empty.
-//    (Demo products are only seeded if SEED_DEMO_PRODUCTS=true so the owner's custom catalog stays clean.)
-// 3. Always syncs ADMIN_EMAIL & ADMIN_PASSWORD from Config Vars (trimmed) so admin login never breaks.
+// 1. Wakes Neon compute & clears any orphaned PgBouncer advisory lock (72707369) from prior deploys.
+// 2. Applies pending PostgreSQL Prisma migrations over Neon's direct URL (with single-release advisory lock bypass).
+// 3. Seeds base categories (Ready Made & Custom + sub-categories) ONCE if DB is empty.
+// 4. Always syncs ADMIN_EMAIL & ADMIN_PASSWORD from Config Vars (trimmed) so admin login never breaks.
 import { execSync } from "node:child_process";
 import dotenv from "dotenv";
 import pkg from "@prisma/client";
@@ -22,16 +22,41 @@ if (!url) {
   process.exit(1);
 }
 
-console.log("[release] Running Prisma PostgreSQL migrations...");
-execSync("npx --no-install prisma migrate deploy", { stdio: "inherit" });
-
 const isLocal = url.includes("localhost") || url.includes("127.0.0.1");
 const useSsl = process.env.DATABASE_SSL === "true" || (process.env.DATABASE_SSL !== "false" && !isLocal);
 
 const pool = new pg.Pool({
   connectionString: url,
+  connectionTimeoutMillis: 15_000,
   ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
 });
+
+// Step 1: Wake Neon compute & clear any orphaned Prisma advisory lock left by an earlier pooled session
+try {
+  await pool.query("SELECT 1");
+  await pool
+    .query(
+      `SELECT pg_terminate_backend(pid)
+       FROM pg_locks
+       WHERE locktype = 'advisory' AND objid = 72707369 AND pid <> pg_backend_pid()`
+    )
+    .catch(() => null);
+} catch (err) {
+  console.warn("[release] DB warmup notice:", err?.message || err);
+}
+
+// Step 2: Run Prisma migrations over direct URL.
+// Heroku runs a single release dyno at a time, so disabling Prisma's advisory lock avoids
+// Neon/PgBouncer P1002 advisory-lock timeouts cleanly (per https://pris.ly/d/migrate-advisory-locking).
+console.log("[release] Running Prisma PostgreSQL migrations...");
+execSync("npx --no-install prisma migrate deploy", {
+  stdio: "inherit",
+  env: {
+    ...process.env,
+    PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK: "1",
+  },
+});
+
 const prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
 
 const baseTopCategories = [
