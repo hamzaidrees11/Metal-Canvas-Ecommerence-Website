@@ -1,15 +1,35 @@
 import Link from "next/link";
 import { findProductsPaginated, getCategoryTree } from "@/lib/catalog";
+import { buildBreadcrumbLd, buildCollectionItemListLd, getCanonicalBase } from "@/lib/seo";
 import ProductCard from "@/components/ProductCard";
 import ShopToolbar from "@/components/ShopToolbar";
+import JsonLd from "@/components/JsonLd";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = {
-  title: "Shop Ready-Made & Custom Metal Decor",
-  description:
-    "Browse Ready Made sub-categories (Decorative Shelves, Stands & Tabletop Decor, Art Pieces, Partitions, Islamic Art, Clocks) and Custom metal designs crafted in Lahore.",
-};
+export async function generateMetadata({ searchParams }) {
+  const sp = await searchParams;
+  const category = typeof sp.category === "string" ? sp.category : "";
+  const { all } = await getCategoryTree();
+  const active = category ? all.find((c) => c.slug === category) : null;
+  const title = active ? `${active.name} — Handcrafted Metal Decor in Pakistan` : "Shop Ready-Made & Custom Metal Decor";
+  const description =
+    active?.description ||
+    "Browse Ready Made decorative metal shelves, stands, tabletop art pieces, jali room partitions, Islamic calligraphy, clocks, and Custom metalwork crafted in Lahore, Pakistan.";
+  const canonical = active ? `/shop?category=${encodeURIComponent(active.slug)}` : "/shop";
+
+  return {
+    title,
+    description,
+    alternates: { canonical },
+    openGraph: {
+      title,
+      description,
+      url: canonical,
+      images: active?.image ? [{ url: active.image, alt: active.name }] : [{ url: "/images/console_stand.jpg" }],
+    },
+  };
+}
 
 export default async function ShopPage({ searchParams }) {
   const sp = await searchParams;
@@ -64,9 +84,25 @@ export default async function ShopPage({ searchParams }) {
   };
 
   const hasFilters = Boolean(category || q || Number.isFinite(minPrice) || Number.isFinite(maxPrice) || inStock);
+  const base = getCanonicalBase(process.env);
+  const collectionLd = buildCollectionItemListLd({
+    title: active ? active.name : "All Metal Decor & Shelves",
+    description: active?.description || "Ready-made and custom metal shelves, stands, partitions & wall art made in Lahore, Pakistan.",
+    products,
+    urlPath: active ? `/shop?category=${encodeURIComponent(active.slug)}` : "/shop",
+    baseUrl: base,
+  });
+  const crumbs = [
+    { name: "Home", path: "/" },
+    { name: "Shop", path: "/shop" },
+    ...(activeParent ? [{ name: activeParent.name, path: `/shop?category=${encodeURIComponent(activeParent.slug)}` }] : []),
+    ...(active ? [{ name: active.name, path: `/shop?category=${encodeURIComponent(active.slug)}` }] : []),
+  ];
 
   return (
     <div className="container">
+      <JsonLd data={collectionLd} />
+      <JsonLd data={buildBreadcrumbLd(crumbs, base)} />
       <header className="page-head" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: "1rem", flexWrap: "wrap" }}>
         <div>
           <span className="eyebrow">

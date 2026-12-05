@@ -1,19 +1,32 @@
 import Link from "next/link";
 import { getSiteContent } from "@/lib/site-content";
+import { buildBreadcrumbLd, getCanonicalBase } from "@/lib/seo";
+import JsonLd from "@/components/JsonLd";
 
 export const dynamic = "force-dynamic";
 export const metadata = {
-  title: "About Our Workshop",
+  title: "About Our Lahore Metalwork Studio",
   description:
-    "Learn how Metal Canvas crafts decorative shelves, sculptures, console & planter stands, jali partitions, and bespoke metalwork in Lahore, Pakistan.",
+    "Learn how Metal Canvas crafts decorative steel & solid walnut shelves, sculptures, console & planter stands, jali partitions, and bespoke metalwork in Lahore, Pakistan.",
+  alternates: { canonical: "/about" },
 };
 
 export default async function AboutPage() {
   const content = await getSiteContent();
   const a = content.aboutPage;
+  const base = getCanonicalBase(process.env);
 
   return (
     <div className="container">
+      <JsonLd
+        data={buildBreadcrumbLd(
+          [
+            { name: "Home", path: "/" },
+            { name: "About Workshop", path: "/about" },
+          ],
+          base
+        )}
+      />
       <header className="page-head">
         <span className="eyebrow">{a.eyebrow}</span>
         <h1 style={{ marginTop: "0.5rem" }}>{a.heading}</h1>

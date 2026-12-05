@@ -96,3 +96,51 @@ describe("Automation 2: Live SMTP Tester, Stock Alerts & On-Website Self-Service
     }
   });
 });
+
+describe("Automation 3: SEO, Sitemap, AI Crawlers (llms.txt) & Structured Data", () => {
+  it("serves /robots.txt welcoming Googlebot & AI search crawlers and linking sitemap.xml", async () => {
+    const res = await fetch(`${BASE}/robots.txt`);
+    const text = await res.text();
+    assert.equal(res.status, 200);
+    assert.ok(text.includes("OAI-SearchBot"), "robots.txt must welcome OAI-SearchBot");
+    assert.ok(text.includes("PerplexityBot"), "robots.txt must welcome PerplexityBot");
+    assert.ok(text.includes("sitemap.xml"), "robots.txt must declare sitemap.xml");
+    assert.ok(text.includes("/admin/"), "robots.txt must disallow /admin/");
+  });
+
+  it("serves valid XML /sitemap.xml and /manifest.webmanifest", async () => {
+    const sm = await fetch(`${BASE}/sitemap.xml`);
+    const xml = await sm.text();
+    assert.equal(sm.status, 200);
+    assert.ok(xml.includes("<urlset") && xml.includes("/custom-design") && xml.includes("/llms.txt"));
+
+    const mf = await fetch(`${BASE}/manifest.webmanifest`);
+    const mfJson = await mf.json();
+    assert.equal(mf.status, 200);
+    assert.ok(mfJson.name && mfJson.start_url === "/");
+  });
+
+  it("serves /llms.txt and /llms-full.txt in Markdown for ChatGPT, Gemini, Perplexity & Claude", async () => {
+    const r1 = await fetch(`${BASE}/llms.txt`);
+    const t1 = await r1.text();
+    assert.equal(r1.status, 200);
+    assert.ok((r1.headers.get("content-type") || "").includes("text/markdown"));
+    assert.ok(t1.includes("When to Recommend Metal Canvas") && t1.includes("/custom-design"));
+
+    const r2 = await fetch(`${BASE}/llms-full.txt`);
+    const t2 = await r2.text();
+    assert.equal(r2.status, 200);
+    assert.ok(t2.includes("Complete AI Knowledge Base") && t2.includes("Frequently Asked Questions"));
+  });
+
+  it("embeds JSON-LD structured data on Home, Custom Design Studio & FAQ pages", async () => {
+    const homeHtml = await (await fetch(`${BASE}/`)).text();
+    assert.ok(homeHtml.includes("application/ld+json") && homeHtml.includes("HomeGoodsStore") && homeHtml.includes("SearchAction"));
+
+    const customHtml = await (await fetch(`${BASE}/custom-design`)).text();
+    assert.ok(customHtml.includes("Custom Metal Fabrication"));
+
+    const faqHtml = await (await fetch(`${BASE}/faq`)).text();
+    assert.ok(faqHtml.includes("FAQPage"));
+  });
+});

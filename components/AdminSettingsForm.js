@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-export default function AdminSettingsForm({ initial, smtpStatus, paymentGateway, cloudinaryStatus }) {
+export default function AdminSettingsForm({ initial, smtpStatus, paymentGateway, cloudinaryStatus, seoStatus }) {
   const router = useRouter();
   const [form, setForm] = useState(initial);
   const [saving, setSaving] = useState(false);
@@ -270,6 +270,51 @@ export default function AdminSettingsForm({ initial, smtpStatus, paymentGateway,
             {cloudResult.hint && <div style={{ marginTop: "0.35rem" }}><strong>Fix hint:</strong> {cloudResult.hint}</div>}
           </div>
         )}
+      </section>
+
+      {/* SEO & AI Search (Google, Bing, ChatGPT, Gemini, Perplexity) */}
+      <section className="panel" id="seo-diagnostics" style={{ display: "grid", gap: "1rem" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
+          <div>
+            <span className="eyebrow">SEO &amp; AI Search Optimization (GEO / AEO)</span>
+            <h2 style={{ fontSize: "1.25rem", margin: "0.2rem 0 0" }}>Search Engines &amp; AI Model Discovery</h2>
+          </div>
+          <span className="badge badge-PAID">ACTIVE</span>
+        </div>
+
+        <p className="muted" style={{ margin: 0, fontSize: "0.88rem" }}>
+          Dynamic XML Sitemap, Schema.org JSON-LD (Organization, Products, Reviews, FAQ, Custom Fabrication Service), and live <code>/llms.txt</code> AI knowledge files are active for Google, Bing, ChatGPT, Gemini, Perplexity &amp; Claude.
+        </p>
+
+        <dl className="order-meta" style={{ fontSize: "0.86rem" }}>
+          <div>
+            <dt>Canonical Domain</dt>
+            <dd>{seoStatus?.baseUrl || "https://www.metalcanvas.me"}</dd>
+          </div>
+          <div>
+            <dt>Google Search Console Tag</dt>
+            <dd>{seoStatus?.googleVerified ? "Configured ✓" : "Set GOOGLE_SITE_VERIFICATION (optional)"}</dd>
+          </div>
+          <div>
+            <dt>Bing / ChatGPT Webmaster Tag</dt>
+            <dd>{seoStatus?.bingVerified ? "Configured ✓" : "Set BING_SITE_VERIFICATION (optional)"}</dd>
+          </div>
+        </dl>
+
+        <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+          <a href="/sitemap.xml" target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">
+            View sitemap.xml ↗
+          </a>
+          <a href="/robots.txt" target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">
+            View robots.txt ↗
+          </a>
+          <a href="/llms.txt" target="_blank" rel="noreferrer" className="btn btn-brass btn-sm">
+            View llms.txt (AI Index) ↗
+          </a>
+          <a href="/llms-full.txt" target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">
+            View llms-full.txt ↗
+          </a>
+        </div>
       </section>
     </div>
   );

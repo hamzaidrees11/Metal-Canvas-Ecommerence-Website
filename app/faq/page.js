@@ -1,12 +1,15 @@
 import Link from "next/link";
 import { getStoreSettings } from "@/lib/settings";
 import { formatPKR } from "@/lib/store";
+import { buildBreadcrumbLd, buildFaqLd, getCanonicalBase } from "@/lib/seo";
+import JsonLd from "@/components/JsonLd";
 
 export const dynamic = "force-dynamic";
 export const metadata = {
-  title: "Frequently Asked Questions",
+  title: "Frequently Asked Questions — Metal Shelves, Rust Warranty & Delivery",
   description:
-    "Answers about decorative metal shelves, custom design orders, load capacity, rust protection, Cash on Delivery and nationwide shipping in Pakistan.",
+    "Answers about decorative metal shelves, custom design orders, load capacity, rust protection in Karachi & outdoors, 1-Click Card, COD, Easypaisa, Bank Transfer, and nationwide shipping in Pakistan.",
+  alternates: { canonical: "/faq" },
 };
 
 export default async function FaqPage() {
@@ -38,8 +41,19 @@ export default async function FaqPage() {
     },
   ];
 
+  const base = getCanonicalBase(process.env);
   return (
     <div className="container">
+      <JsonLd data={buildFaqLd(faqs)} />
+      <JsonLd
+        data={buildBreadcrumbLd(
+          [
+            { name: "Home", path: "/" },
+            { name: "FAQs", path: "/faq" },
+          ],
+          base
+        )}
+      />
       <header className="page-head">
         <span className="eyebrow">Help centre</span>
         <h1 style={{ marginTop: "0.5rem" }}>Frequently asked questions</h1>

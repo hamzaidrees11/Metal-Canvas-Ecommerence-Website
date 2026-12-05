@@ -47,6 +47,13 @@ import {
 } from "../lib/card-utils.js";
 import { diagnoseSmtpError, getSmtpStatus, resolveSiteUrl, resolveSmtpConfig } from "../lib/email-config.js";
 import { diagnoseCloudinaryError, getCloudinaryStatus, resolveCloudinaryConfig } from "../lib/cloudinary-config.js";
+import {
+  buildBreadcrumbLd,
+  buildCustomServiceLd,
+  buildFaqLd,
+  buildOrganizationAndWebsiteLd,
+  buildProductLd,
+} from "../lib/seo.js";
 
 describe("Unit 1: Pricing, Currency & Shipping Module (lib/store.js)", () => {
   it("formats Pakistani Rupee amounts consistently", () => {
@@ -420,5 +427,59 @@ describe("Unit 13: Cloudinary Config Auto-Cleanup & Diagnostics (lib/cloudinary-
     assert.equal(cfg.hasPlaceholders, true);
     assert.ok(diagnoseCloudinaryError("", cfg).includes("placeholder"));
     assert.ok(diagnoseCloudinaryError({ message: "Invalid Signature" }, {}).includes("API Secret"));
+  });
+});
+
+describe("Unit 14: SEO & AI Search (GEO/AEO) JSON-LD Builders (lib/seo.js)", () => {
+  it("builds valid Organization, LocalBusiness, WebSite SearchAction & Custom Service schemas", () => {
+    const [org, web] = buildOrganizationAndWebsiteLd({
+      settings: { storeName: "Metal Canvas", email: "hello@metalcanvas.me", city: "Lahore, Pakistan" },
+      baseUrl: "https://www.metalcanvas.me",
+    });
+    assert.ok(org["@type"].includes("HomeGoodsStore"));
+    assert.equal(org.currenciesAccepted, "PKR");
+    assert.ok(!org.paymentAccepted.includes("JazzCash"));
+    assert.equal(web.potentialAction["@type"], "SearchAction");
+    assert.ok(web.potentialAction.target.includes("/shop?q="));
+
+    const svc = buildCustomServiceLd({ settings: {}, baseUrl: "https://www.metalcanvas.me" });
+    assert.equal(svc["@type"], "Service");
+    assert.ok(svc.hasOfferCatalog.itemListElement.length >= 6);
+  });
+
+  it("builds valid Product Offer, AggregateRating, FAQPage & BreadcrumbList schemas", () => {
+    const prodLd = buildProductLd({
+      product: {
+        id: 7,
+        name: "Steel Floating Shelf",
+        slug: "steel-floating-shelf",
+        description: "Heavy gauge floating steel and walnut shelf",
+        price: 11500,
+        stock: 8,
+        image: "/images/metal_shelf.jpg",
+        material: "Steel & Walnut",
+        category: { name: "Decorative Shelves" },
+      },
+      variants: [
+        { label: "24 in", price: 8900, stock: 5 },
+        { label: "36 in", price: 11500, stock: 3 },
+      ],
+      reviews: [{ name: "Ali", rating: 5, comment: "Amazing build quality!" }],
+      settings: { storeName: "Metal Canvas", freeShippingThreshold: 10000, shippingFee: 250 },
+      baseUrl: "https://www.metalcanvas.me",
+    });
+    assert.equal(prodLd["@type"], "Product");
+    assert.equal(prodLd.offers["@type"], "AggregateOffer");
+    assert.equal(prodLd.offers.priceCurrency, "PKR");
+    assert.equal(prodLd.offers.lowPrice, 8900);
+    assert.equal(prodLd.offers.highPrice, 11500);
+    assert.equal(prodLd.aggregateRating.ratingValue, 5);
+
+    const faqLd = buildFaqLd([{ q: "Do shelves rust?", a: "No, powder coated." }]);
+    assert.equal(faqLd["@type"], "FAQPage");
+    assert.equal(faqLd.mainEntity.length, 1);
+
+    const bc = buildBreadcrumbLd([{ name: "Home", path: "/" }, { name: "Shop", path: "/shop" }], "https://www.metalcanvas.me");
+    assert.equal(bc.itemListElement[1].item, "https://www.metalcanvas.me/shop");
   });
 });

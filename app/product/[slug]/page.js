@@ -2,10 +2,12 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { getStoreSettings } from "@/lib/settings";
-import { isValidPakPhone, parseProductImages, parseProductVariants } from "@/lib/store";
+import { formatPKR, isValidPakPhone, parseProductImages, parseProductVariants } from "@/lib/store";
+import { absoluteMediaUrl, buildBreadcrumbLd, buildProductLd, getCanonicalBase } from "@/lib/seo";
 import ProductDetailClient from "@/components/ProductDetailClient";
 import ProductReviews from "@/components/ProductReviews";
 import ProductCard from "@/components/ProductCard";
+import JsonLd from "@/components/JsonLd";
 
 export const dynamic = "force-dynamic";
 
@@ -22,8 +24,29 @@ async function getProduct(slug) {
 export async function generateMetadata({ params }) {
   const { slug } = await params;
   const product = await getProduct(slug);
-  if (!product) return { title: "Product not found" };
-  return { title: product.name, description: product.description.slice(0, 155) };
+  if (!product) return { title: "Product not found", robots: { index: false } };
+  const base = getCanonicalBase(process.env);
+  const canonical = `/product/${encodeURIComponent(product.slug)}`;
+  const desc = `${product.description.slice(0, 145)} — ${formatPKR(product.price)} · ${product.material}. Nationwide delivery across Pakistan.`;
+  const img = absoluteMediaUrl(product.image, base);
+  return {
+    title: product.name,
+    description: desc,
+    alternates: { canonical },
+    openGraph: {
+      type: "website",
+      url: `${base}${canonical}`,
+      title: `${product.name} — ${formatPKR(product.price)}`,
+      description: desc,
+      images: [{ url: img, alt: product.name }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${product.name} — ${formatPKR(product.price)}`,
+      description: desc,
+      images: [img],
+    },
+  };
 }
 
 export default async function ProductPage({ params }) {
@@ -58,8 +81,29 @@ export default async function ProductPage({ params }) {
   const avgRating =
     reviewCount > 0 ? (product.reviews.reduce((s, r) => s + r.rating, 0) / reviewCount).toFixed(1) : null;
 
+  const base = getCanonicalBase(process.env);
+  const productLd = buildProductLd({
+    product,
+    images,
+    variants,
+    reviews: product.reviews,
+    settings,
+    baseUrl: base,
+  });
+  const breadcrumbItems = [
+    { name: "Home", path: "/" },
+    { name: "Shop", path: "/shop" },
+    ...(product.category.parent
+      ? [{ name: product.category.parent.name, path: `/shop?category=${encodeURIComponent(product.category.parent.slug)}` }]
+      : []),
+    { name: product.category.name, path: `/shop?category=${encodeURIComponent(product.category.slug)}` },
+    { name: product.name, path: `/product/${encodeURIComponent(product.slug)}` },
+  ];
+
   return (
     <div className="container">
+      <JsonLd data={productLd} />
+      <JsonLd data={buildBreadcrumbLd(breadcrumbItems, base)} />
       <ProductDetailClient
         product={{
           id: product.id,
