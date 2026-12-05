@@ -106,10 +106,15 @@ export default async function RootLayout({ children }) {
         {globalSchemas.map((schema, i) => (
           <JsonLd key={i} data={schema} />
         ))}
+        <a href="#main-content" className="skip-link">
+          Skip to main content
+        </a>
         <WishlistProvider>
           <CartProvider shippingThreshold={settings.freeShippingThreshold} shippingFee={settings.shippingFee}>
             <Header />
-            <main>{children}</main>
+            <main id="main-content" tabIndex={-1}>
+              {children}
+            </main>
             <Footer />
           </CartProvider>
         </WishlistProvider>

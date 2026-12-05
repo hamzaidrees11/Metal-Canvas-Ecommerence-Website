@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCart } from "@/components/CartProvider";
 import { PROVINCES, buildPaymentMethods, formatPKR, isValidPakPhone, shippingFor } from "@/lib/store";
 import { detectCardBrand, formatCardLabel, formatCardNumber } from "@/lib/card-utils";
+import { fetchJson, makeIdempotencyKey } from "@/lib/fetch-safe";
 
 export default function CheckoutForm({ user, savedCards = [], settings }) {
   const { items, ready, subtotal, clear, syncWithServer } = useCart();
@@ -46,6 +47,13 @@ export default function CheckoutForm({ user, savedCards = [], settings }) {
   const [loading, setLoading] = useState(false);
   const [expressBusy, setExpressBusy] = useState(false);
   const [showFullForm, setShowFullForm] = useState(!expressReady);
+  // Stable per-attempt idempotency key: guarantees double-clicks or 3G retries never double-order/double-charge
+  const idemKeyRef = useRef("");
+  const cartFingerprint = items.map((i) => `${i.key}:${i.quantity}`).join(",");
+
+  useEffect(() => {
+    idemKeyRef.current = makeIdempotencyKey("order");
+  }, [cartFingerprint, method, appliedCoupon?.code]);
 
   useEffect(() => {
     if (ready) syncWithServer();
@@ -84,43 +92,39 @@ export default function CheckoutForm({ user, savedCards = [], settings }) {
   }
 
   async function runOneClickExpress() {
-    if (!defaultCard) return;
+    if (!defaultCard || expressBusy || loading) return;
     setError("");
     setExpressBusy(true);
-    try {
-      const res = await fetch("/api/orders/express", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          paymentMethod: "CARD",
-          savedCardId: defaultCard.id,
-          couponCode: appliedCoupon?.code || "",
-          items: items.map((i) => ({
-            productId: i.id,
-            quantity: i.quantity,
-            variantLabel: i.variantLabel || null,
-            customText: i.customText || null,
-            customImage: i.customImage || null,
-          })),
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setExpressBusy(false);
-        setShowFullForm(true);
-        return setError(data.error || "Express checkout could not complete.");
-      }
-      clear();
-      const qs = data.accessToken ? `?token=${encodeURIComponent(data.accessToken)}` : "";
-      router.push(`/order/${data.orderNo}${qs}`);
-    } catch {
+    if (!idemKeyRef.current) idemKeyRef.current = makeIdempotencyKey("express");
+    const { ok, data, error: reqErr } = await fetchJson("/api/orders/express", {
+      method: "POST",
+      headers: { "Idempotency-Key": idemKeyRef.current },
+      body: JSON.stringify({
+        paymentMethod: "CARD",
+        savedCardId: defaultCard.id,
+        couponCode: appliedCoupon?.code || "",
+        items: items.map((i) => ({
+          productId: i.id,
+          quantity: i.quantity,
+          variantLabel: i.variantLabel || null,
+          customText: i.customText || null,
+          customImage: i.customImage || null,
+        })),
+      }),
+    });
+    if (!ok) {
       setExpressBusy(false);
-      setError("Network error. Please try again.");
+      setShowFullForm(true);
+      return setError(reqErr || "Express checkout could not complete.");
     }
+    clear();
+    const qs = data.accessToken ? `?token=${encodeURIComponent(data.accessToken)}` : "";
+    router.push(`/order/${data.orderNo}${qs}`);
   }
 
   async function submit(e) {
     e.preventDefault();
+    if (loading || expressBusy) return;
     setError("");
     if (!isValidPakPhone(form.phone)) return setError("Enter a valid Pakistani mobile number, e.g. 03001234567.");
     if (selected?.needsRef && paymentRef.trim().length < 4) {
@@ -135,9 +139,10 @@ export default function CheckoutForm({ user, savedCards = [], settings }) {
     }
 
     setLoading(true);
-    const res = await fetch("/api/orders", {
+    if (!idemKeyRef.current) idemKeyRef.current = makeIdempotencyKey("order");
+    const { ok, data, error: reqErr } = await fetchJson("/api/orders", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Idempotency-Key": idemKeyRef.current },
       body: JSON.stringify({
         ...form,
         paymentMethod: method,
@@ -155,10 +160,9 @@ export default function CheckoutForm({ user, savedCards = [], settings }) {
         })),
       }),
     });
-    const data = await res.json();
-    if (!res.ok) {
+    if (!ok) {
       setLoading(false);
-      return setError(data.error || "Something went wrong. Please try again.");
+      return setError(reqErr || "Something went wrong. Please try again.");
     }
     clear();
     const qs = data.accessToken ? `?token=${encodeURIComponent(data.accessToken)}` : "";

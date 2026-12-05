@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { fetchJson } from "@/lib/fetch-safe";
 
 export default function AuthForm({ mode, next = "/account" }) {
   const isRegister = mode === "register";
@@ -15,20 +16,16 @@ export default function AuthForm({ mode, next = "/account" }) {
 
   async function submit(e) {
     e.preventDefault();
+    if (loading) return;
     setError("");
     setLoading(true);
-    const res = await fetch(isRegister ? "/api/auth/register" : "/api/auth/login", {
+    const { ok, data, error: reqErr } = await fetchJson(isRegister ? "/api/auth/register" : "/api/auth/login", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(form),
     });
-    let data = {};
-    try {
-      data = await res.json();
-    } catch {}
-    if (!res.ok) {
+    if (!ok) {
       setLoading(false);
-      return setError(data.error || `Request failed (HTTP ${res.status}). Please try again.`);
+      return setError(reqErr || "Request failed. Please try again.");
     }
     const target = !isRegister && data.user?.role === "ADMIN" && next === "/account" ? "/admin" : next;
     router.push(target);

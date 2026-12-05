@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { CUSTOM_FINISHES, CUSTOM_ITEM_TYPES, isValidPakPhone } from "@/lib/store";
+import { fetchJson, makeIdempotencyKey } from "@/lib/fetch-safe";
 
 export default function CustomDesignForm({ user, initialType = "" }) {
   const [form, setForm] = useState({
@@ -23,6 +24,7 @@ export default function CustomDesignForm({ user, initialType = "" }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [created, setCreated] = useState(null);
+  const idemKeyRef = useRef("");
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
@@ -50,17 +52,19 @@ export default function CustomDesignForm({ user, initialType = "" }) {
 
   async function submit(e) {
     e.preventDefault();
+    if (submitting) return;
     setError("");
     if (!isValidPakPhone(form.phone)) return setError("Enter a valid Pakistani mobile number, e.g. 03001234567.");
     setSubmitting(true);
-    const res = await fetch("/api/custom-requests", {
+    if (!idemKeyRef.current) idemKeyRef.current = makeIdempotencyKey("cr");
+    const { ok, data, error: reqErr } = await fetchJson("/api/custom-requests", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Idempotency-Key": idemKeyRef.current },
       body: JSON.stringify({ ...form, quantity: Number(form.quantity || 1), referenceImgs: images }),
     });
-    const data = await res.json();
     setSubmitting(false);
-    if (!res.ok) return setError(data.error || "Could not submit your custom design brief.");
+    if (!ok) return setError(reqErr || "Could not submit your custom design brief.");
+    idemKeyRef.current = "";
     setCreated({ requestNo: data.requestNo, ...form });
   }
 

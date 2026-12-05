@@ -60,6 +60,8 @@ export async function POST(request) {
       ]
     : [];
 
+  const idempotencyKey = request.headers.get("idempotency-key") || body.idempotencyKey || null;
+
   const res = await createOrderWithPayment({
     customer: {
       name: user.name,
@@ -75,6 +77,7 @@ export async function POST(request) {
     paymentMethod,
     savedCardId: paymentMethod === "CARD" ? chosenCardId : null,
     couponCode: body.couponCode || "",
+    idempotencyKey,
     user,
     settings,
   });
@@ -90,7 +93,8 @@ export async function POST(request) {
       total: res.order.total,
       cardBrand: res.order.cardBrand,
       cardLast4: res.order.cardLast4,
+      ...(res.duplicate ? { duplicate: true } : {}),
     },
-    201
+    res.status || 201
   );
 }

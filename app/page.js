@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { findProducts, getCategoryTree } from "@/lib/catalog";
 import { getStoreSettings } from "@/lib/settings";
 import { getSiteContent } from "@/lib/site-content";
+import { optimizeImageUrl } from "@/lib/store";
 import ProductCard from "@/components/ProductCard";
 import { ArrowIcon, CashIcon, ShieldIcon, SparkIcon, TruckIcon } from "@/components/Icons";
 
@@ -31,7 +32,13 @@ export default async function HomePage() {
     <>
       {content.hero.show && (
         <section className="hero">
-          <img className="hero-img" src={content.hero.image || "/images/metal_shelf.jpg"} alt={settings.storeName} />
+          <img
+            className="hero-img"
+            src={optimizeImageUrl(content.hero.image || "/images/metal_shelf.jpg", 1600)}
+            alt={settings.storeName}
+            fetchPriority="high"
+            decoding="async"
+          />
           <div className="container">
             <div className="hero-content">
               {content.hero.eyebrow && <span className="eyebrow fade-up">{content.hero.eyebrow}</span>}

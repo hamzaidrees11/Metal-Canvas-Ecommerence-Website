@@ -32,6 +32,7 @@ import {
   computeCouponDiscount,
   isAllowedUploadUrl,
   isSafeMediaUrl,
+  optimizeImageUrl,
 } from "../lib/store.js";
 
 import { DEFAULT_SITE_CONTENT, THEME_PRESETS, mergeSiteContent } from "../lib/site-content-defaults.js";
@@ -55,6 +56,7 @@ import {
   buildProductLd,
 } from "../lib/seo.js";
 import { resolveDirectMigrationUrl } from "../lib/db-url.js";
+import { makeIdempotencyKey } from "../lib/fetch-safe.js";
 
 describe("Unit 1: Pricing, Currency & Shipping Module (lib/store.js)", () => {
   it("formats Pakistani Rupee amounts consistently", () => {
@@ -504,5 +506,23 @@ describe("Unit 15: Neon Pooled -> Direct Migration URL Derivation (lib/db-url.js
       DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/metalcanvas",
     });
     assert.equal(local, "postgresql://postgres:postgres@localhost:5432/metalcanvas");
+  });
+});
+
+describe("Unit 16: Production Performance (WebP/AVIF) & Idempotency Keys", () => {
+  it("optimizes Cloudinary URLs to f_auto,q_auto WebP/AVIF without altering local paths", () => {
+    const raw = "https://res.cloudinary.com/demo/image/upload/v1700000/metal-canvas/products/shelf.jpg";
+    const opt = optimizeImageUrl(raw, 640);
+    assert.equal(opt, "https://res.cloudinary.com/demo/image/upload/f_auto,q_auto,c_limit,w_640/v1700000/metal-canvas/products/shelf.jpg");
+    // Idempotent — calling twice does not double-insert transforms
+    assert.equal(optimizeImageUrl(opt, 640), opt);
+    assert.equal(optimizeImageUrl("/images/metal_shelf.jpg", 640), "/images/metal_shelf.jpg");
+  });
+
+  it("generates unique client idempotency keys to prevent double orders", () => {
+    const a = makeIdempotencyKey("order");
+    const b = makeIdempotencyKey("order");
+    assert.ok(a.startsWith("order-") && a.length >= 16);
+    assert.notEqual(a, b);
   });
 });

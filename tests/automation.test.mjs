@@ -144,3 +144,31 @@ describe("Automation 3: SEO, Sitemap, AI Crawlers (llms.txt) & Structured Data",
     assert.ok(faqHtml.includes("FAQPage"));
   });
 });
+
+describe("Automation 4: Security Headers, Image Caching, Health Check & Accessibility", () => {
+  it("sends hardened HTTP security headers and hides X-Powered-By", async () => {
+    const res = await fetch(`${BASE}/`);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(res.headers.get("x-frame-options"), "DENY");
+    assert.ok((res.headers.get("referrer-policy") || "").includes("strict-origin"));
+    assert.ok((res.headers.get("strict-transport-security") || "").includes("max-age="));
+    assert.equal(res.headers.get("x-powered-by"), null, "X-Powered-By must be disabled");
+    const html = await res.text();
+    assert.ok(html.includes('class="skip-link"') && html.includes('id="main-content"'), "Missing a11y skip link");
+  });
+
+  it("serves static /images/* with long-term immutable Cache-Control", async () => {
+    const res = await fetch(`${BASE}/images/metal_shelf.jpg`, { method: "HEAD" });
+    assert.equal(res.status, 200);
+    assert.ok((res.headers.get("cache-control") || "").includes("immutable"));
+  });
+
+  it("exposes structured /api/health endpoint with no-store caching", async () => {
+    const res = await fetch(`${BASE}/api/health`);
+    const data = await res.json();
+    assert.ok([200, 503].includes(res.status));
+    assert.equal(data.service, "metal-canvas");
+    assert.ok((res.headers.get("cache-control") || "").includes("no-store"));
+  });
+});

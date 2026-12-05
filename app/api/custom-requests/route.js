@@ -31,6 +31,12 @@ export async function POST(request) {
   if (!rl.allowed) return fail(`Too many custom requests. Please try again in ${rl.retryAfterSeconds}s.`, 429);
 
   const [body, user, settings] = await Promise.all([readJson(request), getCurrentUser(), getStoreSettings()]);
+  const rawIdem = request.headers.get("idempotency-key") || body.idempotencyKey || "";
+  const idempotencyKey = String(rawIdem).trim().slice(0, 128) || null;
+  if (idempotencyKey) {
+    const dup = await prisma.customRequest.findUnique({ where: { idempotencyKey } });
+    if (dup) return ok({ requestNo: dup.requestNo, id: dup.id, duplicate: true }, 200);
+  }
 
   const name = String(body.name || "").trim();
   const email = String(body.email || "").trim().toLowerCase();
@@ -60,6 +66,7 @@ export async function POST(request) {
   const saved = await prisma.customRequest.create({
     data: {
       requestNo: makeRequestNo(),
+      ...(idempotencyKey ? { idempotencyKey } : {}),
       userId: user?.id ?? null,
       name: name.slice(0, 120),
       email: email.slice(0, 160),

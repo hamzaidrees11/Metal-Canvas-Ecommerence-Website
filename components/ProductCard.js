@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { formatPKR, parseProductVariants } from "@/lib/store";
+import { formatPKR, optimizeImageUrl, parseProductVariants } from "@/lib/store";
 import AddToCartButton from "./AddToCartButton";
 import WishlistButton from "./WishlistButton";
 
@@ -18,7 +18,7 @@ export default function ProductCard({ product }) {
     <article className="product-card">
       <div className="product-media">
         <Link href={`/product/${product.slug}`}>
-          <img src={product.image} alt={product.name} loading="lazy" />
+          <img src={optimizeImageUrl(product.image, 640)} alt={product.name} loading="lazy" decoding="async" />
         </Link>
         <div className="product-tags">
           {onSale && <span className="tag tag-sale">−{off}%</span>}

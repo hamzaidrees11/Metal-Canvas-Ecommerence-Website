@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { fetchJson } from "@/lib/fetch-safe";
 
 export default function ContactForm() {
   const [form, setForm] = useState({ name: "", email: "", phone: "", subject: "Custom Order Quote", message: "" });
@@ -12,17 +13,16 @@ export default function ContactForm() {
 
   async function submit(e) {
     e.preventDefault();
+    if (sending) return;
     setError("");
     setSent("");
     setSending(true);
-    const res = await fetch("/api/contact", {
+    const { ok, data, error: reqErr } = await fetchJson("/api/contact", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(form),
     });
-    const data = await res.json();
     setSending(false);
-    if (!res.ok) return setError(data.error || "Could not send message.");
+    if (!ok) return setError(reqErr || "Could not send message.");
     setSent(data.message || "Message received!");
     setForm({ name: "", email: "", phone: "", subject: "Custom Order Quote", message: "" });
   }

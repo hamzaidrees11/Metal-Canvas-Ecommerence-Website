@@ -1,4 +1,4 @@
-// Metal Canvas — full automated e-commerce database schema (PostgreSQL via Prisma — Heroku Postgres ready)
+// Metal Canvas — full automated e-commerce database schema (PostgreSQL via Prisma — Neon / Heroku ready)
 // All money values are stored as whole Pakistani Rupees (PKR) in Int columns.
 
 generator client {
@@ -46,6 +46,7 @@ model SavedCard {
   createdAt             DateTime @default(now())
 
   @@unique([userId, fingerprint])
+  @@index([userId, isDefault])
 }
 
 model Category {
@@ -59,6 +60,8 @@ model Category {
   children    Category[] @relation("CategoryTree")
   sortOrder   Int        @default(0)
   products    Product[]
+
+  @@index([parentId, sortOrder])
 }
 
 model Product {
@@ -85,6 +88,11 @@ model Product {
   stockAlerts  StockAlert[]
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
+
+  @@index([active, categoryId])
+  @@index([active, featured])
+  @@index([active, price])
+  @@index([active, stock])
 }
 
 model StockAlert {
@@ -95,6 +103,8 @@ model StockAlert {
   variantLabel String?
   notified     Boolean  @default(false)
   createdAt    DateTime @default(now())
+
+  @@index([productId, notified])
 }
 
 model Review {
@@ -109,6 +119,8 @@ model Review {
   comment   String
   approved  Boolean  @default(true)
   createdAt DateTime @default(now())
+
+  @@index([productId, approved, createdAt])
 }
 
 model Coupon {
@@ -125,36 +137,42 @@ model Coupon {
 }
 
 model Order {
-  id            Int         @id @default(autoincrement())
-  orderNo       String      @unique
-  accessToken   String      @default("")
-  userId        Int?
-  user          User?       @relation(fields: [userId], references: [id])
-  name          String
-  email         String
-  phone         String
-  address       String
-  city          String
-  province      String
-  postalCode    String?
-  notes         String?
-  paymentMethod String // CARD | COD | EASYPAISA | BANK
-  paymentRef    String? // card authorization ref or Easypaisa / Bank TID
-  paymentStatus String      @default("UNPAID") // UNPAID | PENDING_VERIFICATION | PAID
-  cardBrand     String?
-  cardLast4     String?
-  paidAt        DateTime?
-  status        String      @default("PENDING") // PENDING | CONFIRMED | SHIPPED | DELIVERED | CANCELLED
-  courier       String?
-  trackingNo    String?
-  couponCode    String?
-  discount      Int         @default(0)
-  subtotal      Int
-  shipping      Int
-  total         Int
-  items         OrderItem[]
-  createdAt     DateTime    @default(now())
-  updatedAt     DateTime    @default(now()) @updatedAt
+  id             Int         @id @default(autoincrement())
+  orderNo        String      @unique
+  idempotencyKey String?     @unique
+  accessToken    String      @default("")
+  userId         Int?
+  user           User?       @relation(fields: [userId], references: [id])
+  name           String
+  email          String
+  phone          String
+  address        String
+  city           String
+  province       String
+  postalCode     String?
+  notes          String?
+  paymentMethod  String // CARD | COD | EASYPAISA | BANK
+  paymentRef     String? // card authorization ref or Easypaisa / Bank TID
+  paymentStatus  String      @default("UNPAID") // UNPAID | PENDING_VERIFICATION | PAID
+  cardBrand      String?
+  cardLast4      String?
+  paidAt         DateTime?
+  status         String      @default("PENDING") // PENDING | CONFIRMED | SHIPPED | DELIVERED | CANCELLED
+  courier        String?
+  trackingNo     String?
+  couponCode     String?
+  discount       Int         @default(0)
+  subtotal       Int
+  shipping       Int
+  total          Int
+  items          OrderItem[]
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @default(now()) @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@index([paymentStatus])
+  @@index([email])
 }
 
 model OrderItem {
@@ -170,6 +188,9 @@ model OrderItem {
   variantLabel String?
   customText   String?
   customImage  String?
+
+  @@index([orderId])
+  @@index([productId])
 }
 
 model ContactMessage {
@@ -183,6 +204,8 @@ model ContactMessage {
   adminReply String?
   repliedAt  DateTime?
   createdAt  DateTime  @default(now())
+
+  @@index([read, createdAt])
 }
 
 model StoreSetting {
@@ -192,39 +215,44 @@ model StoreSetting {
 }
 
 model CustomRequest {
-  id            Int                    @id @default(autoincrement())
-  requestNo     String                 @unique
-  userId        Int?
-  user          User?                  @relation(fields: [userId], references: [id], onDelete: SetNull)
-  name          String
-  email         String
-  phone         String
-  city          String
-  itemType      String
-  dimensions    String?
-  material      String?
-  finish        String?
-  quantity      Int                    @default(1)
-  budget        String?
-  description   String
-  referenceImgs String                 @default("[]") // JSON array of uploaded image URLs
-  proofImage    String? // Digital CAD/mockup proof uploaded by Admin
-  status        String                 @default("NEW") // NEW | QUOTED | APPROVED | IN_PRODUCTION | COMPLETED | DECLINED
-  quotedPrice   Int?
-  adminNotes    String?
-  paymentMethod String? // CARD | EASYPAISA | BANK
-  paymentRef    String?
-  paymentStatus String                 @default("UNPAID") // UNPAID | PENDING_VERIFICATION | PAID
-  cardBrand     String?
-  cardLast4     String?
-  paidAmount    Int?
-  paidAt        DateTime?
-  approvedAt    DateTime?
-  courier       String?
-  trackingNo    String?
-  messages      CustomRequestMessage[]
-  createdAt     DateTime               @default(now())
-  updatedAt     DateTime               @default(now()) @updatedAt
+  id             Int                    @id @default(autoincrement())
+  requestNo      String                 @unique
+  idempotencyKey String?                @unique
+  userId         Int?
+  user           User?                  @relation(fields: [userId], references: [id], onDelete: SetNull)
+  name           String
+  email          String
+  phone          String
+  city           String
+  itemType       String
+  dimensions     String?
+  material       String?
+  finish         String?
+  quantity       Int                    @default(1)
+  budget         String?
+  description    String
+  referenceImgs  String                 @default("[]") // JSON array of uploaded image URLs
+  proofImage     String? // Digital CAD/mockup proof uploaded by Admin
+  status         String                 @default("NEW") // NEW | QUOTED | APPROVED | IN_PRODUCTION | COMPLETED | DECLINED
+  quotedPrice    Int?
+  adminNotes     String?
+  paymentMethod  String? // CARD | EASYPAISA | BANK
+  paymentRef     String?
+  paymentStatus  String                 @default("UNPAID") // UNPAID | PENDING_VERIFICATION | PAID
+  cardBrand      String?
+  cardLast4      String?
+  paidAmount     Int?
+  paidAt         DateTime?
+  approvedAt     DateTime?
+  courier        String?
+  trackingNo     String?
+  messages       CustomRequestMessage[]
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @default(now()) @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@index([email])
 }
 
 model CustomRequestMessage {
@@ -236,4 +264,6 @@ model CustomRequestMessage {
   body            String
   attachmentUrl   String?
   createdAt       DateTime      @default(now())
+
+  @@index([customRequestId, createdAt])
 }

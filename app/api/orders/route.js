@@ -25,6 +25,7 @@ export async function POST(request) {
   if (!rl.allowed) return fail(`Too many order attempts. Please try again in ${rl.retryAfterSeconds}s.`, 429);
 
   const [body, user, settings] = await Promise.all([readJson(request), getCurrentUser(), getStoreSettings()]);
+  const idempotencyKey = request.headers.get("idempotency-key") || body.idempotencyKey || null;
 
   const res = await createOrderWithPayment({
     customer: {
@@ -45,6 +46,7 @@ export async function POST(request) {
     saveCard: Boolean(body.saveCard),
     saveAddress: body.saveAddress !== false,
     couponCode: body.couponCode || "",
+    idempotencyKey,
     user,
     settings,
   });
@@ -57,7 +59,8 @@ export async function POST(request) {
       status: res.order.status,
       paymentStatus: res.order.paymentStatus,
       total: res.order.total,
+      ...(res.duplicate ? { duplicate: true } : {}),
     },
-    201
+    res.status || 201
   );
 }

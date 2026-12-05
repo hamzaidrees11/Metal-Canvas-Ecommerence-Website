@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCart, cartKeyFor } from "./CartProvider";
 import WishlistButton from "./WishlistButton";
 import { CashIcon, ShieldIcon, TruckIcon } from "./Icons";
-import { PROVINCES, formatPKR, isValidPakPhone, shippingFor } from "@/lib/store";
+import { PROVINCES, formatPKR, isValidPakPhone, optimizeImageUrl, shippingFor } from "@/lib/store";
 import { detectCardBrand, formatCardLabel, formatCardNumber } from "@/lib/card-utils";
+import { fetchJson, makeIdempotencyKey } from "@/lib/fetch-safe";
 
 export default function ProductDetailClient({
   product,
@@ -34,10 +35,24 @@ export default function ProductDetailClient({
   const [uploading, setUploading] = useState(false);
   const [uploadErr, setUploadErr] = useState("");
 
-  // 1-Click Express Buy Now state
+  // 1-Click Express Buy Now state + Idempotency guard + ESC close
   const [oneClickBusy, setOneClickBusy] = useState(false);
   const [oneClickErr, setOneClickErr] = useState("");
   const [showExpressModal, setShowExpressModal] = useState(false);
+  const idemKeyRef = useRef("");
+
+  useEffect(() => {
+    idemKeyRef.current = makeIdempotencyKey("buy");
+  }, [product.id, selectedVariantIdx, qty]);
+
+  useEffect(() => {
+    if (!showExpressModal) return;
+    const onKey = (ev) => {
+      if (ev.key === "Escape") setShowExpressModal(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showExpressModal]);
   const [quickForm, setQuickForm] = useState({
     name: expressProfile?.name || "",
     email: expressProfile?.email || "",
@@ -117,95 +132,86 @@ export default function ProductDetailClient({
   }
 
   async function handleOneClickBuy() {
+    if (oneClickBusy) return;
     setOneClickErr("");
     if (expressProfile?.ready) {
       setOneClickBusy(true);
-      try {
-        const res = await fetch("/api/orders/express", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            productId: product.id,
-            quantity: qty,
-            variantLabel: activeVariant?.label || null,
-            customText: product.customizable ? customText.trim() : null,
-            customImage: product.customizable ? customImage : null,
-            paymentMethod: "CARD",
-            savedCardId: expressProfile.defaultCard?.id,
-          }),
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          setOneClickBusy(false);
-          setOneClickErr(data.error || "Could not complete 1-click purchase.");
-          return;
-        }
-        const qs = data.accessToken ? `?token=${encodeURIComponent(data.accessToken)}` : "";
-        router.push(`/order/${data.orderNo}${qs}`);
-      } catch {
+      if (!idemKeyRef.current) idemKeyRef.current = makeIdempotencyKey("buy");
+      const { ok, data, error } = await fetchJson("/api/orders/express", {
+        method: "POST",
+        headers: { "Idempotency-Key": idemKeyRef.current },
+        body: JSON.stringify({
+          productId: product.id,
+          quantity: qty,
+          variantLabel: activeVariant?.label || null,
+          customText: product.customizable ? customText.trim() : null,
+          customImage: product.customizable ? customImage : null,
+          paymentMethod: "CARD",
+          savedCardId: expressProfile.defaultCard?.id,
+        }),
+      });
+      if (!ok) {
         setOneClickBusy(false);
-        setOneClickErr("Network error. Please try again.");
+        setOneClickErr(error || "Could not complete 1-click purchase.");
+        return;
       }
+      const qs = data.accessToken ? `?token=${encodeURIComponent(data.accessToken)}` : "";
+      router.push(`/order/${data.orderNo}${qs}`);
       return;
     }
-    // Not set up yet -> open instant Express Card Checkout Modal right on this page
     setShowExpressModal(true);
   }
 
   async function submitExpressModal(e) {
     e.preventDefault();
+    if (oneClickBusy) return;
     setOneClickErr("");
     if (!isValidPakPhone(quickForm.phone)) {
       return setOneClickErr("Enter a valid Pakistani mobile number, e.g. 03001234567.");
     }
     setOneClickBusy(true);
-    try {
-      const useSaved = Boolean(expressProfile?.defaultCard);
-      const res = await fetch("/api/orders", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: quickForm.name,
-          email: quickForm.email,
-          phone: quickForm.phone,
-          address: quickForm.address,
-          city: quickForm.city,
-          province: quickForm.province,
-          paymentMethod: "CARD",
-          savedCardId: useSaved ? expressProfile.defaultCard.id : null,
-          card: useSaved
-            ? null
-            : {
-                holderName: quickForm.holderName || quickForm.name,
-                number: quickForm.number,
-                expMonth: quickForm.expMonth,
-                expYear: quickForm.expYear,
-                cvv: quickForm.cvv,
-              },
-          saveCard: Boolean(expressProfile?.loggedIn && quickForm.saveCard),
-          saveAddress: true,
-          items: [
-            {
-              productId: product.id,
-              quantity: qty,
-              variantLabel: activeVariant?.label || null,
-              customText: product.customizable ? customText.trim() : null,
-              customImage: product.customizable ? customImage : null,
+    if (!idemKeyRef.current) idemKeyRef.current = makeIdempotencyKey("buy");
+    const useSaved = Boolean(expressProfile?.defaultCard);
+    const { ok, data, error } = await fetchJson("/api/orders", {
+      method: "POST",
+      headers: { "Idempotency-Key": idemKeyRef.current },
+      body: JSON.stringify({
+        name: quickForm.name,
+        email: quickForm.email,
+        phone: quickForm.phone,
+        address: quickForm.address,
+        city: quickForm.city,
+        province: quickForm.province,
+        paymentMethod: "CARD",
+        savedCardId: useSaved ? expressProfile.defaultCard.id : null,
+        card: useSaved
+          ? null
+          : {
+              holderName: quickForm.holderName || quickForm.name,
+              number: quickForm.number,
+              expMonth: quickForm.expMonth,
+              expYear: quickForm.expYear,
+              cvv: quickForm.cvv,
             },
-          ],
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setOneClickBusy(false);
-        return setOneClickErr(data.error || "Payment could not be completed.");
-      }
-      const qs = data.accessToken ? `?token=${encodeURIComponent(data.accessToken)}` : "";
-      router.push(`/order/${data.orderNo}${qs}`);
-    } catch {
+        saveCard: Boolean(expressProfile?.loggedIn && quickForm.saveCard),
+        saveAddress: true,
+        items: [
+          {
+            productId: product.id,
+            quantity: qty,
+            variantLabel: activeVariant?.label || null,
+            customText: product.customizable ? customText.trim() : null,
+            customImage: product.customizable ? customImage : null,
+          },
+        ],
+      }),
+    });
+    if (!ok) {
       setOneClickBusy(false);
-      setOneClickErr("Network error. Please try again.");
+      return setOneClickErr(error || "Payment could not be completed.");
     }
+    const qs = data.accessToken ? `?token=${encodeURIComponent(data.accessToken)}` : "";
+    router.push(`/order/${data.orderNo}${qs}`);
   }
 
   async function subscribeStockAlert(e) {
@@ -233,7 +239,7 @@ export default function ProductDetailClient({
     <div className="pdp">
       <div className="pdp-gallery">
         <div className="pdp-media">
-          <img src={activeImage} alt={product.name} />
+          <img src={optimizeImageUrl(activeImage, 1100)} alt={product.name} fetchPriority="high" decoding="async" />
         </div>
         {images.length > 1 && (
           <div className="pdp-thumbs" role="list" aria-label="Product photos">
