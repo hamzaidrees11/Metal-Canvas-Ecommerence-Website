@@ -8,13 +8,12 @@ const { PrismaClient } = pkg;
 import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
 import bcrypt from "bcryptjs";
+import { resolveDirectMigrationUrl } from "../lib/db-url.js";
 
 dotenv.config({ path: ".env.local" });
 dotenv.config();
 
-const url = (process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL || "postgresql://postgres:postgres@localhost:5432/metalcanvas")
-  .replace(/^postgres:\/\//, "postgresql://")
-  .trim();
+const url = resolveDirectMigrationUrl(process.env) || "postgresql://postgres:postgres@localhost:5432/metalcanvas";
 const isLocal = url.includes("localhost") || url.includes("127.0.0.1");
 const useSsl = process.env.DATABASE_SSL === "true" || (process.env.DATABASE_SSL !== "false" && !isLocal);
 const pool = new pg.Pool({

@@ -9,14 +9,15 @@ import pkg from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
 import bcrypt from "bcryptjs";
+import { resolveDirectMigrationUrl } from "../lib/db-url.js";
 
 dotenv.config({ path: ".env.local" });
 dotenv.config();
 
 const { PrismaClient } = pkg;
 
-const rawUrl = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
-if (!rawUrl) {
+const url = resolveDirectMigrationUrl(process.env);
+if (!url) {
   console.error("ERROR: DATABASE_URL is not set. Configure your Neon or Postgres DATABASE_URL first.");
   process.exit(1);
 }
@@ -24,7 +25,6 @@ if (!rawUrl) {
 console.log("[release] Running Prisma PostgreSQL migrations...");
 execSync("npx --no-install prisma migrate deploy", { stdio: "inherit" });
 
-const url = rawUrl.replace(/^postgres:\/\//, "postgresql://").trim();
 const isLocal = url.includes("localhost") || url.includes("127.0.0.1");
 const useSsl = process.env.DATABASE_SSL === "true" || (process.env.DATABASE_SSL !== "false" && !isLocal);
 

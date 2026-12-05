@@ -54,6 +54,7 @@ import {
   buildOrganizationAndWebsiteLd,
   buildProductLd,
 } from "../lib/seo.js";
+import { resolveDirectMigrationUrl } from "../lib/db-url.js";
 
 describe("Unit 1: Pricing, Currency & Shipping Module (lib/store.js)", () => {
   it("formats Pakistani Rupee amounts consistently", () => {
@@ -481,5 +482,27 @@ describe("Unit 14: SEO & AI Search (GEO/AEO) JSON-LD Builders (lib/seo.js)", () 
 
     const bc = buildBreadcrumbLd([{ name: "Home", path: "/" }, { name: "Shop", path: "/shop" }], "https://www.metalcanvas.me");
     assert.equal(bc.itemListElement[1].item, "https://www.metalcanvas.me/shop");
+  });
+});
+
+describe("Unit 15: Neon Pooled -> Direct Migration URL Derivation (lib/db-url.js)", () => {
+  it("strips Neon -pooler suffix automatically when DATABASE_URL_UNPOOLED is not set", () => {
+    const direct = resolveDirectMigrationUrl({
+      DATABASE_URL: "postgresql://user:pass@ep-demo-1234-pooler.c-3.eu-west-2.aws.neon.tech/neondb?sslmode=require",
+    });
+    assert.equal(direct, "postgresql://user:pass@ep-demo-1234.c-3.eu-west-2.aws.neon.tech/neondb?sslmode=require");
+  });
+
+  it("prefers explicit DATABASE_URL_UNPOOLED and leaves non-Neon URLs untouched", () => {
+    const explicit = resolveDirectMigrationUrl({
+      DATABASE_URL: "postgresql://u:p@ep-x-pooler.us-east-2.aws.neon.tech/db",
+      DATABASE_URL_UNPOOLED: "postgresql://u:p@ep-x.us-east-2.aws.neon.tech/db?sslmode=require",
+    });
+    assert.equal(explicit, "postgresql://u:p@ep-x.us-east-2.aws.neon.tech/db?sslmode=require");
+
+    const local = resolveDirectMigrationUrl({
+      DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/metalcanvas",
+    });
+    assert.equal(local, "postgresql://postgres:postgres@localhost:5432/metalcanvas");
   });
 });
