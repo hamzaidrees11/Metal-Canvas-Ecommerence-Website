@@ -30,6 +30,9 @@ import {
   parseProductImages,
   parseProductVariants,
   computeCouponDiscount,
+  computeCouponBenefit,
+  formatCouponLabel,
+  pickBestAutoCoupon,
   isAllowedUploadUrl,
   isSafeMediaUrl,
   optimizeImageUrl,
@@ -588,5 +591,64 @@ describe("Unit 19: 1-Click Buy Now Visibility Guard (Saved Card Only)", () => {
       pdp.includes("showExpressModal && hasSavedCard"),
       "Express 1-click modal must only render when user has a saved card"
     );
+  });
+});
+
+describe("Unit 20: Automatic First-Order Coupons & Free Shipping Engine (lib/store.js)", () => {
+  const sampleCoupons = [
+    { code: "WELCOME10", type: "PERCENT", value: 10, minOrder: 3000, maxUses: 500, usedCount: 5, active: true, autoApply: true, firstOrderOnly: true },
+    { code: "FREESHIP", type: "FREE_SHIPPING", value: 0, minOrder: 1500, maxUses: null, usedCount: 0, active: true, autoApply: true, firstOrderOnly: false },
+    { code: "MANUAL20", type: "PERCENT", value: 20, minOrder: 1000, maxUses: null, usedCount: 0, active: true, autoApply: false, firstOrderOnly: false },
+    { code: "EXPIRED15", type: "PERCENT", value: 15, minOrder: 0, maxUses: null, usedCount: 0, active: true, autoApply: true, firstOrderOnly: false, expiresAt: "2020-01-01T00:00:00.000Z" },
+  ];
+
+  it("auto-applies WELCOME10 for first-time buyers when subtotal meets minOrder and picks highest savings", () => {
+    const res = pickBestAutoCoupon(sampleCoupons, {
+      subtotal: 6000,
+      isFirstOrder: true,
+      shippingFee: 250,
+      freeShippingThreshold: 10000,
+    });
+    assert.equal(res.best?.code, "WELCOME10");
+    assert.equal(res.best?.discount, 600);
+    assert.equal(res.best?.freeShipping, false);
+    assert.equal(formatCouponLabel(res.best), "10% off");
+  });
+
+  it("auto-applies FREESHIP when below WELCOME10 minOrder and surfaces WELCOME10 nextUnlock nudge", () => {
+    const res = pickBestAutoCoupon(sampleCoupons, {
+      subtotal: 2000,
+      isFirstOrder: true,
+      shippingFee: 250,
+      freeShippingThreshold: 10000,
+    });
+    assert.equal(res.best?.code, "FREESHIP");
+    assert.equal(res.best?.freeShipping, true);
+    assert.equal(res.best?.shippingSaved, 250);
+    assert.equal(res.nextUnlock?.code, "WELCOME10");
+    assert.equal(res.nextUnlock?.amountNeeded, 1000);
+    assert.equal(formatCouponLabel(res.best), "Free delivery");
+  });
+
+  it("excludes firstOrderOnly coupons for returning customers and skips manual/expired/zero-savings offers", () => {
+    const returning = pickBestAutoCoupon(sampleCoupons, {
+      subtotal: 6000,
+      isFirstOrder: false,
+      shippingFee: 250,
+      freeShippingThreshold: 10000,
+    });
+    assert.equal(returning.best?.code, "FREESHIP");
+    assert.equal(returning.best?.freeShipping, true);
+
+    const highReturning = pickBestAutoCoupon(sampleCoupons, {
+      subtotal: 12000,
+      isFirstOrder: false,
+      shippingFee: 250,
+      freeShippingThreshold: 10000,
+    });
+    assert.equal(highReturning.best, null);
+
+    const benefit = computeCouponBenefit(sampleCoupons[1], 4000, { shippingFee: 250, freeShippingThreshold: 10000 });
+    assert.deepEqual(benefit, { discount: 0, freeShipping: true, shippingSaved: 250, totalSavings: 250 });
   });
 });

@@ -171,4 +171,13 @@ describe("Automation 4: Security Headers, Image Caching, Health Check & Accessib
     assert.equal(data.service, "metal-canvas");
     assert.ok((res.headers.get("cache-control") || "").includes("no-store"));
   });
+
+  it("resolves /api/coupons/auto cleanly for first-time visitors without crashing", async () => {
+    const r = await api("/api/coupons/auto", {
+      method: "POST",
+      body: JSON.stringify({ subtotal: 5000, email: "brandnew-visitor@example.com", phone: "03009998877" }),
+    });
+    assert.equal(r.status, 200);
+    assert.equal(typeof r.json?.isFirstOrder, "boolean");
+  });
 });

@@ -438,8 +438,8 @@ const starterReviews = [
 ];
 
 const starterCoupons = [
-  { code: "WELCOME10", type: "PERCENT", value: 10, minOrder: 3000, maxUses: 500, active: true },
-  { code: "METAL500", type: "FIXED", value: 500, minOrder: 5000, maxUses: 200, active: true },
+  { code: "WELCOME10", type: "PERCENT", value: 10, minOrder: 3000, maxUses: 500, active: true, autoApply: true, firstOrderOnly: true },
+  { code: "METAL500", type: "FIXED", value: 500, minOrder: 5000, maxUses: 200, active: true, autoApply: false, firstOrderOnly: false },
 ];
 
 const defaultSettings = {

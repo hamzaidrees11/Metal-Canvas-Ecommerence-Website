@@ -124,16 +124,51 @@ model Review {
 }
 
 model Coupon {
-  id        Int       @id @default(autoincrement())
-  code      String    @unique
-  type      String    @default("PERCENT") // PERCENT | FIXED
-  value     Int // percentage (1-90) or flat PKR amount
-  minOrder  Int       @default(0)
-  maxUses   Int?
-  usedCount Int       @default(0)
-  active    Boolean   @default(true)
-  expiresAt DateTime?
-  createdAt DateTime  @default(now())
+  id             Int                @id @default(autoincrement())
+  code           String             @unique
+  type           String             @default("PERCENT") // PERCENT | FIXED | FREE_SHIPPING
+  value          Int // percentage (1-90), flat PKR amount, or 0 for FREE_SHIPPING
+  minOrder       Int                @default(0)
+  maxUses        Int?
+  usedCount      Int                @default(0)
+  active         Boolean            @default(true)
+  autoApply      Boolean            @default(false)
+  firstOrderOnly Boolean            @default(false)
+  expiresAt      DateTime?
+  redemptions    CouponRedemption[]
+  createdAt      DateTime           @default(now())
+
+  @@index([active, autoApply])
+}
+
+model CouponRedemption {
+  id          Int      @id @default(autoincrement())
+  couponId    Int
+  coupon      Coupon   @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  orderId     Int      @unique
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  userId      Int?
+  emailHash   String
+  phoneHash   String
+  addressHash String
+  deviceHash  String?
+  cardHash    String?
+  ipHash      String?
+  createdAt   DateTime @default(now())
+
+  @@index([couponId, userId])
+  @@index([couponId, emailHash])
+  @@index([couponId, phoneHash])
+  @@index([couponId, addressHash])
+  @@index([couponId, deviceHash])
+  @@index([couponId, cardHash])
+  @@index([couponId, ipHash, createdAt])
+  @@index([emailHash])
+  @@index([phoneHash])
+  @@index([addressHash])
+  @@index([deviceHash])
+  @@index([cardHash])
+  @@index([ipHash, createdAt])
 }
 
 model Order {
@@ -166,13 +201,15 @@ model Order {
   shipping       Int
   total          Int
   items          OrderItem[]
-  createdAt      DateTime    @default(now())
+  redemption     CouponRedemption?
+  createdAt      DateTime          @default(now())
   updatedAt      DateTime    @default(now()) @updatedAt
 
   @@index([userId, createdAt])
   @@index([status, createdAt])
   @@index([paymentStatus])
   @@index([email])
+  @@index([phone])
 }
 
 model OrderItem {

@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { getStoreSettings } from "@/lib/settings";
+import { getActiveAutoCoupons, hasPreviousOrders } from "@/lib/coupons";
 import CheckoutForm from "./CheckoutForm";
 
 export const dynamic = "force-dynamic";
@@ -8,20 +9,26 @@ export const metadata = { title: "Checkout" };
 
 export default async function CheckoutPage() {
   const [user, settings] = await Promise.all([getCurrentUser(), getStoreSettings()]);
-  const savedCards = user
-    ? await prisma.savedCard.findMany({
-        where: { userId: user.id },
-        select: { id: true, holderName: true, brand: true, last4: true, expMonth: true, expYear: true, isDefault: true },
-        orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }],
-      })
-    : [];
+  const [savedCards, hasPrior, autoCoupons] = await Promise.all([
+    user
+      ? prisma.savedCard.findMany({
+          where: { userId: user.id },
+          select: { id: true, holderName: true, brand: true, last4: true, expMonth: true, expYear: true, isDefault: true },
+          orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }],
+        })
+      : Promise.resolve([]),
+    user
+      ? hasPreviousOrders(prisma, { userId: user.id, email: user.email, phone: user.phone || "" }).catch(() => false)
+      : Promise.resolve(false),
+    getActiveAutoCoupons(prisma).catch(() => []),
+  ]);
 
   return (
     <div className="container">
       <header className="page-head">
         <span className="eyebrow">1-Click &amp; Secure Checkout</span>
         <h1 style={{ marginTop: "0.5rem" }}>Checkout</h1>
-        <p className="lead">Delivery anywhere in Pakistan. Pay instantly with 1-Click Card, Cash on Delivery, Easypaisa, or Bank Transfer.</p>
+        <p className="lead">Delivery anywhere in Pakistan. Pay instantly with Card, Cash on Delivery, Easypaisa, or Bank Transfer.</p>
       </header>
       <CheckoutForm
         user={
@@ -39,6 +46,8 @@ export default async function CheckoutPage() {
         }
         savedCards={savedCards}
         settings={settings}
+        initialIsFirstOrder={!hasPrior}
+        autoCoupons={autoCoupons}
       />
     </div>
   );

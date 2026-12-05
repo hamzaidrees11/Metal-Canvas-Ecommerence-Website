@@ -18,11 +18,17 @@ export async function PUT(request, ctx) {
 
   const data = {};
   if (body.active !== undefined) data.active = Boolean(body.active);
+  if (body.autoApply !== undefined) data.autoApply = Boolean(body.autoApply);
+  if (body.firstOrderOnly !== undefined) data.firstOrderOnly = Boolean(body.firstOrderOnly);
   if (body.value !== undefined) {
-    const v = parseInt(body.value, 10);
-    if (!Number.isFinite(v) || v <= 0) return fail("Invalid discount value.");
-    if (existing.type === "PERCENT" && v > 90) return fail("Percentage discount cannot exceed 90%.");
-    data.value = v;
+    if (existing.type === "FREE_SHIPPING") {
+      data.value = 0;
+    } else {
+      const v = parseInt(body.value, 10);
+      if (!Number.isFinite(v) || v <= 0) return fail("Invalid discount value.");
+      if (existing.type === "PERCENT" && v > 90) return fail("Percentage discount cannot exceed 90%.");
+      data.value = v;
+    }
   }
   if (body.minOrder !== undefined) data.minOrder = Math.max(0, parseInt(body.minOrder, 10) || 0);
   if (body.maxUses !== undefined) data.maxUses = body.maxUses ? Math.max(1, parseInt(body.maxUses, 10)) : null;

@@ -4,11 +4,25 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCart } from "@/components/CartProvider";
-import { PROVINCES, buildPaymentMethods, formatPKR, isValidPakPhone, shippingFor } from "@/lib/store";
+import {
+  PROVINCES,
+  buildPaymentMethods,
+  formatCouponLabel,
+  formatPKR,
+  isValidPakPhone,
+  pickBestAutoCoupon,
+  shippingFor,
+} from "@/lib/store";
 import { detectCardBrand, formatCardLabel, formatCardNumber } from "@/lib/card-utils";
 import { fetchJson, makeIdempotencyKey } from "@/lib/fetch-safe";
 
-export default function CheckoutForm({ user, savedCards = [], settings }) {
+export default function CheckoutForm({
+  user,
+  savedCards = [],
+  settings,
+  initialIsFirstOrder = true,
+  autoCoupons = [],
+}) {
   const { items, ready, subtotal, clear, syncWithServer } = useCart();
   const router = useRouter();
   const paymentMethods = buildPaymentMethods(settings);
@@ -41,7 +55,10 @@ export default function CheckoutForm({ user, savedCards = [], settings }) {
   const [paymentRef, setPaymentRef] = useState("");
   const [copiedMethod, setCopiedMethod] = useState("");
   const [couponInput, setCouponInput] = useState("");
-  const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const [manualCoupon, setManualCoupon] = useState(null);
+  const [couponMode, setCouponMode] = useState("auto"); // "auto" | "manual" | "dismissed"
+  const [isFirstOrder, setIsFirstOrder] = useState(Boolean(initialIsFirstOrder));
+  const [returningNotice, setReturningNotice] = useState("");
   const [couponError, setCouponError] = useState("");
   const [couponBusy, setCouponBusy] = useState(false);
   const [error, setError] = useState("");
@@ -52,6 +69,21 @@ export default function CheckoutForm({ user, savedCards = [], settings }) {
   const idemKeyRef = useRef("");
   const cartFingerprint = items.map((i) => `${i.key}:${i.quantity}`).join(",");
 
+  const { best: autoOffer, nextUnlock } = pickBestAutoCoupon(autoCoupons, {
+    subtotal,
+    isFirstOrder,
+    shippingFee: settings.shippingFee,
+    freeShippingThreshold: settings.freeShippingThreshold,
+  });
+
+  const appliedCoupon =
+    couponMode === "manual"
+      ? manualCoupon
+      : couponMode === "auto"
+      ? autoOffer
+      : null;
+  const isAutoApplied = couponMode === "auto" && Boolean(autoOffer);
+
   useEffect(() => {
     idemKeyRef.current = makeIdempotencyKey("order");
   }, [cartFingerprint, method, appliedCoupon?.code]);
@@ -60,14 +92,55 @@ export default function CheckoutForm({ user, savedCards = [], settings }) {
     if (ready) syncWithServer();
   }, [ready, syncWithServer]);
 
+  // Verify guest first-order eligibility live on the server once email or valid mobile is entered
+  useEffect(() => {
+    if (user || autoCoupons.length === 0 || subtotal <= 0) return;
+    const cleanEmail = form.email.trim();
+    const hasEmail = /^\S+@\S+\.\S+$/.test(cleanEmail);
+    const hasPhone = isValidPakPhone(form.phone);
+    if (!hasEmail && !hasPhone) return;
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      const { ok, data } = await fetchJson("/api/coupons/auto", {
+        method: "POST",
+        body: JSON.stringify({
+          subtotal,
+          email: hasEmail ? cleanEmail : "",
+          phone: hasPhone ? form.phone : "",
+        }),
+      });
+      if (cancelled || !ok || !data) return;
+      const eligible = Boolean(data.isFirstOrder);
+      setIsFirstOrder(eligible);
+      if (!eligible) {
+        setReturningNotice("Welcome back! First-order welcome coupons apply to first-time orders only.");
+      } else {
+        setReturningNotice("");
+      }
+    }, 450);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [user, autoCoupons.length, subtotal, form.email, form.phone]);
+
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const selected = paymentMethods.find((m) => m.id === method);
   const cardBrand = detectCardBrand(newCard.number);
 
-  const discount = appliedCoupon ? appliedCoupon.discount : 0;
+  const discount = appliedCoupon ? appliedCoupon.discount || 0 : 0;
   const discountedSubtotal = Math.max(0, subtotal - discount);
-  const shipping = shippingFor(discountedSubtotal, settings.freeShippingThreshold, settings.shippingFee);
+  const couponFreeShipping = Boolean(appliedCoupon?.freeShipping);
+  const shipping = couponFreeShipping
+    ? 0
+    : shippingFor(discountedSubtotal, settings.freeShippingThreshold, settings.shippingFee);
   const total = discountedSubtotal + shipping;
+  const freeShipRemaining =
+    !couponFreeShipping && settings.freeShippingThreshold > 0 && discountedSubtotal < settings.freeShippingThreshold
+      ? settings.freeShippingThreshold - discountedSubtotal
+      : 0;
 
   async function applyCoupon() {
     if (!couponInput.trim()) return;
@@ -75,14 +148,27 @@ export default function CheckoutForm({ user, savedCards = [], settings }) {
     setCouponBusy(true);
     const { ok, data, error: reqErr } = await fetchJson("/api/coupons/validate", {
       method: "POST",
-      body: JSON.stringify({ code: couponInput.trim(), subtotal }),
+      body: JSON.stringify({
+        code: couponInput.trim(),
+        subtotal,
+        email: form.email,
+        phone: form.phone,
+      }),
     });
     setCouponBusy(false);
     if (!ok) {
-      setAppliedCoupon(null);
       setCouponError(reqErr || "Invalid promo code.");
     } else {
-      setAppliedCoupon({ code: data.coupon.code, discount: data.discount });
+      setManualCoupon({
+        code: data.coupon.code,
+        type: data.coupon.type,
+        value: data.coupon.value,
+        firstOrderOnly: Boolean(data.coupon.firstOrderOnly),
+        discount: data.discount || 0,
+        freeShipping: Boolean(data.freeShipping),
+        shippingSaved: data.shippingSaved || 0,
+      });
+      setCouponMode("manual");
       setCouponInput(data.coupon.code);
     }
   }
@@ -542,15 +628,19 @@ export default function CheckoutForm({ user, savedCards = [], settings }) {
             className="input"
             id="co-coupon"
             placeholder="Promo code"
-            value={couponInput}
-            onChange={(e) => setCouponInput(e.target.value)}
+            value={isAutoApplied ? appliedCoupon.code : couponInput}
+            onChange={(e) => {
+              if (isAutoApplied) setCouponMode("dismissed");
+              setCouponInput(e.target.value);
+            }}
           />
           {appliedCoupon ? (
             <button
               type="button"
               className="btn btn-ghost btn-sm"
               onClick={() => {
-                setAppliedCoupon(null);
+                setManualCoupon(null);
+                setCouponMode("dismissed");
                 setCouponInput("");
                 setCouponError("");
               }}
@@ -565,10 +655,56 @@ export default function CheckoutForm({ user, savedCards = [], settings }) {
         </div>
         {couponError && <p className="hint" style={{ color: "var(--danger)", marginTop: "0.35rem" }}>{couponError}</p>}
         {appliedCoupon && (
-          <p className="hint" style={{ color: "var(--success)", marginTop: "0.35rem" }}>
-            Promo <strong>{appliedCoupon.code}</strong> applied (−{formatPKR(appliedCoupon.discount)})
+          <div className="alert alert-success" style={{ marginTop: "0.55rem", padding: "0.6rem 0.75rem", fontSize: "0.84rem" }}>
+            {isAutoApplied ? (
+              <>
+                🎉 <strong>{appliedCoupon.firstOrderOnly ? "First-order offer" : "Offer"} applied automatically:</strong>{" "}
+                <code>{appliedCoupon.code}</code> ({formatCouponLabel(appliedCoupon)}
+                {discount > 0 ? ` · −${formatPKR(discount)}` : ""})
+              </>
+            ) : (
+              <>
+                ✓ Promo <strong>{appliedCoupon.code}</strong> applied ({formatCouponLabel(appliedCoupon)}
+                {discount > 0 ? ` · −${formatPKR(discount)}` : ""})
+              </>
+            )}
+          </div>
+        )}
+        {!appliedCoupon && couponMode === "dismissed" && autoOffer && (
+          <p className="hint" style={{ marginTop: "0.35rem" }}>
+            Eligible offer available: <strong>{autoOffer.code}</strong> ({formatCouponLabel(autoOffer)}).{" "}
+            <button
+              type="button"
+              className="text-btn"
+              onClick={() => {
+                setCouponMode("auto");
+                setCouponError("");
+              }}
+            >
+              Apply automatically
+            </button>
           </p>
         )}
+        {!appliedCoupon && nextUnlock && (
+          <p className="hint" style={{ color: "var(--brass-dark, var(--ink))", marginTop: "0.45rem" }}>
+            Add <strong>{formatPKR(nextUnlock.amountNeeded)}</strong> more to automatically unlock{" "}
+            <strong>{nextUnlock.code}</strong> ({formatCouponLabel(nextUnlock)})!
+          </p>
+        )}
+        {returningNotice && !appliedCoupon && (
+          <p className="hint" style={{ marginTop: "0.35rem" }}>
+            {returningNotice}
+          </p>
+        )}
+        {shipping === 0 && subtotal > 0 ? (
+          <p className="hint" style={{ color: "var(--success)", marginTop: "0.45rem" }}>
+            ✓ <strong>Free delivery unlocked</strong>{couponFreeShipping ? ` via ${appliedCoupon?.code}` : ` (order above ${formatPKR(settings.freeShippingThreshold)})`}!
+          </p>
+        ) : freeShipRemaining > 0 ? (
+          <p className="hint" style={{ marginTop: "0.45rem" }}>
+            Add <strong>{formatPKR(freeShipRemaining)}</strong> more to unlock automatic <strong>Free delivery</strong>.
+          </p>
+        ) : null}
 
         <div className="summary-row" style={{ marginTop: "0.75rem" }}>
           <span>Subtotal</span>
@@ -582,7 +718,9 @@ export default function CheckoutForm({ user, savedCards = [], settings }) {
         )}
         <div className="summary-row">
           <span>Delivery</span>
-          <span>{shipping === 0 ? "Free" : formatPKR(shipping)}</span>
+          <span style={shipping === 0 ? { color: "var(--success)", fontWeight: 600 } : undefined}>
+            {shipping === 0 ? "Free" : formatPKR(shipping)}
+          </span>
         </div>
         <div className="summary-row summary-total">
           <span>Total</span>
