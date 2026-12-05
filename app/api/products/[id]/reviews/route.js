@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
+import { getReviewEligibility } from "@/lib/reviews";
 import { ok, fail, readJson } from "@/lib/api";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
@@ -23,16 +24,26 @@ export async function POST(request, ctx) {
   const rl = checkRateLimit(`review:${ip}`, { limit: 10, windowMs: 30 * 60_000 });
   if (!rl.allowed) return fail(`Too many review submissions. Please try again in ${rl.retryAfterSeconds}s.`, 429);
 
+  const user = await getCurrentUser();
+  if (!user) {
+    return fail("Please log in to your account to submit a verified customer review.", 401);
+  }
+
   const productId = await getProductId(ctx);
   if (!productId) return fail("Product not found.", 404);
 
   const product = await prisma.product.findUnique({ where: { id: productId } });
   if (!product || !product.active) return fail("Product not found.", 404);
 
-  const user = await getCurrentUser();
+  // Strict server-side verified-purchase check: only buyers who actually purchased THIS product may review it
+  const elig = await getReviewEligibility(prisma, { user, productId });
+  if (!elig.canReview) {
+    return fail(elig.message || "Only verified buyers of this product can leave a review.", elig.httpStatus || 403);
+  }
+
   const body = await readJson(request);
-  const name = String(body.name || user?.name || "").trim();
-  const city = String(body.city || user?.city || "").trim() || null;
+  const name = String(body.name || user.name || "").trim();
+  const city = String(body.city || user.city || "").trim() || null;
   const rating = parseInt(body.rating, 10);
   const comment = String(body.comment || "").trim();
 
@@ -43,9 +54,11 @@ export async function POST(request, ctx) {
   const review = await prisma.review.create({
     data: {
       productId,
-      userId: user?.id ?? null,
-      name,
-      city,
+      userId: user.id,
+      orderId: elig.verifiedOrderId,
+      verifiedPurchase: true,
+      name: name.slice(0, 80),
+      city: city ? city.slice(0, 80) : null,
       rating,
       comment: comment.slice(0, 1200),
       approved: true,

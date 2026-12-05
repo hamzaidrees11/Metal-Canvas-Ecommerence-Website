@@ -191,4 +191,12 @@ describe("Automation 4: Security Headers, Image Caching, Health Check & Accessib
     const setCookie = res.headers.get("set-cookie") || "";
     assert.ok(setCookie.includes("mc_did=") && /httponly/i.test(setCookie), "Expected HttpOnly mc_did device cookie");
   });
+
+  it("blocks unauthenticated fake product reviews with 401 Unauthorized", async () => {
+    const r = await api("/api/products/1/reviews", {
+      method: "POST",
+      body: JSON.stringify({ name: "Fake Troll", rating: 1, comment: "Spam fake review attempt" }),
+    });
+    assert.equal(r.status, 401, `Anonymous review must be rejected with 401, got ${r.status}`);
+  });
 });

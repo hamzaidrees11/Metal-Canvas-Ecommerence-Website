@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { getStoreSettings } from "@/lib/settings";
+import { getReviewEligibility } from "@/lib/reviews";
 import { formatPKR, isValidPakPhone, parseProductImages, parseProductVariants } from "@/lib/store";
 import { absoluteMediaUrl, buildBreadcrumbLd, buildProductLd, getCanonicalBase } from "@/lib/seo";
 import ProductDetailClient from "@/components/ProductDetailClient";
@@ -54,7 +55,7 @@ export default async function ProductPage({ params }) {
   const [product, user, settings] = await Promise.all([getProduct(slug), getCurrentUser(), getStoreSettings()]);
   if (!product) notFound();
 
-  const [related, savedCards] = await Promise.all([
+  const [related, savedCards, reviewEligibility] = await Promise.all([
     prisma.product.findMany({
       where: { categoryId: product.categoryId, active: true, NOT: { id: product.id } },
       include: {
@@ -70,6 +71,11 @@ export default async function ProductPage({ params }) {
           orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }],
         })
       : Promise.resolve([]),
+    getReviewEligibility(prisma, { user, productId: product.id }).catch(() => ({
+      canReview: false,
+      status: user ? "not_purchased" : "login_required",
+      message: null,
+    })),
   ]);
 
   const defaultCard = savedCards.find((c) => c.isDefault) || savedCards[0] || null;
@@ -153,15 +159,22 @@ export default async function ProductPage({ params }) {
 
       <ProductReviews
         productId={product.id}
+        productSlug={product.slug}
         initialReviews={product.reviews.map((r) => ({
           id: r.id,
           name: r.name,
           city: r.city,
           rating: r.rating,
           comment: r.comment,
+          verifiedPurchase: r.verifiedPurchase !== false,
           createdAt: r.createdAt.toISOString(),
         }))}
         user={user ? { name: user.name, city: user.city || "" } : null}
+        eligibility={{
+          canReview: Boolean(reviewEligibility.canReview),
+          status: reviewEligibility.status,
+          message: reviewEligibility.message || "",
+        }}
       />
 
       {related.length > 0 && (

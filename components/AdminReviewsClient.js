@@ -2,14 +2,14 @@
 
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { fetchJson } from "@/lib/fetch-safe";
 
 export default function AdminReviewsClient({ reviews }) {
   const router = useRouter();
 
   async function toggle(r) {
-    await fetch(`/api/reviews/${r.id}`, {
+    await fetchJson(`/api/reviews/${r.id}`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ approved: !r.approved }),
     });
     router.refresh();
@@ -17,7 +17,7 @@ export default function AdminReviewsClient({ reviews }) {
 
   async function remove(r) {
     if (!confirm("Delete this review permanently?")) return;
-    await fetch(`/api/reviews/${r.id}`, { method: "DELETE" });
+    await fetchJson(`/api/reviews/${r.id}`, { method: "DELETE" });
     router.refresh();
   }
 
@@ -53,6 +53,11 @@ export default function AdminReviewsClient({ reviews }) {
               <td>
                 <strong>{r.name}</strong>
                 {r.city && <div className="muted" style={{ fontSize: "0.8rem" }}>{r.city}</div>}
+                {r.verifiedPurchase !== false && (
+                  <span className="badge badge-PAID" style={{ marginTop: "0.25rem", fontSize: "0.68rem" }}>
+                    ✓ Verified Buyer
+                  </span>
+                )}
               </td>
               <td style={{ maxWidth: 360 }}>
                 <div className="stars">{"★".repeat(r.rating)}</div>

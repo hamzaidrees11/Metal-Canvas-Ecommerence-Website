@@ -68,6 +68,7 @@ import {
   signDeviceId,
   verifyDeviceCookie,
 } from "../lib/coupon-guard-core.js";
+import { VERIFIED_REVIEW_ORDER_STATUSES, classifyReviewEligibility } from "../lib/reviews-core.js";
 
 describe("Unit 1: Pricing, Currency & Shipping Module (lib/store.js)", () => {
   it("formats Pakistani Rupee amounts consistently", () => {
@@ -721,5 +722,38 @@ describe("Unit 21: Multi-Account Coupon Anti-Abuse Guard (lib/coupon-guard-core.
     assert.equal(verifyDeviceCookie(signed, secret), id);
     assert.equal(verifyDeviceCookie(`${id}.00000000000000000000000000000000`, secret), "");
     assert.equal(verifyDeviceCookie("forged-value", secret), "");
+  });
+});
+
+describe("Unit 22: Verified-Buyer-Only Product Reviews Guard (lib/reviews-core.js)", () => {
+  it("allows reviews ONLY for logged-in buyers with a confirmed/shipped/delivered order and 1 review per product", () => {
+    assert.deepEqual(VERIFIED_REVIEW_ORDER_STATUSES, ["CONFIRMED", "SHIPPED", "DELIVERED"]);
+    assert.equal(VERIFIED_REVIEW_ORDER_STATUSES.includes("PENDING"), false);
+    assert.equal(VERIFIED_REVIEW_ORDER_STATUSES.includes("CANCELLED"), false);
+
+    const guest = classifyReviewEligibility({ loggedIn: false });
+    assert.equal(guest.canReview, false);
+    assert.equal(guest.status, "login_required");
+    assert.equal(guest.httpStatus, 401);
+
+    const nonBuyer = classifyReviewEligibility({ loggedIn: true, hasVerifiedOrder: false, hasPendingOrder: false });
+    assert.equal(nonBuyer.canReview, false);
+    assert.equal(nonBuyer.status, "not_purchased");
+    assert.equal(nonBuyer.httpStatus, 403);
+
+    const pendingBuyer = classifyReviewEligibility({ loggedIn: true, hasVerifiedOrder: false, hasPendingOrder: true });
+    assert.equal(pendingBuyer.canReview, false);
+    assert.equal(pendingBuyer.status, "order_pending");
+    assert.equal(pendingBuyer.httpStatus, 403);
+
+    const repeatReviewer = classifyReviewEligibility({ loggedIn: true, hasVerifiedOrder: true, hasExistingReview: true });
+    assert.equal(repeatReviewer.canReview, false);
+    assert.equal(repeatReviewer.status, "already_reviewed");
+    assert.equal(repeatReviewer.httpStatus, 409);
+
+    const verifiedBuyer = classifyReviewEligibility({ loggedIn: true, hasVerifiedOrder: true, hasExistingReview: false });
+    assert.equal(verifiedBuyer.canReview, true);
+    assert.equal(verifiedBuyer.status, "eligible");
+    assert.equal(verifiedBuyer.httpStatus, 200);
   });
 });
