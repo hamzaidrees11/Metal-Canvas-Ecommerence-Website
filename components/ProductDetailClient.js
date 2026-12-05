@@ -23,7 +23,34 @@ export default function ProductDetailClient({
   const { add, items } = useCart();
   const router = useRouter();
 
-  const [activeImage, setActiveImage] = useState(images[0] || product.image);
+  const gallery = images && images.length > 0 ? images : [product.image].filter(Boolean);
+  const [activeIdx, setActiveIdx] = useState(0);
+  const activeImage = gallery[activeIdx] || gallery[0] || product.image;
+  const touchStartXRef = useRef(null);
+
+  function goPrev() {
+    setActiveIdx((idx) => (idx - 1 + gallery.length) % gallery.length);
+  }
+
+  function goNext() {
+    setActiveIdx((idx) => (idx + 1) % gallery.length);
+  }
+
+  function handleTouchStart(e) {
+    touchStartXRef.current = e.touches?.[0]?.clientX ?? null;
+  }
+
+  function handleTouchEnd(e) {
+    if (touchStartXRef.current === null || gallery.length <= 1) return;
+    const endX = e.changedTouches?.[0]?.clientX;
+    if (typeof endX !== "number") return;
+    const dx = endX - touchStartXRef.current;
+    touchStartXRef.current = null;
+    if (Math.abs(dx) >= 40) {
+      if (dx < 0) goNext();
+      else goPrev();
+    }
+  }
   const [selectedVariantIdx, setSelectedVariantIdx] = useState(() => {
     if (variants.length === 0) return -1;
     const inStockIdx = variants.findIndex((v) => v.stock > 0);
@@ -238,20 +265,55 @@ export default function ProductDetailClient({
   return (
     <div className="pdp">
       <div className="pdp-gallery">
-        <div className="pdp-media">
+        <div
+          className="pdp-media"
+          onTouchStart={handleTouchStart}
+          onTouchEnd={handleTouchEnd}
+          onKeyDown={(e) => {
+            if (gallery.length <= 1) return;
+            if (e.key === "ArrowLeft") goPrev();
+            if (e.key === "ArrowRight") goNext();
+          }}
+          tabIndex={gallery.length > 1 ? 0 : undefined}
+          aria-label={gallery.length > 1 ? `Product gallery, photo ${activeIdx + 1} of ${gallery.length}` : product.name}
+        >
           <img src={optimizeImageUrl(activeImage, 1100)} alt={product.name} fetchPriority="high" decoding="async" />
-        </div>
-        {images.length > 1 && (
-          <div className="pdp-thumbs" role="list" aria-label="Product photos">
-            {images.map((src, i) => (
+          {gallery.length > 1 && (
+            <>
               <button
-                key={src}
                 type="button"
-                className={`pdp-thumb ${activeImage === src ? "active" : ""}`}
-                onClick={() => setActiveImage(src)}
-                aria-label={`View photo ${i + 1}`}
+                className="pdp-nav pdp-nav-prev"
+                onClick={goPrev}
+                aria-label="Previous photo"
               >
-                <img src={src} alt="" />
+                ‹
+              </button>
+              <button
+                type="button"
+                className="pdp-nav pdp-nav-next"
+                onClick={goNext}
+                aria-label="Next photo"
+              >
+                ›
+              </button>
+              <span className="pdp-counter" aria-live="polite">
+                {activeIdx + 1} / {gallery.length}
+              </span>
+            </>
+          )}
+        </div>
+        {gallery.length > 1 && (
+          <div className="pdp-thumbs" role="list" aria-label="Product photos">
+            {gallery.map((src, i) => (
+              <button
+                key={`${src}-${i}`}
+                type="button"
+                className={`pdp-thumb ${activeIdx === i ? "active" : ""}`}
+                onClick={() => setActiveIdx(i)}
+                aria-label={`View photo ${i + 1} of ${gallery.length}`}
+                aria-current={activeIdx === i ? "true" : undefined}
+              >
+                <img src={optimizeImageUrl(src, 220)} alt="" loading="lazy" decoding="async" />
               </button>
             ))}
           </div>

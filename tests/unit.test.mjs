@@ -547,3 +547,28 @@ describe("Unit 17: Checkout Payment Reference & Card Inputs Regression Guard", (
     assert.ok(checkout.includes('id="co-payref"'), "CheckoutForm must render editable #co-payref transaction ID input");
   });
 });
+
+describe("Unit 18: Product Multi-Photo Gallery Visibility & Optimization Guard", () => {
+  it("keeps sticky positioning on .pdp-gallery (never .pdp-media) and optimizes gallery thumbnails", () => {
+    const css = fs.readFileSync(path.resolve(process.cwd(), "app/globals.css"), "utf8");
+    const pdpMediaBlock = css.match(/\.pdp-media\s*\{[^}]*\}/)?.[0] || "";
+    assert.ok(
+      !pdpMediaBlock.includes("position: sticky"),
+      ".pdp-media must NOT be position: sticky because it slides on top of .pdp-thumbs and hides extra photos"
+    );
+    const pdpGalleryBlock = css.match(/\.pdp-gallery\s*\{[^}]*\}/)?.[0] || "";
+    assert.ok(pdpGalleryBlock.includes("position: sticky"), ".pdp-gallery should own sticky positioning");
+
+    const pdp = fs.readFileSync(path.resolve(process.cwd(), "components/ProductDetailClient.js"), "utf8");
+    assert.ok(
+      pdp.includes("optimizeImageUrl(src, 220)") && pdp.includes("pdp-nav-next") && pdp.includes("pdp-counter"),
+      "ProductDetailClient must optimize gallery thumbnails and render Prev/Next navigation + photo counter"
+    );
+
+    const card = fs.readFileSync(path.resolve(process.cwd(), "components/ProductCard.js"), "utf8");
+    assert.ok(
+      card.includes("parseProductImages") && card.includes("product-photo-count"),
+      "ProductCard must parse extra gallery photos and show multi-photo count/preview"
+    );
+  });
+});

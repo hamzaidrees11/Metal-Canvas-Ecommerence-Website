@@ -3,7 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { parseJsonArray, parseProductVariants } from "@/lib/store";
+import { optimizeImageUrl, parseJsonArray, parseProductVariants } from "@/lib/store";
+import { fetchJson } from "@/lib/fetch-safe";
 
 export default function ProductForm({ categories, product = null }) {
   const router = useRouter();
@@ -36,20 +37,39 @@ export default function ProductForm({ categories, product = null }) {
   };
 
   async function uploadFile(e, target = "main") {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (files.length === 0) return;
     setUploading(true);
     setError("");
-    const fd = new FormData();
-    fd.append("file", file);
-    const res = await fetch("/api/upload", { method: "POST", body: fd });
-    const data = await res.json();
-    setUploading(false);
-    if (!res.ok) return setError(data.error || "Upload failed.");
-    if (target === "main") {
-      setForm((f) => ({ ...f, image: data.url }));
-    } else {
-      setGallery((g) => [...new Set([...g, data.url])]);
+    try {
+      const toUpload = target === "main" ? [files[0]] : files;
+      const uploadedUrls = [];
+      for (const file of toUpload) {
+        const fd = new FormData();
+        fd.append("file", file);
+        const res = await fetch("/api/upload", { method: "POST", body: fd });
+        let data = {};
+        try {
+          data = await res.json();
+        } catch {}
+        if (!res.ok) {
+          setError(data.error || `Upload failed for ${file.name}.`);
+          break;
+        }
+        if (data.url) uploadedUrls.push(data.url);
+      }
+      if (uploadedUrls.length > 0) {
+        if (target === "main") {
+          setForm((f) => ({ ...f, image: uploadedUrls[0] }));
+        } else {
+          setGallery((g) => [...new Set([...g, ...uploadedUrls])]);
+        }
+      }
+    } catch {
+      setError("Network error while uploading photo. Please try again.");
+    } finally {
+      setUploading(false);
     }
   }
 
@@ -85,13 +105,16 @@ export default function ProductForm({ categories, product = null }) {
     const syncedStock =
       cleanVariants.length > 0 ? cleanVariants.reduce((sum, v) => sum + v.stock, 0) : Number(form.stock);
 
+    const finalGallery = newGalleryUrl.trim()
+      ? [...new Set([...gallery, newGalleryUrl.trim()])]
+      : gallery;
+
     const url = isEdit ? `/api/products/${product.id}` : "/api/products";
-    const res = await fetch(url, {
+    const { ok, error: reqErr } = await fetchJson(url, {
       method: isEdit ? "PUT" : "POST",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         ...form,
-        images: gallery,
+        images: finalGallery,
         variants: cleanVariants,
         price: Number(form.price),
         comparePrice: form.comparePrice ? Number(form.comparePrice) : null,
@@ -99,10 +122,9 @@ export default function ProductForm({ categories, product = null }) {
         categoryId: Number(form.categoryId),
       }),
     });
-    const data = await res.json();
-    if (!res.ok) {
+    if (!ok) {
       setSaving(false);
-      return setError(data.error || "Could not save product.");
+      return setError(reqErr || "Could not save product.");
     }
     router.push("/admin/products");
     router.refresh();
@@ -245,7 +267,7 @@ export default function ProductForm({ categories, product = null }) {
       <aside className="panel image-drop">
         <h3 style={{ fontSize: "1.1rem", marginBottom: 0 }}>Main product photo</h3>
         <div className="image-preview">
-          {form.image ? <img src={form.image} alt="Preview" /> : <span>No image selected</span>}
+          {form.image ? <img src={optimizeImageUrl(form.image, 560)} alt="Preview" /> : <span>No image selected</span>}
         </div>
         <div className="field">
           <label htmlFor="pf-upload">Upload image (JPG, PNG, WebP)</label>
@@ -270,7 +292,7 @@ export default function ProductForm({ categories, product = null }) {
             <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }}>
               {gallery.map((url) => (
                 <div key={url} style={{ position: "relative" }}>
-                  <img src={url} alt="" style={{ width: 56, height: 56, objectFit: "cover", borderRadius: 6, border: "1px solid var(--line)" }} />
+                  <img src={optimizeImageUrl(url, 180)} alt="" style={{ width: 56, height: 56, objectFit: "cover", borderRadius: 6, border: "1px solid var(--line)" }} />
                   <button
                     type="button"
                     onClick={() => setGallery((g) => g.filter((u) => u !== url))}
@@ -283,7 +305,14 @@ export default function ProductForm({ categories, product = null }) {
               ))}
             </div>
           )}
-          <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => uploadFile(e, "gallery")} disabled={uploading} />
+          <input
+            type="file"
+            multiple
+            accept="image/jpeg,image/png,image/webp"
+            onChange={(e) => uploadFile(e, "gallery")}
+            disabled={uploading}
+          />
+          <span className="hint" style={{ marginTop: "-0.25rem" }}>Select one or multiple extra photos at once — then click Save changes below.</span>
           <div style={{ display: "flex", gap: "0.4rem" }}>
             <input
               className="input"

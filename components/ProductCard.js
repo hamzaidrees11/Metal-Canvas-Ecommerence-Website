@@ -1,9 +1,12 @@
 import Link from "next/link";
-import { formatPKR, optimizeImageUrl, parseProductVariants } from "@/lib/store";
+import { formatPKR, optimizeImageUrl, parseProductImages, parseProductVariants } from "@/lib/store";
 import AddToCartButton from "./AddToCartButton";
 import WishlistButton from "./WishlistButton";
 
 export default function ProductCard({ product }) {
+  const allImages = parseProductImages(product);
+  const primaryImage = allImages[0] || product.image;
+  const secondaryImage = allImages[1] || null;
   const variants = parseProductVariants(product.variants);
   const displayPrice = variants.length > 0 ? Math.min(...variants.map((v) => v.price)) : product.price;
   const onSale = product.comparePrice && product.comparePrice > product.price;
@@ -18,13 +21,28 @@ export default function ProductCard({ product }) {
     <article className="product-card">
       <div className="product-media">
         <Link href={`/product/${product.slug}`}>
-          <img src={optimizeImageUrl(product.image, 640)} alt={product.name} loading="lazy" decoding="async" />
+          <img src={optimizeImageUrl(primaryImage, 640)} alt={product.name} loading="lazy" decoding="async" />
+          {secondaryImage && (
+            <img
+              className="product-media-secondary"
+              src={optimizeImageUrl(secondaryImage, 640)}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              aria-hidden="true"
+            />
+          )}
         </Link>
         <div className="product-tags">
           {onSale && <span className="tag tag-sale">−{off}%</span>}
           {product.customizable && <span className="tag">Custom</span>}
           {soldOut && <span className="tag">Sold out</span>}
         </div>
+        {allImages.length > 1 && (
+          <span className="product-photo-count" aria-label={`${allImages.length} photos available`}>
+            {allImages.length} photos
+          </span>
+        )}
         <WishlistButton
           product={{
             id: product.id,
