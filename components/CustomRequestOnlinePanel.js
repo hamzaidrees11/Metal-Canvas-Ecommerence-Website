@@ -258,7 +258,7 @@ export default function CustomRequestOnlinePanel({
 
           <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
             {[
-              { id: "CARD", label: "⚡ 1-Click Card" },
+              { id: "CARD", label: defaultCard ? "⚡ 1-Click Card" : "Credit / Debit Card" },
               { id: "EASYPAISA", label: "Easypaisa" },
               { id: "BANK", label: "Bank Transfer" },
             ].map((m) => (

@@ -332,7 +332,7 @@ export default function CheckoutForm({ user, savedCards = [], settings }) {
                         }}
                       />
                       <div>
-                        <strong>{m.label}</strong>
+                        <strong>{m.id === "CARD" && savedCards.length === 0 ? "Credit / Debit Card" : m.label}</strong>
                         <p>{m.note}</p>
                       </div>
                     </label>

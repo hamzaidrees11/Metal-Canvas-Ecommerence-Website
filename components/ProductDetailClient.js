@@ -7,7 +7,7 @@ import { useCart, cartKeyFor } from "./CartProvider";
 import WishlistButton from "./WishlistButton";
 import { CashIcon, ShieldIcon, TruckIcon } from "./Icons";
 import { PROVINCES, formatPKR, isValidPakPhone, optimizeImageUrl, shippingFor } from "@/lib/store";
-import { detectCardBrand, formatCardLabel, formatCardNumber } from "@/lib/card-utils";
+import { formatCardLabel } from "@/lib/card-utils";
 import { fetchJson, makeIdempotencyKey } from "@/lib/fetch-safe";
 
 export default function ProductDetailClient({
@@ -62,7 +62,9 @@ export default function ProductDetailClient({
   const [uploading, setUploading] = useState(false);
   const [uploadErr, setUploadErr] = useState("");
 
-  // 1-Click Express Buy Now state + Idempotency guard + ESC close
+  const hasSavedCard = Boolean(expressProfile?.defaultCard);
+
+  // 1-Click Express Buy Now state (only active when user has saved card details) + ESC close
   const [oneClickBusy, setOneClickBusy] = useState(false);
   const [oneClickErr, setOneClickErr] = useState("");
   const [showExpressModal, setShowExpressModal] = useState(false);
@@ -87,12 +89,6 @@ export default function ProductDetailClient({
     address: expressProfile?.address || "",
     city: expressProfile?.city || "",
     province: expressProfile?.province || "Punjab",
-    holderName: expressProfile?.name || "",
-    number: "",
-    expMonth: "",
-    expYear: "",
-    cvv: "",
-    saveCard: Boolean(expressProfile?.loggedIn),
   });
 
   // Back-in-stock alert state
@@ -158,7 +154,19 @@ export default function ProductDetailClient({
     };
   }
 
+  function handleCheckoutNow() {
+    if (soldOut || uploading) return;
+    if (available > 0) {
+      add(buildPayload(), Math.min(qty, available));
+    }
+    router.push("/checkout");
+  }
+
   async function handleOneClickBuy() {
+    if (!hasSavedCard) {
+      handleCheckoutNow();
+      return;
+    }
     if (oneClickBusy) return;
     setOneClickErr("");
     if (expressProfile?.ready) {
@@ -191,14 +199,13 @@ export default function ProductDetailClient({
 
   async function submitExpressModal(e) {
     e.preventDefault();
-    if (oneClickBusy) return;
+    if (oneClickBusy || !hasSavedCard) return;
     setOneClickErr("");
     if (!isValidPakPhone(quickForm.phone)) {
       return setOneClickErr("Enter a valid Pakistani mobile number, e.g. 03001234567.");
     }
     setOneClickBusy(true);
     if (!idemKeyRef.current) idemKeyRef.current = makeIdempotencyKey("buy");
-    const useSaved = Boolean(expressProfile?.defaultCard);
     const { ok, data, error } = await fetchJson("/api/orders", {
       method: "POST",
       headers: { "Idempotency-Key": idemKeyRef.current },
@@ -210,17 +217,7 @@ export default function ProductDetailClient({
         city: quickForm.city,
         province: quickForm.province,
         paymentMethod: "CARD",
-        savedCardId: useSaved ? expressProfile.defaultCard.id : null,
-        card: useSaved
-          ? null
-          : {
-              holderName: quickForm.holderName || quickForm.name,
-              number: quickForm.number,
-              expMonth: quickForm.expMonth,
-              expYear: quickForm.expYear,
-              cvv: quickForm.cvv,
-            },
-        saveCard: Boolean(expressProfile?.loggedIn && quickForm.saveCard),
+        savedCardId: expressProfile.defaultCard.id,
         saveAddress: true,
         items: [
           {
@@ -490,13 +487,15 @@ export default function ProductDetailClient({
             className="btn btn-brass"
             id="buy-now"
             disabled={soldOut || uploading || oneClickBusy}
-            onClick={handleOneClickBuy}
+            onClick={hasSavedCard ? handleOneClickBuy : handleCheckoutNow}
           >
-            {oneClickBusy
-              ? "Processing…"
-              : expressProfile?.ready
-              ? `⚡ 1-Click Buy · ${formatPKR(estTotal)}`
-              : "⚡ 1-Click Buy Now"}
+            {hasSavedCard
+              ? oneClickBusy
+                ? "Processing…"
+                : expressProfile?.ready
+                ? `⚡ 1-Click Buy · ${formatPKR(estTotal)}`
+                : "⚡ 1-Click Buy Now"
+              : "Checkout"}
           </button>
           <WishlistButton
             variant="button"
@@ -539,7 +538,7 @@ export default function ProductDetailClient({
         </div>
       </div>
 
-      {showExpressModal && (
+      {showExpressModal && hasSavedCard && (
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="1-Click Express Checkout" onClick={() => setShowExpressModal(false)}>
           <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem" }}>
@@ -592,46 +591,9 @@ export default function ProductDetailClient({
                 </div>
               </div>
 
-              {expressProfile?.defaultCard ? (
-                <div className="alert alert-success" style={{ fontSize: "0.88rem" }}>
-                  Paying with saved card: <strong>{formatCardLabel(expressProfile.defaultCard)}</strong>
-                </div>
-              ) : (
-                <div className="form-grid" style={{ paddingTop: "0.5rem", borderTop: "1px solid var(--line)" }}>
-                  <div className="field full">
-                    <label style={{ display: "flex", justifyContent: "space-between" }}>
-                      <span>Card number *</span>
-                      {quickForm.number.replace(/\D/g, "").length >= 1 && <span className="eyebrow">{detectCardBrand(quickForm.number)}</span>}
-                    </label>
-                    <input
-                      className="input"
-                      required
-                      inputMode="numeric"
-                      placeholder="4242 4242 4242 4242"
-                      value={quickForm.number}
-                      onChange={(e) => setQuickForm((f) => ({ ...f, number: formatCardNumber(e.target.value) }))}
-                    />
-                  </div>
-                  <div className="field">
-                    <label>MM *</label>
-                    <input className="input" required maxLength={2} placeholder="08" value={quickForm.expMonth} onChange={(e) => setQuickForm((f) => ({ ...f, expMonth: e.target.value.replace(/\D/g, "").slice(0, 2) }))} />
-                  </div>
-                  <div className="field">
-                    <label>YYYY *</label>
-                    <input className="input" required maxLength={4} placeholder="2028" value={quickForm.expYear} onChange={(e) => setQuickForm((f) => ({ ...f, expYear: e.target.value.replace(/\D/g, "").slice(0, 4) }))} />
-                  </div>
-                  <div className="field full">
-                    <label>CVV *</label>
-                    <input className="input" type="password" required maxLength={4} placeholder="•••" value={quickForm.cvv} onChange={(e) => setQuickForm((f) => ({ ...f, cvv: e.target.value.replace(/\D/g, "").slice(0, 4) }))} />
-                  </div>
-                  {expressProfile?.loggedIn && (
-                    <label className="field full" style={{ display: "flex", flexDirection: "row", alignItems: "center", gap: "0.5rem", cursor: "pointer" }}>
-                      <input type="checkbox" checked={quickForm.saveCard} onChange={(e) => setQuickForm((f) => ({ ...f, saveCard: e.target.checked }))} />
-                      <span style={{ fontSize: "0.86rem" }}>Save card &amp; address for future 1-Click Checkout</span>
-                    </label>
-                  )}
-                </div>
-              )}
+              <div className="alert alert-success" style={{ fontSize: "0.88rem" }}>
+                Paying with saved card: <strong>{formatCardLabel(expressProfile.defaultCard)}</strong>
+              </div>
 
               {oneClickErr && <div className="alert alert-error">{oneClickErr}</div>}
 
@@ -643,12 +605,12 @@ export default function ProductDetailClient({
                   type="button"
                   className="btn btn-ghost btn-sm"
                   onClick={() => {
-                    add(buildPayload(), qty);
+                    if (available > 0) add(buildPayload(), Math.min(qty, available));
                     setShowExpressModal(false);
                     router.push("/checkout");
                   }}
                 >
-                  Pay via COD / Easypaisa / Bank
+                  Go to full Checkout
                 </button>
               </div>
             </form>

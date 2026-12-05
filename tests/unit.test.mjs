@@ -572,3 +572,21 @@ describe("Unit 18: Product Multi-Photo Gallery Visibility & Optimization Guard",
     );
   });
 });
+
+describe("Unit 19: 1-Click Buy Now Visibility Guard (Saved Card Only)", () => {
+  it("shows 1-Click Buy Now only when user has a saved card and falls back to Checkout otherwise", () => {
+    const pdp = fs.readFileSync(path.resolve(process.cwd(), "components/ProductDetailClient.js"), "utf8");
+    assert.ok(
+      pdp.includes("const hasSavedCard = Boolean(expressProfile?.defaultCard)"),
+      "ProductDetailClient must gate 1-Click Buy on saved card presence"
+    );
+    assert.ok(
+      pdp.includes('onClick={hasSavedCard ? handleOneClickBuy : handleCheckoutNow}') && pdp.includes(': "Checkout"'),
+      "Users without a saved card must see Checkout button navigating to /checkout"
+    );
+    assert.ok(
+      pdp.includes("showExpressModal && hasSavedCard"),
+      "Express 1-click modal must only render when user has a saved card"
+    );
+  });
+});
