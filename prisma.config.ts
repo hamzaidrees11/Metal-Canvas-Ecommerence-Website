@@ -1,11 +1,16 @@
-import "dotenv/config";
+import dotenv from "dotenv";
 import { defineConfig } from "prisma/config";
 
-function buildDatasourceUrl() {
-  const raw = process.env["DATABASE_URL"];
+// Next.js reads .env.local ahead of .env; mirror that order for Prisma CLI
+dotenv.config({ path: ".env.local" });
+dotenv.config();
+
+function buildMigrationUrl() {
+  // Neon best practice: always run Prisma migrations over the DIRECT (unpooled) URL
+  // to avoid PgBouncer prepared-statement / session-state errors.
+  const raw = process.env["DATABASE_URL_UNPOOLED"] || process.env["DATABASE_URL"];
   if (!raw) return undefined;
-  // Normalise Heroku's postgres:// URL and ensure SSL for non-local Postgres hosts
-  let url = raw.replace(/^postgres:\/\//, "postgresql://");
+  let url = raw.replace(/^postgres:\/\//, "postgresql://").trim();
   const isLocal = url.includes("localhost") || url.includes("127.0.0.1");
   if (!isLocal && !url.includes("sslmode=")) {
     const sep = url.includes("?") ? "&" : "?";
@@ -21,6 +26,6 @@ export default defineConfig({
     seed: "node prisma/seed.mjs",
   },
   datasource: {
-    url: buildDatasourceUrl(),
+    url: buildMigrationUrl(),
   },
 });

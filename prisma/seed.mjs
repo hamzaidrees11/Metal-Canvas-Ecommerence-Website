@@ -2,14 +2,19 @@
 // sub-categories under Ready Made (Decorative Shelves, Stands & Tabletop Decor, Art Pieces & Sculptures, etc.),
 // rich products with variants & galleries, starter reviews, coupons, settings, and admin account.
 // Run with: npm run db:seed
-import "dotenv/config";
+import dotenv from "dotenv";
 import pkg from "@prisma/client";
 const { PrismaClient } = pkg;
 import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
 import bcrypt from "bcryptjs";
 
-const url = process.env.DATABASE_URL || "postgresql://postgres:postgres@localhost:5432/metalcanvas";
+dotenv.config({ path: ".env.local" });
+dotenv.config();
+
+const url = (process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL || "postgresql://postgres:postgres@localhost:5432/metalcanvas")
+  .replace(/^postgres:\/\//, "postgresql://")
+  .trim();
 const isLocal = url.includes("localhost") || url.includes("127.0.0.1");
 const useSsl = process.env.DATABASE_SSL === "true" || (process.env.DATABASE_SSL !== "false" && !isLocal);
 const pool = new pg.Pool({
@@ -442,12 +447,10 @@ const defaultSettings = {
   storeName: "Metal Canvas",
   tagline: "Decorative shelves, art pieces & bespoke metal craft — made in Pakistan",
   phone: "+92 300 1234567",
-  whatsapp: "923001234567",
   email: "hello@metalcanvas.pk",
   city: "Lahore, Pakistan",
   freeShippingThreshold: "10000",
   shippingFee: "250",
-  jazzcashNote: "Send the total to JazzCash account 0300 1234567 (Metal Canvas), then enter the transaction ID below.",
   easypaisaNote: "Send the total to Easypaisa account 0345 1234567 (Metal Canvas), then enter the transaction ID below.",
   bankNote: "Meezan Bank · Title: Metal Canvas · IBAN PK36 MEZN 0001 2345 6789 0123. Enter the transfer reference below.",
 };
