@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { optimizeImageUrl, parseJsonArray, parseProductVariants } from "@/lib/store";
+import { isVideoMediaUrl, optimizeImageUrl, parseJsonArray, parseProductVariants } from "@/lib/store";
 import { fetchJson } from "@/lib/fetch-safe";
 import DescriptionEditor from "./DescriptionEditor";
 
@@ -49,16 +49,17 @@ export default function ProductForm({ categories, product = null }) {
       for (const file of toUpload) {
         const fd = new FormData();
         fd.append("file", file);
-        const res = await fetch("/api/upload", { method: "POST", body: fd });
-        let data = {};
-        try {
-          data = await res.json();
-        } catch {}
-        if (!res.ok) {
-          setError(data.error || `Upload failed for ${file.name}.`);
+        const isVid = String(file.type || "").startsWith("video/");
+        const { ok, data, error: reqErr } = await fetchJson("/api/upload", {
+          method: "POST",
+          body: fd,
+          timeoutMs: isVid ? 90_000 : 30_000,
+        });
+        if (!ok) {
+          setError(reqErr || `Upload failed for ${file.name}.`);
           break;
         }
-        if (data.url) uploadedUrls.push(data.url);
+        if (data?.url) uploadedUrls.push(data.url);
       }
       if (uploadedUrls.length > 0) {
         if (target === "main") {
@@ -68,14 +69,14 @@ export default function ProductForm({ categories, product = null }) {
         }
       }
     } catch {
-      setError("Network error while uploading photo. Please try again.");
+      setError("Network error while uploading media. Please try again.");
     } finally {
       setUploading(false);
     }
   }
 
   function addVariant() {
-    const allPhotos = [form.image, ...gallery].filter(Boolean);
+    const allPhotos = [form.image, ...gallery].filter((u) => u && !isVideoMediaUrl(u));
     setVariants((v) => [
       ...v,
       {
@@ -236,7 +237,7 @@ export default function ProductForm({ categories, product = null }) {
             </button>
           </div>
           {variants.map((v, idx) => {
-            const availablePhotos = [...new Set([form.image, ...gallery].filter(Boolean))];
+            const availablePhotos = [...new Set([form.image, ...gallery].filter((u) => u && !isVideoMediaUrl(u)))];
             return (
               <div key={idx} style={{ display: "grid", gap: "0.45rem", paddingBottom: "0.7rem", borderBottom: "1px solid var(--line)" }}>
                 <div className="variant-editor-row">
@@ -323,37 +324,94 @@ export default function ProductForm({ categories, product = null }) {
           />
         </div>
 
-        <div style={{ borderTop: "1px solid var(--line)", paddingTop: "0.85rem", display: "grid", gap: "0.6rem" }}>
-          <h4 style={{ margin: 0, fontSize: "0.95rem" }}>Extra gallery photos ({gallery.length})</h4>
+        <div style={{ borderTop: "1px solid var(--line)", paddingTop: "0.85rem", display: "grid", gap: "0.65rem" }}>
+          <h4 style={{ margin: 0, fontSize: "0.95rem" }}>Extra gallery photos &amp; videos ({gallery.length})</h4>
           {gallery.length > 0 && (
             <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }}>
-              {gallery.map((url) => (
-                <div key={url} style={{ position: "relative" }}>
-                  <img src={optimizeImageUrl(url, 180)} alt="" style={{ width: 56, height: 56, objectFit: "cover", borderRadius: 6, border: "1px solid var(--line)" }} />
-                  <button
-                    type="button"
-                    onClick={() => setGallery((g) => g.filter((u) => u !== url))}
-                    style={{ position: "absolute", top: -6, right: -6, width: 20, height: 20, borderRadius: "50%", border: "none", background: "var(--danger)", color: "#fff", cursor: "pointer", fontSize: 12 }}
-                    aria-label="Remove photo"
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
+              {gallery.map((url) => {
+                const isVid = isVideoMediaUrl(url);
+                return (
+                  <div key={url} style={{ position: "relative" }}>
+                    {isVid ? (
+                      <video
+                        src={url}
+                        muted
+                        playsInline
+                        style={{
+                          width: 64,
+                          height: 56,
+                          objectFit: "cover",
+                          borderRadius: 6,
+                          border: "1px solid var(--line)",
+                          background: "#111",
+                        }}
+                      />
+                    ) : (
+                      <img
+                        src={optimizeImageUrl(url, 180)}
+                        alt=""
+                        style={{ width: 56, height: 56, objectFit: "cover", borderRadius: 6, border: "1px solid var(--line)" }}
+                      />
+                    )}
+                    {isVid && (
+                      <span
+                        style={{
+                          position: "absolute",
+                          left: 3,
+                          bottom: 3,
+                          padding: "1px 4px",
+                          borderRadius: 4,
+                          background: "rgba(15,13,11,0.8)",
+                          color: "#fff",
+                          fontSize: "0.62rem",
+                          fontWeight: 700,
+                        }}
+                      >
+                        ▶ VID
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setGallery((g) => g.filter((u) => u !== url))}
+                      style={{ position: "absolute", top: -6, right: -6, width: 20, height: 20, borderRadius: "50%", border: "none", background: "var(--danger)", color: "#fff", cursor: "pointer", fontSize: 12 }}
+                      aria-label={isVid ? "Remove video" : "Remove photo"}
+                    >
+                      ×
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           )}
-          <input
-            type="file"
-            multiple
-            accept="image/jpeg,image/png,image/webp"
-            onChange={(e) => uploadFile(e, "gallery")}
-            disabled={uploading}
-          />
-          <span className="hint" style={{ marginTop: "-0.25rem" }}>Select one or multiple extra photos at once — then click Save changes below.</span>
+          <div className="field">
+            <label htmlFor="pf-gallery-photos" style={{ fontSize: "0.82rem" }}>Upload extra photos (JPG, PNG, WebP)</label>
+            <input
+              id="pf-gallery-photos"
+              type="file"
+              multiple
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(e) => uploadFile(e, "gallery")}
+              disabled={uploading}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="pf-gallery-videos" style={{ fontSize: "0.82rem" }}>Upload product video (MP4, WebM, MOV — max 25 MB)</label>
+            <input
+              id="pf-gallery-videos"
+              type="file"
+              multiple
+              accept="video/mp4,video/webm,video/quicktime"
+              onChange={(e) => uploadFile(e, "gallery")}
+              disabled={uploading}
+            />
+          </div>
+          <span className="hint" style={{ marginTop: "-0.25rem" }}>
+            {uploading ? "Uploading media — videos may take a few seconds…" : "Select photos or product videos, then click Save changes below."}
+          </span>
           <div style={{ display: "flex", gap: "0.4rem" }}>
             <input
               className="input"
-              placeholder="/images/..."
+              placeholder="/images/... or https://.../video.mp4"
               value={newGalleryUrl}
               onChange={(e) => setNewGalleryUrl(e.target.value)}
             />

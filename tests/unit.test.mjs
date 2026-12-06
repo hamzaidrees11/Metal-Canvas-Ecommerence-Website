@@ -1387,3 +1387,67 @@ describe("Unit 33: Admin Editable Website Logo Studio & Main Category Edit Guard
     );
   });
 });
+
+describe("Unit 34: Product Videos & Animated Floating Hero/Product Slideshow", () => {
+  it("detects video URLs cleanly, excludes videos from image-only card/colour lists, and supports Hero multi-slide animation", async () => {
+    const {
+      buildProductColorOptions,
+      isAllowedUploadUrl,
+      isVideoMediaUrl,
+      optimizeVideoUrl,
+      parseProductImages,
+      parseProductMedia,
+      parseProductVideos,
+      videoPosterUrl,
+    } = await import("../lib/store.js");
+
+    assert.equal(isVideoMediaUrl("/api/uploads/vid-123.mp4"), true);
+    assert.equal(isVideoMediaUrl("https://res.cloudinary.com/demo/video/upload/v1/metal-canvas/products/demo.mp4"), true);
+    assert.equal(isVideoMediaUrl("/images/metal_shelf.jpg"), false);
+    assert.equal(isAllowedUploadUrl("/api/uploads/vid-123.mp4"), true);
+    assert.ok(
+      optimizeVideoUrl("https://res.cloudinary.com/demo/video/upload/v1/demo.mp4").includes("/video/upload/q_auto,f_auto/")
+    );
+    assert.ok(
+      videoPosterUrl("https://res.cloudinary.com/demo/video/upload/v1/demo.mp4").endsWith(".jpg")
+    );
+
+    const mockProduct = {
+      image: "/images/metal_shelf.jpg",
+      images: JSON.stringify([
+        "/images/console_stand.jpg",
+        "https://res.cloudinary.com/demo/video/upload/v1/showcase.mp4",
+      ]),
+      variants: "[]",
+      price: 5000,
+      stock: 5,
+    };
+
+    assert.equal(parseProductMedia(mockProduct).length, 3);
+    assert.equal(parseProductImages(mockProduct).length, 2);
+    assert.equal(parseProductVideos(mockProduct).length, 1);
+
+    // Colour picker options must NEVER include video URLs
+    const colorOpts = buildProductColorOptions(mockProduct);
+    assert.equal(colorOpts.options.length, 2);
+    assert.ok(colorOpts.options.every((o) => !isVideoMediaUrl(o.image)));
+
+    // Hero slideshow defaults merge cleanly
+    const merged = mergeSiteContent({
+      hero: {
+        images: ["/images/console_stand.jpg", "/images/partition_screen.jpg"],
+        autoRotate: true,
+        intervalSeconds: 4,
+      },
+    });
+    assert.equal(merged.hero.images.length, 2);
+    assert.equal(merged.hero.intervalSeconds, 4);
+
+    const heroComp = fs.readFileSync(path.resolve(process.cwd(), "components/HeroShowcase.js"), "utf8");
+    const pdpComp = fs.readFileSync(path.resolve(process.cwd(), "components/ProductDetailClient.js"), "utf8");
+    const prodForm = fs.readFileSync(path.resolve(process.cwd(), "components/ProductForm.js"), "utf8");
+    assert.ok(heroComp.includes("hero-float-anim") && heroComp.includes("hero-dots"), "HeroShowcase must provide floating slideshow & dots");
+    assert.ok(pdpComp.includes("<video") && pdpComp.includes('id="pdp-autoplay-toggle"'), "ProductDetailClient must render video player & auto-slide toggle");
+    assert.ok(prodForm.includes('id="pf-gallery-videos"'), "ProductForm must provide admin product video upload");
+  });
+});

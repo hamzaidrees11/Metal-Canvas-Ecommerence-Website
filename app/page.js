@@ -3,8 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { findProducts, getCategoryTree } from "@/lib/catalog";
 import { getStoreSettings } from "@/lib/settings";
 import { getSiteContent } from "@/lib/site-content";
-import { optimizeImageUrl } from "@/lib/store";
 import HomeCatalogSection from "@/components/HomeCatalogSection";
+import HeroShowcase from "@/components/HeroShowcase";
 import { ArrowIcon, CashIcon, ShieldIcon, SparkIcon, TruckIcon } from "@/components/Icons";
 
 export const dynamic = "force-dynamic";
@@ -62,48 +62,7 @@ export default async function HomePage() {
   return (
     <>
       {content.hero.show && (
-        <section className="hero">
-          <img
-            className="hero-img"
-            src={optimizeImageUrl(content.hero.image || "/images/metal_shelf.jpg", 1600)}
-            alt={settings.storeName}
-            fetchPriority="high"
-            decoding="async"
-          />
-          <div className="container">
-            <div className="hero-content">
-              {content.hero.eyebrow && <span className="eyebrow fade-up">{content.hero.eyebrow}</span>}
-              <h1 className="fade-up d1">
-                {content.hero.headingBefore}{" "}
-                {content.hero.headingItalic && <em>{content.hero.headingItalic}</em>}{" "}
-                {content.hero.headingAfter}
-              </h1>
-              {content.hero.subtitle && <p className="fade-up d2">{content.hero.subtitle}</p>}
-              <div className="hero-actions fade-up d3">
-                {content.hero.primaryCtaText && (
-                  <Link href={content.hero.primaryCtaHref || "/shop?category=ready-made"} className="btn btn-brass" id="hero-shop">
-                    {content.hero.primaryCtaText} <ArrowIcon size={18} />
-                  </Link>
-                )}
-                {content.hero.secondaryCtaText && (
-                  <Link href={content.hero.secondaryCtaHref || "/custom-design"} className="btn btn-ghost" id="hero-custom">
-                    {content.hero.secondaryCtaText}
-                  </Link>
-                )}
-              </div>
-              {Array.isArray(content.hero.stats) && content.hero.stats.length > 0 && (
-                <div className="hero-stats fade-up d3">
-                  {content.hero.stats.map((st, idx) => (
-                    <div key={idx}>
-                      <strong>{st.value}</strong>
-                      <span>{st.label}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        </section>
+        <HeroShowcase hero={content.hero} storeName={settings.storeName} />
       )}
 
       {content.trust.show && Array.isArray(content.trust.items) && (

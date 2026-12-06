@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { getStoreSettings } from "@/lib/settings";
 import { getReviewEligibility } from "@/lib/reviews";
-import { formatPKR, isValidPakPhone, parseProductImages, parseProductVariants } from "@/lib/store";
+import { formatPKR, isValidPakPhone, parseProductImages, parseProductMedia, parseProductVariants } from "@/lib/store";
 import { stripDescriptionMarkdown } from "@/lib/description-format";
 import { absoluteMediaUrl, buildBreadcrumbLd, buildProductLd, getCanonicalBase } from "@/lib/seo";
 import ProductDetailClient from "@/components/ProductDetailClient";
@@ -84,6 +84,7 @@ export default async function ProductPage({ params }) {
   const hasAddress = Boolean(user?.address && user?.city && user?.province && isValidPakPhone(user?.phone));
 
   const images = parseProductImages(product);
+  const media = parseProductMedia(product);
   const variants = parseProductVariants(product.variants);
   const reviewCount = product.reviews.length;
   const avgRating =
@@ -134,7 +135,7 @@ export default async function ProductPage({ params }) {
               : null,
           },
         }}
-        images={images}
+        images={media}
         variants={variants}
         avgRating={avgRating}
         reviewCount={reviewCount}

@@ -7,7 +7,16 @@ import { useCart, cartKeyFor } from "./CartProvider";
 import WishlistButton from "./WishlistButton";
 import ProductDescription from "./ProductDescription";
 import { CashIcon, ShieldIcon, TruckIcon } from "./Icons";
-import { PROVINCES, formatPKR, isValidPakPhone, optimizeImageUrl, shippingFor } from "@/lib/store";
+import {
+  PROVINCES,
+  formatPKR,
+  isValidPakPhone,
+  isVideoMediaUrl,
+  optimizeImageUrl,
+  optimizeVideoUrl,
+  shippingFor,
+  videoPosterUrl,
+} from "@/lib/store";
 import { formatCardLabel } from "@/lib/card-utils";
 import { fetchJson, makeIdempotencyKey } from "@/lib/fetch-safe";
 
@@ -25,16 +34,54 @@ export default function ProductDetailClient({
   const router = useRouter();
 
   const gallery = images && images.length > 0 ? images : [product.image].filter(Boolean);
+  const photoGallery = gallery.filter((u) => !isVideoMediaUrl(u));
+  const photoIndices = gallery
+    .map((u, idx) => (!isVideoMediaUrl(u) ? idx : -1))
+    .filter((idx) => idx >= 0);
+
   const [activeIdx, setActiveIdx] = useState(0);
+  const [selectedPhotoIdx, setSelectedPhotoIdx] = useState(0);
+  const [autoPlay, setAutoPlay] = useState(photoIndices.length > 1);
+  const [galleryHovered, setGalleryHovered] = useState(false);
+  const [videoPlaying, setVideoPlaying] = useState(false);
   const activeImage = gallery[activeIdx] || gallery[0] || product.image;
+  const activeIsVideo = isVideoMediaUrl(activeImage);
   const touchStartXRef = useRef(null);
 
+  const photoKey = photoIndices.join(",");
+
+  useEffect(() => {
+    const indices = photoKey ? photoKey.split(",").map(Number) : [];
+    if (!autoPlay || galleryHovered || activeIsVideo || videoPlaying || indices.length <= 1) return;
+    if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setActiveIdx((cur) => {
+        const pos = indices.indexOf(cur);
+        const nextPos = pos >= 0 ? (pos + 1) % indices.length : 0;
+        return indices[nextPos];
+      });
+    }, 4200);
+    return () => window.clearInterval(timer);
+  }, [autoPlay, galleryHovered, activeIsVideo, videoPlaying, photoKey]);
+
+  function selectGalleryIndex(nextIdx, { pauseAuto = true } = {}) {
+    if (pauseAuto) setAutoPlay(false);
+    setActiveIdx(nextIdx);
+    const chosen = gallery[nextIdx];
+    if (chosen && !isVideoMediaUrl(chosen)) {
+      const pIdx = photoGallery.indexOf(chosen);
+      if (pIdx >= 0) setSelectedPhotoIdx(pIdx);
+    }
+  }
+
   function goPrev() {
-    setActiveIdx((idx) => (idx - 1 + gallery.length) % gallery.length);
+    selectGalleryIndex((activeIdx - 1 + gallery.length) % gallery.length, { pauseAuto: true });
   }
 
   function goNext() {
-    setActiveIdx((idx) => (idx + 1) % gallery.length);
+    selectGalleryIndex((activeIdx + 1) % gallery.length, { pauseAuto: true });
   }
 
   function handleTouchStart(e) {
@@ -106,16 +153,17 @@ export default function ProductDetailClient({
   const onSale = activeCompare && activeCompare > activePrice;
 
   // Chosen colour/variant photo & label sent to Cart & OrderItem so the exact selected colour is delivered
-  const hasPhotoChoice = variants.length === 0 && gallery.length > 1;
+  const hasPhotoChoice = variants.length === 0 && photoGallery.length > 1;
+  const safePhotoIdx = selectedPhotoIdx < photoGallery.length ? selectedPhotoIdx : 0;
   const selectedVariantImage = activeVariant
-    ? activeVariant.image || gallery[selectedVariantIdx] || product.image
-    : activeImage || product.image;
+    ? activeVariant.image || photoGallery[selectedVariantIdx] || product.image
+    : photoGallery[safePhotoIdx] || product.image;
   const selectedOptionLabel = activeVariant
     ? activeVariant.label
     : hasPhotoChoice
-    ? activeIdx === 0
+    ? safePhotoIdx === 0
       ? "Option 1 (Main)"
-      : `Option ${activeIdx + 1}`
+      : `Option ${safePhotoIdx + 1}`
     : null;
 
   const lineSubtotal = activePrice * qty;
@@ -280,6 +328,8 @@ export default function ProductDetailClient({
       <div className="pdp-gallery">
         <div
           className="pdp-media"
+          onMouseEnter={() => setGalleryHovered(true)}
+          onMouseLeave={() => setGalleryHovered(false)}
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
           onKeyDown={(e) => {
@@ -288,16 +338,41 @@ export default function ProductDetailClient({
             if (e.key === "ArrowRight") goNext();
           }}
           tabIndex={gallery.length > 1 ? 0 : undefined}
-          aria-label={gallery.length > 1 ? `Product gallery, photo ${activeIdx + 1} of ${gallery.length}` : product.name}
+          aria-label={gallery.length > 1 ? `Product gallery, item ${activeIdx + 1} of ${gallery.length}` : product.name}
         >
-          <img src={optimizeImageUrl(activeImage, 1100)} alt={product.name} fetchPriority="high" decoding="async" />
+          {activeIsVideo ? (
+            <video
+              key={activeImage}
+              src={optimizeVideoUrl(activeImage)}
+              poster={videoPosterUrl(activeImage, optimizeImageUrl(product.image, 1100))}
+              className="pdp-video"
+              controls
+              playsInline
+              preload="metadata"
+              onPlay={() => {
+                setVideoPlaying(true);
+                setAutoPlay(false);
+              }}
+              onPause={() => setVideoPlaying(false)}
+              onEnded={() => setVideoPlaying(false)}
+            />
+          ) : (
+            <img
+              key={activeImage}
+              src={optimizeImageUrl(activeImage, 1100)}
+              alt={product.name}
+              className="pdp-fade-in"
+              fetchPriority="high"
+              decoding="async"
+            />
+          )}
           {gallery.length > 1 && (
             <>
               <button
                 type="button"
                 className="pdp-nav pdp-nav-prev"
                 onClick={goPrev}
-                aria-label="Previous photo"
+                aria-label="Previous photo or video"
               >
                 ‹
               </button>
@@ -305,30 +380,54 @@ export default function ProductDetailClient({
                 type="button"
                 className="pdp-nav pdp-nav-next"
                 onClick={goNext}
-                aria-label="Next photo"
+                aria-label="Next photo or video"
               >
                 ›
               </button>
+              {photoIndices.length > 1 && !activeIsVideo && (
+                <button
+                  type="button"
+                  className="pdp-autoplay-btn"
+                  id="pdp-autoplay-toggle"
+                  onClick={() => setAutoPlay((p) => !p)}
+                  aria-label={autoPlay ? "Pause photo slideshow" : "Play photo slideshow"}
+                  title={autoPlay ? "Pause slideshow" : "Play slideshow"}
+                >
+                  {autoPlay ? "⏸" : "▶"}
+                </button>
+              )}
               <span className="pdp-counter" aria-live="polite">
+                {activeIsVideo ? "▶ Video · " : ""}
                 {activeIdx + 1} / {gallery.length}
               </span>
             </>
           )}
         </div>
         {gallery.length > 1 && (
-          <div className="pdp-thumbs" role="list" aria-label="Product photos">
-            {gallery.map((src, i) => (
-              <button
-                key={`${src}-${i}`}
-                type="button"
-                className={`pdp-thumb ${activeIdx === i ? "active" : ""}`}
-                onClick={() => setActiveIdx(i)}
-                aria-label={`View photo ${i + 1} of ${gallery.length}`}
-                aria-current={activeIdx === i ? "true" : undefined}
-              >
-                <img src={optimizeImageUrl(src, 220)} alt="" loading="lazy" decoding="async" />
-              </button>
-            ))}
+          <div className="pdp-thumbs" role="list" aria-label="Product photos and videos">
+            {gallery.map((src, i) => {
+              const isVid = isVideoMediaUrl(src);
+              const thumbPoster = isVid
+                ? videoPosterUrl(src, optimizeImageUrl(product.image, 220))
+                : optimizeImageUrl(src, 220);
+              return (
+                <button
+                  key={`${src}-${i}`}
+                  type="button"
+                  className={`pdp-thumb ${activeIdx === i ? "active" : ""} ${isVid ? "pdp-thumb-video" : ""}`}
+                  onClick={() => selectGalleryIndex(i, { pauseAuto: true })}
+                  aria-label={isVid ? `Play product video ${i + 1}` : `View photo ${i + 1} of ${gallery.length}`}
+                  aria-current={activeIdx === i ? "true" : undefined}
+                >
+                  <img src={thumbPoster} alt="" loading="lazy" decoding="async" />
+                  {isVid && (
+                    <span className="pdp-thumb-video-badge" aria-hidden="true">
+                      ▶
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         )}
       </div>
@@ -410,16 +509,20 @@ export default function ProductDetailClient({
               Select Colour / Variant Photo: <strong>{selectedOptionLabel}</strong>
             </span>
             <div className="checkout-color-grid" role="radiogroup" aria-label="Select colour or variant photo">
-              {gallery.map((src, i) => {
+              {photoGallery.map((src, i) => {
                 const lbl = i === 0 ? "Option 1 (Main)" : `Option ${i + 1}`;
+                const galleryIdx = gallery.indexOf(src);
                 return (
                   <button
                     key={`${src}-${i}`}
                     type="button"
                     role="radio"
-                    aria-checked={activeIdx === i}
-                    className={`checkout-color-chip ${activeIdx === i ? "selected" : ""}`}
-                    onClick={() => setActiveIdx(i)}
+                    aria-checked={safePhotoIdx === i}
+                    className={`checkout-color-chip ${safePhotoIdx === i ? "selected" : ""}`}
+                    onClick={() => {
+                      setSelectedPhotoIdx(i);
+                      if (galleryIdx >= 0) selectGalleryIndex(galleryIdx, { pauseAuto: true });
+                    }}
                   >
                     <img src={optimizeImageUrl(src, 100)} alt="" loading="lazy" decoding="async" />
                     <span>{lbl}</span>

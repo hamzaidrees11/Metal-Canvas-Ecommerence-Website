@@ -1,10 +1,11 @@
 import Link from "next/link";
-import { formatPKR, optimizeImageUrl, parseProductImages, parseProductVariants } from "@/lib/store";
+import { formatPKR, optimizeImageUrl, parseProductImages, parseProductVariants, parseProductVideos } from "@/lib/store";
 import AddToCartButton from "./AddToCartButton";
 import WishlistButton from "./WishlistButton";
 
 export default function ProductCard({ product }) {
   const allImages = parseProductImages(product);
+  const allVideos = parseProductVideos(product);
   const primaryImage = allImages[0] || product.image;
   const secondaryImage = allImages[1] || null;
   const variants = parseProductVariants(product.variants);
@@ -38,9 +39,11 @@ export default function ProductCard({ product }) {
           {product.customizable && <span className="tag">Custom</span>}
           {soldOut && <span className="tag">Sold out</span>}
         </div>
-        {allImages.length > 1 && (
-          <span className="product-photo-count" aria-label={`${allImages.length} photos available`}>
-            {allImages.length} photos
+        {(allImages.length > 1 || allVideos.length > 0) && (
+          <span className="product-photo-count" aria-label={`${allImages.length} photos${allVideos.length ? ` and ${allVideos.length} video` : ""} available`}>
+            {allVideos.length > 0 ? "▶ Video" : ""}
+            {allVideos.length > 0 && allImages.length > 1 ? " · " : ""}
+            {allImages.length > 1 ? `${allImages.length} photos` : ""}
           </span>
         )}
         <WishlistButton

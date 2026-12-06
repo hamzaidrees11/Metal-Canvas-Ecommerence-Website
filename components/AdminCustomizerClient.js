@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { THEME_PRESETS } from "@/lib/site-content-defaults";
 import { fetchJson } from "@/lib/fetch-safe";
+import { isVideoMediaUrl, optimizeImageUrl } from "@/lib/store";
 import BrandLogo from "./BrandLogo";
 
 const TABS = [
@@ -83,6 +84,7 @@ export default function AdminCustomizerClient({
   const [tab, setTab] = useState(validTab);
   const [uploadingKey, setUploadingKey] = useState("");
   const [saving, setSaving] = useState(false);
+  const [newHeroSlideUrl, setNewHeroSlideUrl] = useState("");
   const [statusMsg, setStatusMsg] = useState("");
   const [error, setError] = useState("");
 
@@ -116,10 +118,48 @@ export default function AdminCustomizerClient({
     setError("");
     const fd = new FormData();
     fd.append("file", file);
-    const { ok, data, error: reqErr } = await fetchJson("/api/upload", { method: "POST", body: fd });
+    const isVid = String(file.type || "").startsWith("video/");
+    const { ok, data, error: reqErr } = await fetchJson("/api/upload", {
+      method: "POST",
+      body: fd,
+      timeoutMs: isVid ? 90_000 : 30_000,
+    });
     setUploadingKey("");
     if (!ok) return setError(reqErr || "Upload failed.");
     onDone(data.url);
+  }
+
+  async function uploadHeroSlides(fileList) {
+    const files = Array.from(fileList || []);
+    if (files.length === 0) return;
+    setUploadingKey("hero-slides");
+    setError("");
+    const added = [];
+    for (const file of files) {
+      const fd = new FormData();
+      fd.append("file", file);
+      const isVid = String(file.type || "").startsWith("video/");
+      const { ok, data, error: reqErr } = await fetchJson("/api/upload", {
+        method: "POST",
+        body: fd,
+        timeoutMs: isVid ? 90_000 : 30_000,
+      });
+      if (!ok) {
+        setError(reqErr || "Upload failed.");
+        break;
+      }
+      if (data?.url) added.push(data.url);
+    }
+    setUploadingKey("");
+    if (added.length > 0) {
+      setContent((prev) => ({
+        ...prev,
+        hero: {
+          ...prev.hero,
+          images: [...new Set([...(Array.isArray(prev.hero?.images) ? prev.hero.images : []), ...added])],
+        },
+      }));
+    }
   }
 
   async function save(e) {
@@ -431,12 +471,153 @@ export default function AdminCustomizerClient({
               <textarea className="textarea" rows={3} value={content.hero.subtitle} onChange={(e) => updateSection("hero", "subtitle", e.target.value)} />
             </div>
             <ImageField
-              label="Hero background image"
+              label="Hero background image (Slide 1)"
               value={content.hero.image}
               onChange={(url) => updateSection("hero", "image", url)}
               uploading={uploadingKey === "hero"}
               onUpload={(e) => uploadPhoto(e.target.files?.[0], (url) => updateSection("hero", "image", url), "hero")}
             />
+
+            <div className="field full" style={{ borderTop: "1px solid var(--line)", paddingTop: "0.9rem", display: "grid", gap: "0.65rem" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+                <div>
+                  <strong style={{ fontSize: "0.92rem" }}>
+                    Extra Hero Slideshow Photos / Videos ({(content.hero.images || []).length})
+                  </strong>
+                  <div className="muted" style={{ fontSize: "0.8rem" }}>
+                    Add 1 or more extra photos here — the main Hero banner will smoothly cross-fade &amp; float between them automatically.
+                  </div>
+                </div>
+                <label className="btn btn-ghost btn-sm" style={{ cursor: "pointer" }}>
+                  {uploadingKey === "hero-slides" ? "Uploading…" : "+ Upload Slides"}
+                  <input
+                    id="cz-hero-slides-upload"
+                    type="file"
+                    multiple
+                    accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"
+                    style={{ display: "none" }}
+                    disabled={uploadingKey === "hero-slides"}
+                    onChange={(e) => {
+                      uploadHeroSlides(e.target.files);
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+              </div>
+
+              {Array.isArray(content.hero.images) && content.hero.images.length > 0 && (
+                <div style={{ display: "flex", gap: "0.55rem", flexWrap: "wrap" }}>
+                  {content.hero.images.map((url, sIdx) => (
+                    <div key={`${url}-${sIdx}`} style={{ position: "relative" }}>
+                      {isVideoMediaUrl(url) ? (
+                        <video
+                          src={url}
+                          muted
+                          playsInline
+                          style={{ width: 84, height: 58, objectFit: "cover", borderRadius: 6, border: "1px solid var(--line)", background: "#111" }}
+                        />
+                      ) : (
+                        <img
+                          src={optimizeImageUrl(url, 220)}
+                          alt={`Hero slide ${sIdx + 2}`}
+                          style={{ width: 84, height: 58, objectFit: "cover", borderRadius: 6, border: "1px solid var(--line)" }}
+                        />
+                      )}
+                      <span
+                        style={{
+                          position: "absolute",
+                          left: 4,
+                          bottom: 4,
+                          padding: "1px 5px",
+                          borderRadius: 4,
+                          background: "rgba(15,13,11,0.75)",
+                          color: "#fff",
+                          fontSize: "0.66rem",
+                          fontWeight: 700,
+                        }}
+                      >
+                        #{sIdx + 2}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`Remove slide ${sIdx + 2}`}
+                        onClick={() =>
+                          updateSection(
+                            "hero",
+                            "images",
+                            content.hero.images.filter((_, i) => i !== sIdx)
+                          )
+                        }
+                        style={{
+                          position: "absolute",
+                          top: -6,
+                          right: -6,
+                          width: 20,
+                          height: 20,
+                          borderRadius: "50%",
+                          border: "none",
+                          background: "var(--danger)",
+                          color: "#fff",
+                          cursor: "pointer",
+                          fontSize: 12,
+                        }}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }}>
+                <input
+                  className="input"
+                  style={{ flex: 1, minWidth: 200 }}
+                  placeholder="Or paste extra slide photo / MP4 URL (e.g. /images/console_stand.jpg)"
+                  value={newHeroSlideUrl}
+                  onChange={(e) => setNewHeroSlideUrl(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => {
+                    const clean = newHeroSlideUrl.trim();
+                    if (!clean) return;
+                    updateSection("hero", "images", [...new Set([...(content.hero.images || []), clean])]);
+                    setNewHeroSlideUrl("");
+                  }}
+                >
+                  Add slide
+                </button>
+              </div>
+
+              <div style={{ display: "flex", gap: "1.25rem", alignItems: "center", flexWrap: "wrap" }}>
+                <label className="checkbox">
+                  <input
+                    id="cz-hero-autorotate"
+                    type="checkbox"
+                    checked={content.hero.autoRotate !== false}
+                    onChange={(e) => updateSection("hero", "autoRotate", e.target.checked)}
+                  />
+                  Auto-switch hero slides with floating animation
+                </label>
+                <label style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", fontSize: "0.86rem" }}>
+                  <span className="muted">Switch every:</span>
+                  <select
+                    id="cz-hero-interval"
+                    className="select inline-select"
+                    value={String(content.hero.intervalSeconds || 5)}
+                    onChange={(e) => updateSection("hero", "intervalSeconds", Number(e.target.value))}
+                  >
+                    <option value="3">3 seconds</option>
+                    <option value="4">4 seconds</option>
+                    <option value="5">5 seconds</option>
+                    <option value="7">7 seconds</option>
+                    <option value="10">10 seconds</option>
+                  </select>
+                </label>
+              </div>
+            </div>
             <div className="field">
               <label>Primary button text</label>
               <input className="input" value={content.hero.primaryCtaText} onChange={(e) => updateSection("hero", "primaryCtaText", e.target.value)} />
