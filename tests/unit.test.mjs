@@ -1272,3 +1272,21 @@ describe("Unit 30: Home Page Horizontal Sub-Category Filter Above Products", () 
     );
   });
 });
+
+describe("Unit 31: Admin Page Customizer — Login & Register Controls", () => {
+  it("merges custom login/register photos & quotes cleanly and exposes the Login & Register tab", () => {
+    const merged = mergeSiteContent({
+      authPages: {
+        loginImage: "https://res.cloudinary.com/demo/image/upload/v1/login-art.jpg",
+        loginQuote: "Crafted in steel for modern homes.",
+      },
+    });
+    assert.equal(merged.authPages.loginImage, "https://res.cloudinary.com/demo/image/upload/v1/login-art.jpg");
+    assert.equal(merged.authPages.loginQuote, "Crafted in steel for modern homes.");
+    // Sibling register defaults remain intact
+    assert.equal(merged.authPages.registerImage, DEFAULT_SITE_CONTENT.authPages.registerImage);
+
+    const customizer = fs.readFileSync(path.resolve(process.cwd(), "components/AdminCustomizerClient.js"), "utf8");
+    assert.ok(customizer.includes('label: "Login & Register"') && customizer.includes('tab === "auth"'));
+  });
+});

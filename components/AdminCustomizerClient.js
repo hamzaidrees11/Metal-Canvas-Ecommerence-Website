@@ -12,6 +12,7 @@ const TABS = [
   { id: "workshop", label: "Trust Bar & Workshop" },
   { id: "sections", label: "Sections & Bottom CTA" },
   { id: "about", label: "About & Footer" },
+  { id: "auth", label: "Login & Register" },
 ];
 
 function ImageField({ label, value, onChange, uploading, onUpload }) {
@@ -594,6 +595,100 @@ export default function AdminCustomizerClient({ initialContent }) {
             <div className="field full">
               <label>Footer copyright suffix</label>
               <input className="input" value={content.footer.copyrightNote} onChange={(e) => updateSection("footer", "copyrightNote", e.target.value)} />
+            </div>
+          </div>
+        </section>
+      )}
+
+      {tab === "auth" && (
+        <section className="panel" style={{ display: "grid", gap: "1.25rem" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+            <h2 style={{ fontSize: "1.25rem", margin: 0 }}>Login &amp; Register Pages</h2>
+            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+              <Link href="/login" target="_blank" className="btn btn-ghost btn-sm">
+                Preview /login ↗
+              </Link>
+              <Link href="/register" target="_blank" className="btn btn-ghost btn-sm">
+                Preview /register ↗
+              </Link>
+            </div>
+          </div>
+
+          <div className="form-grid">
+            <div className="field full">
+              <strong style={{ fontSize: "0.95rem" }}>Login Page (/login)</strong>
+            </div>
+            <ImageField
+              label="Login page side photo"
+              value={content.authPages?.loginImage}
+              onChange={(url) => updateSection("authPages", "loginImage", url)}
+              uploading={uploadingKey === "auth-login"}
+              onUpload={(e) =>
+                uploadPhoto(e.target.files?.[0], (url) => updateSection("authPages", "loginImage", url), "auth-login")
+              }
+            />
+            <div className="field full">
+              <label>Login page quote (shown over the photo)</label>
+              <textarea
+                className="textarea"
+                rows={2}
+                value={content.authPages?.loginQuote || ""}
+                onChange={(e) => updateSection("authPages", "loginQuote", e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label>Login form eyebrow</label>
+              <input
+                className="input"
+                value={content.authPages?.loginEyebrow || ""}
+                onChange={(e) => updateSection("authPages", "loginEyebrow", e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label>Login form heading</label>
+              <input
+                className="input"
+                value={content.authPages?.loginHeading || ""}
+                onChange={(e) => updateSection("authPages", "loginHeading", e.target.value)}
+              />
+            </div>
+
+            <div className="field full" style={{ borderTop: "1px solid var(--line)", paddingTop: "0.85rem" }}>
+              <strong style={{ fontSize: "0.95rem" }}>Register Page (/register)</strong>
+            </div>
+            <ImageField
+              label="Register page side photo"
+              value={content.authPages?.registerImage}
+              onChange={(url) => updateSection("authPages", "registerImage", url)}
+              uploading={uploadingKey === "auth-register"}
+              onUpload={(e) =>
+                uploadPhoto(e.target.files?.[0], (url) => updateSection("authPages", "registerImage", url), "auth-register")
+              }
+            />
+            <div className="field full">
+              <label>Register page quote (shown over the photo)</label>
+              <textarea
+                className="textarea"
+                rows={2}
+                value={content.authPages?.registerQuote || ""}
+                onChange={(e) => updateSection("authPages", "registerQuote", e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label>Register form eyebrow</label>
+              <input
+                className="input"
+                value={content.authPages?.registerEyebrow || ""}
+                onChange={(e) => updateSection("authPages", "registerEyebrow", e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label>Register form heading</label>
+              <input
+                className="input"
+                value={content.authPages?.registerHeading || ""}
+                onChange={(e) => updateSection("authPages", "registerHeading", e.target.value)}
+              />
             </div>
           </div>
         </section>

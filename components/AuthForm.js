@@ -5,7 +5,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { fetchJson } from "@/lib/fetch-safe";
 
-export default function AuthForm({ mode, next = "/", initialEmail = "", justVerified = false }) {
+export default function AuthForm({
+  mode,
+  next = "/",
+  initialEmail = "",
+  justVerified = false,
+  customEyebrow = "",
+  customHeading = "",
+}) {
   const isRegister = mode === "register";
   const router = useRouter();
   const [form, setForm] = useState({ name: "", email: initialEmail || "", phone: "", password: "" });
@@ -194,8 +201,12 @@ export default function AuthForm({ mode, next = "/", initialEmail = "", justVeri
   return (
     <form className="auth-card" onSubmit={submitDetails}>
       <div>
-        <span className="eyebrow">{isRegister ? "Step 1 of 2 · New customer" : "Welcome back"}</span>
-        <h1 style={{ marginTop: "0.4rem" }}>{isRegister ? "Create an account" : "Log in"}</h1>
+        <span className="eyebrow">
+          {customEyebrow || (isRegister ? "Step 1 of 2 · New customer" : "Welcome back")}
+        </span>
+        <h1 style={{ marginTop: "0.4rem" }}>
+          {customHeading || (isRegister ? "Create an account" : "Log in")}
+        </h1>
       </div>
 
       {!isRegister && justVerified && (
