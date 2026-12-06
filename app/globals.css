@@ -1282,10 +1282,12 @@ p {
   border: 1px solid var(--line-strong);
   background: var(--surface);
   color: var(--ink-2);
+  font: inherit;
   font-size: 0.86rem;
   font-weight: 600;
   white-space: nowrap;
   flex-shrink: 0;
+  cursor: pointer;
   transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
 

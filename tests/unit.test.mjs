@@ -1256,3 +1256,19 @@ describe("Unit 29: Email OTP Registration Verification & Post-Login Home Redirec
     assert.ok(authForm.includes('next = "/"') && authForm.includes('id="auth-otp"'), "AuthForm must include OTP step and default post-login redirect to '/'");
   });
 });
+
+describe("Unit 30: Home Page Horizontal Sub-Category Filter Above Products", () => {
+  it("removes the separate Ready Made sub-category card grid and renders horizontal filter pills directly above products", () => {
+    const homePage = fs.readFileSync(path.resolve(process.cwd(), "app/page.js"), "utf8");
+    const homeCatalog = fs.readFileSync(path.resolve(process.cwd(), "components/HomeCatalogSection.js"), "utf8");
+
+    assert.ok(!homePage.includes("cat-grid"), "Home page must not render the separate cat-grid sub-category cards section");
+    assert.ok(homePage.includes("HomeCatalogSection"), "Home page must render HomeCatalogSection right after the two main categories");
+    assert.ok(
+      homeCatalog.includes('id="home-subcat-bar"') &&
+        homeCatalog.includes('className="shop-cat-bar"') &&
+        homeCatalog.includes('id="home-cat-all"'),
+      "HomeCatalogSection must render horizontal sub-category filter pills directly above the product grid"
+    );
+  });
+});

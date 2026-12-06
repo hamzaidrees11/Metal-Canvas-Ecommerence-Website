@@ -4,7 +4,7 @@ import { findProducts, getCategoryTree } from "@/lib/catalog";
 import { getStoreSettings } from "@/lib/settings";
 import { getSiteContent } from "@/lib/site-content";
 import { optimizeImageUrl } from "@/lib/store";
-import ProductCard from "@/components/ProductCard";
+import HomeCatalogSection from "@/components/HomeCatalogSection";
 import { ArrowIcon, CashIcon, ShieldIcon, SparkIcon, TruckIcon } from "@/components/Icons";
 
 export const dynamic = "force-dynamic";
@@ -12,8 +12,8 @@ export const dynamic = "force-dynamic";
 const TRUST_ICONS = [SparkIcon, TruckIcon, CashIcon, ShieldIcon];
 
 export default async function HomePage() {
-  const [featured, { roots }, settings, content, reviews] = await Promise.all([
-    findProducts({ featured: true }),
+  const [allProducts, { roots }, settings, content, reviews] = await Promise.all([
+    findProducts({ sort: "newest" }),
     getCategoryTree(),
     getStoreSettings(),
     getSiteContent(),
@@ -27,6 +27,37 @@ export default async function HomePage() {
 
   const readyRoot = roots.find((r) => r.slug === "ready-made") || roots[0];
   const showcaseCats = readyRoot?.children?.length ? readyRoot.children : roots;
+
+  // Sort featured designs first while keeping every active product available for sub-category filtering
+  const sortedProducts = [...allProducts].sort((a, b) => Number(b.featured) - Number(a.featured));
+  const serializableProducts = sortedProducts.map((p) => ({
+    id: p.id,
+    slug: p.slug,
+    name: p.name,
+    price: p.price,
+    comparePrice: p.comparePrice,
+    image: p.image,
+    images: p.images,
+    variants: p.variants,
+    stock: p.stock,
+    customizable: p.customizable,
+    category: p.category
+      ? {
+          id: p.category.id,
+          name: p.category.name,
+          slug: p.category.slug,
+          parentSlug: p.category.parent?.slug || null,
+        }
+      : null,
+    reviews: Array.isArray(p.reviews) ? p.reviews.map((r) => ({ rating: r.rating })) : [],
+  }));
+
+  const serializableSubCats = showcaseCats.map((c) => ({
+    id: c.id,
+    name: c.name,
+    slug: c.slug,
+    count: c._count?.products ?? 0,
+  }));
 
   return (
     <>
@@ -146,54 +177,14 @@ export default async function HomePage() {
         </section>
       )}
 
-      {content.categoriesSection.show && showcaseCats.length > 0 && (
-        <section className="section" style={{ paddingTop: content.dualShowcase.show ? 0 : undefined }}>
-          <div className="container">
-            <div className="section-head">
-              <div>
-                <span className="eyebrow">{content.categoriesSection.eyebrow}</span>
-                <h2>{content.categoriesSection.heading}</h2>
-              </div>
-              <Link href="/shop?category=ready-made" className="link">
-                View all Ready Made
-              </Link>
-            </div>
-            <div className="cat-grid">
-              {showcaseCats.map((c) => (
-                <Link key={c.id} href={`/shop?category=${c.slug}`} className="cat-card" id={`cat-${c.slug}`}>
-                  <img src={c.image || "/images/metal_shelf.jpg"} alt="" loading="lazy" />
-                  <div className="cat-card-body">
-                    <h3>{c.name}</h3>
-                    <span>
-                      {c._count.products} {c._count.products === 1 ? "design" : "designs"}
-                    </span>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
-
-      {content.bestsellersSection.show && featured.length > 0 && (
-        <section className="section" style={{ paddingTop: 0 }}>
-          <div className="container">
-            <div className="section-head">
-              <div>
-                <span className="eyebrow">{content.bestsellersSection.eyebrow}</span>
-                <h2>{content.bestsellersSection.heading}</h2>
-              </div>
-              <Link href="/shop" className="link">
-                See full catalog
-              </Link>
-            </div>
-            <div className="product-grid">
-              {featured.map((p) => (
-                <ProductCard key={p.id} product={p} />
-              ))}
-            </div>
-          </div>
-        </section>
+      {(content.bestsellersSection.show || content.categoriesSection.show) && serializableProducts.length > 0 && (
+        <HomeCatalogSection
+          eyebrow={content.bestsellersSection.eyebrow}
+          heading={content.bestsellersSection.heading}
+          subCategories={content.categoriesSection.show ? serializableSubCats : []}
+          products={serializableProducts}
+          noTopPadding={Boolean(content.dualShowcase.show)}
+        />
       )}
 
       {content.workshopSection.show && (
