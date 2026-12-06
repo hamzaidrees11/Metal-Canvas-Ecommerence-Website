@@ -1157,3 +1157,17 @@ describe("Unit 27: Admin Sales Date Filter & Multi-Page PDF Report Generator", (
     assert.ok(emptyPdf.toString("latin1").startsWith("%PDF-1.4\n"));
   });
 });
+
+describe("Unit 28: Full Uncropped Product Image Framing Guard", () => {
+  it("uses object-fit: contain on PDP gallery, thumbnails, and product cards so product photos never crop/zoom in", () => {
+    const css = fs.readFileSync(path.resolve(process.cwd(), "app/globals.css"), "utf8");
+    const pdpImgBlock = /\.pdp-media\s+img\s*\{[\s\S]*?\}/.exec(css)?.[0] || "";
+    const cardImgBlock = /\.product-media\s+img\s*\{[\s\S]*?\}/.exec(css)?.[0] || "";
+    const thumbImgBlock = /\.pdp-thumb\s+img\s*\{[\s\S]*?\}/.exec(css)?.[0] || "";
+
+    assert.ok(pdpImgBlock.includes("object-fit: contain"), ".pdp-media img must use object-fit: contain");
+    assert.ok(!pdpImgBlock.includes("object-fit: cover"), ".pdp-media img must NOT crop with object-fit: cover");
+    assert.ok(cardImgBlock.includes("object-fit: contain"), ".product-media img must use object-fit: contain");
+    assert.ok(thumbImgBlock.includes("object-fit: contain"), ".pdp-thumb img must use object-fit: contain");
+  });
+});

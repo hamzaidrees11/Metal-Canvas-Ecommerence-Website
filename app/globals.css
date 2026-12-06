@@ -838,26 +838,32 @@ p {
   position: relative;
   aspect-ratio: 1;
   overflow: hidden;
-  background: var(--surface-2);
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .product-media img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  transition: transform 0.8s var(--ease);
+  object-fit: contain;
+  object-position: center;
+  display: block;
+  transition: transform 0.6s var(--ease);
 }
 
 .product-media img.product-media-secondary {
   position: absolute;
   inset: 0;
   opacity: 0;
+  background: var(--surface);
   pointer-events: none;
-  transition: opacity 0.35s var(--ease), transform 0.8s var(--ease);
+  transition: opacity 0.35s var(--ease), transform 0.6s var(--ease);
 }
 
 .product-card:hover .product-media img {
-  transform: scale(1.05);
+  transform: scale(1.03);
 }
 
 .product-card:hover .product-media img.product-media-secondary {
@@ -1425,17 +1431,23 @@ p {
   position: relative;
   border-radius: var(--radius-lg);
   overflow: hidden;
-  background: var(--surface-2);
-  aspect-ratio: 1;
-  max-height: min(62vh, 540px);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  aspect-ratio: 1 / 1;
+  max-height: min(68vh, 560px);
   width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   box-shadow: var(--shadow);
 }
 
 .pdp-media img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  object-position: center;
+  display: block;
 }
 
 .crumbs {
@@ -2473,7 +2485,9 @@ p {
 .pdp-thumb img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  object-position: center;
+  display: block;
 }
 
 .variant-group {
@@ -2531,7 +2545,8 @@ p {
   width: 34px;
   height: 34px;
   border-radius: 6px;
-  object-fit: cover;
+  object-fit: contain;
+  background: var(--surface);
   border: 1px solid var(--line);
   flex-shrink: 0;
 }
@@ -3614,7 +3629,7 @@ p {
   }
 
   .pdp-media {
-    max-height: min(56vh, 420px);
+    max-height: min(62vh, 440px);
   }
 
   .buy-row {
