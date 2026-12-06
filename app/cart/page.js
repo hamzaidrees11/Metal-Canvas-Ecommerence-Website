@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useCart } from "@/components/CartProvider";
-import { formatPKR } from "@/lib/store";
+import { formatPKR, optimizeImageUrl } from "@/lib/store";
 
 export default function CartPage() {
   const { items, ready, subtotal, shipping, shippingThreshold, total, update, remove, syncWithServer } = useCart();
@@ -57,7 +57,7 @@ export default function CartPage() {
             {items.map((i) => (
               <div className="cart-line" key={i.key}>
                 <Link href={`/product/${i.slug}`}>
-                  <img src={i.image} alt={i.name} />
+                  <img src={optimizeImageUrl(i.image, 240)} alt={i.name} loading="lazy" decoding="async" />
                 </Link>
                 <div>
                   <h3>

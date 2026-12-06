@@ -42,7 +42,6 @@ export default function ProductDetailClient({
   const [activeIdx, setActiveIdx] = useState(0);
   const [selectedPhotoIdx, setSelectedPhotoIdx] = useState(0);
   const [autoPlay, setAutoPlay] = useState(photoIndices.length > 1);
-  const [galleryHovered, setGalleryHovered] = useState(false);
   const [videoPlaying, setVideoPlaying] = useState(false);
   const activeImage = gallery[activeIdx] || gallery[0] || product.image;
   const activeIsVideo = isVideoMediaUrl(activeImage);
@@ -50,23 +49,21 @@ export default function ProductDetailClient({
 
   const photoKey = photoIndices.join(",");
 
+  // Chained setTimeout advances product photos reliably without stalling on mouse hover or OS reduced-motion
   useEffect(() => {
     const indices = photoKey ? photoKey.split(",").map(Number) : [];
-    if (!autoPlay || galleryHovered || activeIsVideo || videoPlaying || indices.length <= 1) return;
-    if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
-      return;
-    }
-    const timer = window.setInterval(() => {
+    if (!autoPlay || activeIsVideo || videoPlaying || indices.length <= 1) return;
+    const timer = window.setTimeout(() => {
       setActiveIdx((cur) => {
         const pos = indices.indexOf(cur);
         const nextPos = pos >= 0 ? (pos + 1) % indices.length : 0;
         return indices[nextPos];
       });
-    }, 4200);
-    return () => window.clearInterval(timer);
-  }, [autoPlay, galleryHovered, activeIsVideo, videoPlaying, photoKey]);
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [activeIdx, autoPlay, activeIsVideo, videoPlaying, photoKey]);
 
-  function selectGalleryIndex(nextIdx, { pauseAuto = true } = {}) {
+  function selectGalleryIndex(nextIdx, { pauseAuto = false } = {}) {
     if (pauseAuto) setAutoPlay(false);
     setActiveIdx(nextIdx);
     const chosen = gallery[nextIdx];
@@ -77,11 +74,11 @@ export default function ProductDetailClient({
   }
 
   function goPrev() {
-    selectGalleryIndex((activeIdx - 1 + gallery.length) % gallery.length, { pauseAuto: true });
+    selectGalleryIndex((activeIdx - 1 + gallery.length) % gallery.length, { pauseAuto: false });
   }
 
   function goNext() {
-    selectGalleryIndex((activeIdx + 1) % gallery.length, { pauseAuto: true });
+    selectGalleryIndex((activeIdx + 1) % gallery.length, { pauseAuto: false });
   }
 
   function handleTouchStart(e) {
@@ -328,8 +325,6 @@ export default function ProductDetailClient({
       <div className="pdp-gallery">
         <div
           className="pdp-media"
-          onMouseEnter={() => setGalleryHovered(true)}
-          onMouseLeave={() => setGalleryHovered(false)}
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
           onKeyDown={(e) => {
@@ -415,7 +410,7 @@ export default function ProductDetailClient({
                   key={`${src}-${i}`}
                   type="button"
                   className={`pdp-thumb ${activeIdx === i ? "active" : ""} ${isVid ? "pdp-thumb-video" : ""}`}
-                  onClick={() => selectGalleryIndex(i, { pauseAuto: true })}
+                  onClick={() => selectGalleryIndex(i, { pauseAuto: isVid })}
                   aria-label={isVid ? `Play product video ${i + 1}` : `View photo ${i + 1} of ${gallery.length}`}
                   aria-current={activeIdx === i ? "true" : undefined}
                 >

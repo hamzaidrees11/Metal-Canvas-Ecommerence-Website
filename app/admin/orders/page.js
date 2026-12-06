@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
-import { ORDER_STATUSES, formatPKR, paymentLabel } from "@/lib/store";
+import { ORDER_STATUSES, formatPKR, optimizeImageUrl, paymentLabel } from "@/lib/store";
 import { buildOrderFilterWhere, summarizeSalesOrders } from "@/lib/sales-report";
 import OrderStatusControls from "@/components/OrderStatusControls";
 import AdminSalesFilter from "@/components/AdminSalesFilter";
@@ -203,7 +203,7 @@ export default async function AdminOrdersPage({ searchParams }) {
                 {o.items.map((it) => (
                   <div className="mini-line" key={it.id}>
                     <div className="thumb">
-                      <img src={it.image} alt="" />
+                      <img src={optimizeImageUrl(it.image, 120)} alt="" loading="lazy" decoding="async" />
                       <b>{it.quantity}</b>
                     </div>
                     <span>

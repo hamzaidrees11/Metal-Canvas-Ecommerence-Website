@@ -5,6 +5,7 @@ import { normalizePakPhone, parseProductVariants } from "@/lib/store";
 import { getStoreSettings } from "@/lib/settings";
 import { sendOrderCancelledEmail } from "@/lib/email";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { CACHE_TAGS, invalidateCacheTags } from "@/lib/cache";
 
 // POST /api/orders/cancel -> Customer self-cancellation for PENDING orders (auto-restocks inventory)
 export async function POST(request) {
@@ -70,6 +71,8 @@ export async function POST(request) {
       include: { items: true },
     });
   });
+
+  invalidateCacheTags(CACHE_TAGS.PRODUCTS);
 
   const settings = await getStoreSettings();
   sendOrderCancelledEmail(updated, true, settings).catch(() => null);

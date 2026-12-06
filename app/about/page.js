@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getSiteContent } from "@/lib/site-content";
 import { buildBreadcrumbLd, getCanonicalBase } from "@/lib/seo";
+import { optimizeImageUrl } from "@/lib/store";
 import JsonLd from "@/components/JsonLd";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +36,12 @@ export default async function AboutPage() {
 
       <div className="split" style={{ marginBottom: "3rem" }}>
         <div className="split-media">
-          <img src={a.image || "/images/custom_craft.jpg"} alt="Metal Canvas artisan craft studio" />
+          <img
+            src={optimizeImageUrl(a.image || "/images/custom_craft.jpg", 960)}
+            alt="Metal Canvas artisan craft studio"
+            fetchPriority="high"
+            decoding="async"
+          />
         </div>
         <div className="prose" style={{ paddingBottom: 0 }}>
           <h2>{a.section1Title}</h2>

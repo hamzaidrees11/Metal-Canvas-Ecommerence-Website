@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { formatPKR, optimizeImageUrl, parseProductImages, parseProductVariants, parseProductVideos } from "@/lib/store";
+import { formatPKR, parseProductImages, parseProductVariants, parseProductVideos } from "@/lib/store";
 import AddToCartButton from "./AddToCartButton";
+import ProductCardMedia from "./ProductCardMedia";
 import WishlistButton from "./WishlistButton";
 
-export default function ProductCard({ product }) {
+export default function ProductCard({ product, priority = false }) {
   const allImages = parseProductImages(product);
   const allVideos = parseProductVideos(product);
   const primaryImage = allImages[0] || product.image;
@@ -21,19 +22,13 @@ export default function ProductCard({ product }) {
   return (
     <article className="product-card">
       <div className="product-media">
-        <Link href={`/product/${product.slug}`}>
-          <img src={optimizeImageUrl(primaryImage, 640)} alt={product.name} loading="lazy" decoding="async" />
-          {secondaryImage && (
-            <img
-              className="product-media-secondary"
-              src={optimizeImageUrl(secondaryImage, 640)}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              aria-hidden="true"
-            />
-          )}
-        </Link>
+        <ProductCardMedia
+          slug={product.slug}
+          name={product.name}
+          primaryImage={primaryImage}
+          secondaryImage={secondaryImage}
+          priority={priority}
+        />
         <div className="product-tags">
           {onSale && <span className="tag tag-sale">−{off}%</span>}
           {product.customizable && <span className="tag">Custom</span>}

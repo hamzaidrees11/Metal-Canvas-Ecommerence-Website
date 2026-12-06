@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { prisma } from "@/lib/prisma";
-import { findProducts, getCategoryTree } from "@/lib/catalog";
+import { findHomeCatalog, findHomeReviews, getCategoryTree } from "@/lib/catalog";
 import { getStoreSettings } from "@/lib/settings";
 import { getSiteContent } from "@/lib/site-content";
+import { optimizeImageUrl } from "@/lib/store";
 import HomeCatalogSection from "@/components/HomeCatalogSection";
 import HeroShowcase from "@/components/HeroShowcase";
 import { ArrowIcon, CashIcon, ShieldIcon, SparkIcon, TruckIcon } from "@/components/Icons";
@@ -12,45 +12,16 @@ export const dynamic = "force-dynamic";
 const TRUST_ICONS = [SparkIcon, TruckIcon, CashIcon, ShieldIcon];
 
 export default async function HomePage() {
-  const [allProducts, { roots }, settings, content, reviews] = await Promise.all([
-    findProducts({ sort: "newest" }),
+  const [serializableProducts, { roots }, settings, content, reviews] = await Promise.all([
+    findHomeCatalog(),
     getCategoryTree(),
     getStoreSettings(),
     getSiteContent(),
-    prisma.review.findMany({
-      where: { approved: true, rating: { gte: 4 } },
-      include: { product: { select: { name: true, slug: true } } },
-      orderBy: { createdAt: "desc" },
-      take: 3,
-    }),
+    findHomeReviews(),
   ]);
 
   const readyRoot = roots.find((r) => r.slug === "ready-made") || roots[0];
   const showcaseCats = readyRoot?.children?.length ? readyRoot.children : roots;
-
-  // Sort featured designs first while keeping every active product available for sub-category filtering
-  const sortedProducts = [...allProducts].sort((a, b) => Number(b.featured) - Number(a.featured));
-  const serializableProducts = sortedProducts.map((p) => ({
-    id: p.id,
-    slug: p.slug,
-    name: p.name,
-    price: p.price,
-    comparePrice: p.comparePrice,
-    image: p.image,
-    images: p.images,
-    variants: p.variants,
-    stock: p.stock,
-    customizable: p.customizable,
-    category: p.category
-      ? {
-          id: p.category.id,
-          name: p.category.name,
-          slug: p.category.slug,
-          parentSlug: p.category.parent?.slug || null,
-        }
-      : null,
-    reviews: Array.isArray(p.reviews) ? p.reviews.map((r) => ({ rating: r.rating })) : [],
-  }));
 
   const serializableSubCats = showcaseCats.map((c) => ({
     id: c.id,
@@ -96,7 +67,12 @@ export default async function HomePage() {
             <div className="dual-grid">
               <article className="dual-card">
                 <div className="dual-card-media">
-                  <img src={content.dualShowcase.readyCard.image || "/images/console_stand.jpg"} alt={content.dualShowcase.readyCard.title} loading="lazy" />
+                  <img
+                    src={optimizeImageUrl(content.dualShowcase.readyCard.image || "/images/console_stand.jpg", 900)}
+                    alt={content.dualShowcase.readyCard.title}
+                    loading="lazy"
+                    decoding="async"
+                  />
                 </div>
                 <div className="dual-card-body">
                   <div>
@@ -114,7 +90,12 @@ export default async function HomePage() {
 
               <article className="dual-card dual-card-dark">
                 <div className="dual-card-media">
-                  <img src={content.dualShowcase.customCard.image || "/images/custom_craft.jpg"} alt={content.dualShowcase.customCard.title} loading="lazy" />
+                  <img
+                    src={optimizeImageUrl(content.dualShowcase.customCard.image || "/images/custom_craft.jpg", 900)}
+                    alt={content.dualShowcase.customCard.title}
+                    loading="lazy"
+                    decoding="async"
+                  />
                 </div>
                 <div className="dual-card-body">
                   <div>
@@ -150,7 +131,12 @@ export default async function HomePage() {
         <section className="section steel-section">
           <div className="container split" style={{ position: "relative" }}>
             <div className="split-media">
-              <img src={content.workshopSection.image || "/images/partition_screen.jpg"} alt="Metal Canvas workshop" loading="lazy" />
+              <img
+                src={optimizeImageUrl(content.workshopSection.image || "/images/partition_screen.jpg", 900)}
+                alt="Metal Canvas workshop"
+                loading="lazy"
+                decoding="async"
+              />
             </div>
             <div>
               <span className="eyebrow">{content.workshopSection.eyebrow}</span>

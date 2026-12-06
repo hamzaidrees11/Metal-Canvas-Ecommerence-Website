@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { findProductsPaginated, parseProductInput } from "@/lib/catalog";
+import { CACHE_TAGS, invalidateCacheTags, safeRevalidatePath } from "@/lib/cache";
 import { ok, fail, readJson } from "@/lib/api";
 import { slugify } from "@/lib/store";
 
@@ -33,5 +34,8 @@ export async function POST(request) {
   if (await prisma.product.findUnique({ where: { slug } })) slug = `${slug}-${Date.now().toString(36)}`;
 
   const product = await prisma.product.create({ data: { ...data, slug } });
+  invalidateCacheTags(CACHE_TAGS.PRODUCTS, CACHE_TAGS.CATEGORIES);
+  safeRevalidatePath("/");
+  safeRevalidatePath("/shop");
   return ok({ product }, 201);
 }

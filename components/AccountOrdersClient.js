@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCart } from "./CartProvider";
-import { courierTrackingUrl, formatPKR, paymentLabel } from "@/lib/store";
+import { courierTrackingUrl, formatPKR, optimizeImageUrl, paymentLabel } from "@/lib/store";
 import CustomRequestOnlinePanel from "./CustomRequestOnlinePanel";
 
 export default function AccountOrdersClient({ orders = [], customRequests = [], savedCards = [], settings = {}, userEmail = "" }) {
@@ -115,7 +115,7 @@ export default function AccountOrdersClient({ orders = [], customRequests = [], 
                   {o.items.map((it) => (
                     <div className="mini-line" key={it.id}>
                       <div className="thumb">
-                        <img src={it.image} alt="" />
+                        <img src={optimizeImageUrl(it.image, 160)} alt="" loading="lazy" decoding="async" />
                         <b>{it.quantity}</b>
                       </div>
                       <span>

@@ -2,6 +2,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { getCategoryTree } from "@/lib/catalog";
+import { CACHE_TAGS, invalidateCacheTags } from "@/lib/cache";
 import { ok, fail, readJson } from "@/lib/api";
 import { isSafeMediaUrl, slugify } from "@/lib/store";
 
@@ -48,6 +49,7 @@ export async function POST(request) {
     include: { _count: { select: { products: true } } },
   });
 
+  invalidateCacheTags(CACHE_TAGS.CATEGORIES, CACHE_TAGS.PRODUCTS);
   revalidatePath("/", "layout");
   revalidatePath("/shop");
   revalidatePath("/admin/categories");

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { findProductsPaginated, getCategoryTree } from "@/lib/catalog";
+import { findShopProductsPaginated, getCategoryTree } from "@/lib/catalog";
 import { buildBreadcrumbLd, buildCollectionItemListLd, getCanonicalBase } from "@/lib/seo";
 import ProductCard from "@/components/ProductCard";
 import ShopToolbar from "@/components/ShopToolbar";
@@ -42,7 +42,7 @@ export default async function ShopPage({ searchParams }) {
   const page = Math.max(1, parseInt(sp.page, 10) || 1);
 
   const [result, { roots, all }] = await Promise.all([
-    findProductsPaginated({
+    findShopProductsPaginated({
       q: q || undefined,
       category: category || undefined,
       sort,
@@ -184,8 +184,8 @@ export default async function ShopPage({ searchParams }) {
         {products.length ? (
           <>
             <div className="product-grid">
-              {products.map((p) => (
-                <ProductCard key={p.id} product={p} />
+              {products.map((p, idx) => (
+                <ProductCard key={p.id} product={p} priority={idx < 2} />
               ))}
             </div>
             {totalPages > 1 && (

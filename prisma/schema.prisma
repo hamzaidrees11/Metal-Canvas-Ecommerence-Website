@@ -91,6 +91,7 @@ model Product {
 
   @@index([active, categoryId])
   @@index([active, featured])
+  @@index([active, createdAt])
   @@index([active, price])
   @@index([active, stock])
 }
@@ -124,6 +125,7 @@ model Review {
 
   @@index([productId, approved, createdAt])
   @@index([productId, userId])
+  @@index([approved, rating, createdAt])
 }
 
 model Coupon {

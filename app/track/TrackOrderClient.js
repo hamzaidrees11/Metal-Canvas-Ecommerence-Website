@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { courierTrackingUrl, formatPKR, paymentLabel } from "@/lib/store";
+import { courierTrackingUrl, formatPKR, optimizeImageUrl, paymentLabel } from "@/lib/store";
 import CustomRequestOnlinePanel from "@/components/CustomRequestOnlinePanel";
 
 const ORDER_STEPS = [
@@ -181,7 +181,7 @@ export default function TrackOrderClient({
             {order.items.map((it) => (
               <div className="mini-line" key={it.id}>
                 <div className="thumb">
-                  <img src={it.image} alt="" />
+                  <img src={optimizeImageUrl(it.image, 160)} alt="" loading="lazy" decoding="async" />
                   <b>{it.quantity}</b>
                 </div>
                 <span>

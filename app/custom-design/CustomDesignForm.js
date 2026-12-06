@@ -234,6 +234,8 @@ export default function CustomDesignForm({ user, initialType = "" }) {
           <img
             src="/images/custom_craft.jpg"
             alt="Custom metalwork on our Lahore studio workbench"
+            loading="lazy"
+            decoding="async"
             style={{ width: "100%", borderRadius: "var(--radius-sm)", aspectRatio: "4 / 3", objectFit: "cover" }}
           />
           <h3 style={{ margin: 0, fontSize: "1.2rem" }}>100% Online Custom Process</h3>

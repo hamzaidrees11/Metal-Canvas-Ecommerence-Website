@@ -4,6 +4,7 @@ import { ok, fail, readJson } from "@/lib/api";
 import { ORDER_STATUSES, parseProductVariants } from "@/lib/store";
 import { getStoreSettings } from "@/lib/settings";
 import { sendOrderStatusEmail } from "@/lib/email";
+import { CACHE_TAGS, invalidateCacheTags } from "@/lib/cache";
 
 const PAYMENT_STATUSES = ["UNPAID", "PENDING_VERIFICATION", "PAID"];
 
@@ -69,6 +70,10 @@ export async function PATCH(request, ctx) {
         include: { items: true },
       });
     });
+
+    if (status && status !== order.status && (status === "CANCELLED" || order.status === "CANCELLED")) {
+      invalidateCacheTags(CACHE_TAGS.PRODUCTS);
+    }
 
     if ((status && status !== order.status) || (trackingNo && trackingNo !== order.trackingNo)) {
       const settings = await getStoreSettings();

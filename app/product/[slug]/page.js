@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { findRelatedProducts, getProductBySlug } from "@/lib/catalog";
 import { getCurrentUser } from "@/lib/auth";
 import { getStoreSettings } from "@/lib/settings";
 import { getReviewEligibility } from "@/lib/reviews";
@@ -14,13 +15,7 @@ import JsonLd from "@/components/JsonLd";
 export const dynamic = "force-dynamic";
 
 async function getProduct(slug) {
-  return prisma.product.findFirst({
-    where: { slug, active: true },
-    include: {
-      category: { include: { parent: true } },
-      reviews: { where: { approved: true }, orderBy: { createdAt: "desc" } },
-    },
-  });
+  return getProductBySlug(slug);
 }
 
 export async function generateMetadata({ params }) {
@@ -58,14 +53,7 @@ export default async function ProductPage({ params }) {
   if (!product) notFound();
 
   const [related, savedCards, reviewEligibility] = await Promise.all([
-    prisma.product.findMany({
-      where: { categoryId: product.categoryId, active: true, NOT: { id: product.id } },
-      include: {
-        category: true,
-        reviews: { where: { approved: true }, select: { rating: true } },
-      },
-      take: 4,
-    }),
+    findRelatedProducts(product.categoryId, product.id),
     user
       ? prisma.savedCard.findMany({
           where: { userId: user.id },
@@ -170,7 +158,7 @@ export default async function ProductPage({ params }) {
           rating: r.rating,
           comment: r.comment,
           verifiedPurchase: r.verifiedPurchase !== false,
-          createdAt: r.createdAt.toISOString(),
+          createdAt: new Date(r.createdAt).toISOString(),
         }))}
         user={user ? { name: user.name, city: user.city || "" } : null}
         eligibility={{

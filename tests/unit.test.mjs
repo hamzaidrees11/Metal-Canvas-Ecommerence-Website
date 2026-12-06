@@ -1446,8 +1446,81 @@ describe("Unit 34: Product Videos & Animated Floating Hero/Product Slideshow", (
     const heroComp = fs.readFileSync(path.resolve(process.cwd(), "components/HeroShowcase.js"), "utf8");
     const pdpComp = fs.readFileSync(path.resolve(process.cwd(), "components/ProductDetailClient.js"), "utf8");
     const prodForm = fs.readFileSync(path.resolve(process.cwd(), "components/ProductForm.js"), "utf8");
-    assert.ok(heroComp.includes("hero-float-anim") && heroComp.includes("hero-dots"), "HeroShowcase must provide floating slideshow & dots");
-    assert.ok(pdpComp.includes("<video") && pdpComp.includes('id="pdp-autoplay-toggle"'), "ProductDetailClient must render video player & auto-slide toggle");
+    assert.ok(
+      heroComp.includes("hero-float-anim") &&
+        heroComp.includes("hero-dots") &&
+        heroComp.includes("window.setTimeout") &&
+        !heroComp.includes("onMouseEnter") &&
+        !heroComp.includes("prefers-reduced-motion"),
+      "HeroShowcase must run a reliable chained timeout slideshow that does not stall on hover or OS reduced-motion"
+    );
+    assert.ok(
+      pdpComp.includes("<video") &&
+        pdpComp.includes('id="pdp-autoplay-toggle"') &&
+        pdpComp.includes("window.setTimeout") &&
+        !pdpComp.includes("prefers-reduced-motion"),
+      "ProductDetailClient must render video player & reliable auto-slide photo timer"
+    );
     assert.ok(prodForm.includes('id="pf-gallery-videos"'), "ProductForm must provide admin product video upload");
+  });
+});
+
+describe("Unit 35: Performance, Server Caching, Image Budgets & GPU Paint Guard", () => {
+  it("keeps all local studio images compressed below 250 KB each and total under 2.2 MB", () => {
+    const imgDir = path.resolve(process.cwd(), "public/images");
+    const files = fs.readdirSync(imgDir).filter((f) => /\.jpe?g$/i.test(f));
+    assert.ok(files.length >= 13, "Expected all 13 studio images in public/images");
+    let totalBytes = 0;
+    for (const file of files) {
+      const size = fs.statSync(path.join(imgDir, file)).size;
+      totalBytes += size;
+      assert.ok(
+        size < 250 * 1024,
+        `Studio image ${file} is ${(size / 1024).toFixed(1)} KB — keep under 250 KB for fast mobile loads`
+      );
+    }
+    assert.ok(
+      totalBytes < 2.2 * 1024 * 1024,
+      `Total studio image weight is ${(totalBytes / 1024 / 1024).toFixed(2)} MB — keep under 2.2 MB`
+    );
+  });
+
+  it("deduplicates and caches shared DB reads with tag invalidation and avoids heavy CSS paint traps", () => {
+    const settingsSrc = fs.readFileSync(path.resolve(process.cwd(), "lib/settings.js"), "utf8");
+    const contentSrc = fs.readFileSync(path.resolve(process.cwd(), "lib/site-content.js"), "utf8");
+    const catalogSrc = fs.readFileSync(path.resolve(process.cwd(), "lib/catalog.js"), "utf8");
+    const authSrc = fs.readFileSync(path.resolve(process.cwd(), "lib/auth.js"), "utf8");
+    const layoutSrc = fs.readFileSync(path.resolve(process.cwd(), "app/layout.js"), "utf8");
+    const cssSrc = fs.readFileSync(path.resolve(process.cwd(), "app/globals.css"), "utf8");
+    const schemaSrc = fs.readFileSync(path.resolve(process.cwd(), "prisma/schema.prisma"), "utf8");
+    const cardMediaSrc = fs.readFileSync(path.resolve(process.cwd(), "components/ProductCardMedia.js"), "utf8");
+
+    assert.ok(
+      settingsSrc.includes("unstable_cache") && settingsSrc.includes("invalidateCacheTags"),
+      "lib/settings.js must cache store settings and invalidate cache on save"
+    );
+    assert.ok(
+      contentSrc.includes("getStoreSettingsMap") && contentSrc.includes("invalidateCacheTags"),
+      "lib/site-content.js must reuse the cached StoreSetting map and invalidate on save"
+    );
+    assert.ok(
+      catalogSrc.includes("unstable_cache") && catalogSrc.includes("findHomeCatalog") && catalogSrc.includes("getProductBySlug"),
+      "lib/catalog.js must provide cached lean home catalog, category tree, and product lookups"
+    );
+    assert.ok(authSrc.includes("cache(async"), "lib/auth.js must deduplicate getCurrentUser per request via React.cache");
+    assert.ok(
+      layoutSrc.includes('display: "swap"') && layoutSrc.includes('href="https://res.cloudinary.com"'),
+      "app/layout.js must configure font display: swap and Cloudinary preconnect"
+    );
+    assert.ok(!cssSrc.includes("feTurbulence"), "globals.css must not paint full-screen SVG feTurbulence filters");
+    assert.ok(!cssSrc.includes("mix-blend-mode: multiply"), "globals.css must not apply full-viewport mix-blend-mode overlays");
+    assert.ok(
+      schemaSrc.includes("@@index([active, createdAt])") && schemaSrc.includes("@@index([approved, rating, createdAt])"),
+      "prisma/schema.prisma must index active product sorting and homepage review queries"
+    );
+    assert.ok(
+      cardMediaSrc.includes("onPointerEnter") && cardMediaSrc.includes("revealSecondary"),
+      "ProductCardMedia must defer loading secondary hover photos until pointer hover/focus"
+    );
   });
 });

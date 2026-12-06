@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
-import { courierTrackingUrl, formatPKR, paymentLabel } from "@/lib/store";
+import { courierTrackingUrl, formatPKR, optimizeImageUrl, paymentLabel } from "@/lib/store";
 import { CheckIcon } from "@/components/Icons";
 import OrderActionsClient from "@/components/OrderActionsClient";
 
@@ -114,7 +114,7 @@ export default async function OrderPage({ params, searchParams }) {
           {order.items.map((i) => (
             <div className="mini-line" key={i.id}>
               <div className="thumb">
-                <img src={i.image} alt="" />
+                <img src={optimizeImageUrl(i.image, 160)} alt="" loading="lazy" decoding="async" />
                 <b>{i.quantity}</b>
               </div>
               <span>

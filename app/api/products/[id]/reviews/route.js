@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { getReviewEligibility } from "@/lib/reviews";
+import { CACHE_TAGS, invalidateCacheTags } from "@/lib/cache";
 import { ok, fail, readJson } from "@/lib/api";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
@@ -65,5 +66,6 @@ export async function POST(request, ctx) {
     },
   });
 
+  invalidateCacheTags(CACHE_TAGS.REVIEWS, CACHE_TAGS.PRODUCTS);
   return ok({ review }, 201);
 }

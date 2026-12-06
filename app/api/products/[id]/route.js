@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { parseProductInput } from "@/lib/catalog";
+import { CACHE_TAGS, invalidateCacheTags, safeRevalidatePath } from "@/lib/cache";
 import { ok, fail, readJson } from "@/lib/api";
 import { getStoreSettings } from "@/lib/settings";
 import { sendBackInStockEmail } from "@/lib/email";
@@ -48,6 +49,10 @@ export async function PUT(request, ctx) {
       }
     }
 
+    invalidateCacheTags(CACHE_TAGS.PRODUCTS, CACHE_TAGS.CATEGORIES);
+    safeRevalidatePath("/");
+    safeRevalidatePath("/shop");
+    safeRevalidatePath(`/product/${product.slug}`);
     return ok({ product });
   } catch {
     return fail("Product not found.", 404);
@@ -63,8 +68,14 @@ export async function DELETE(_request, ctx) {
   const used = await prisma.orderItem.count({ where: { productId: id } });
   if (used > 0) {
     await prisma.product.update({ where: { id }, data: { active: false } });
+    invalidateCacheTags(CACHE_TAGS.PRODUCTS, CACHE_TAGS.CATEGORIES);
+    safeRevalidatePath("/");
+    safeRevalidatePath("/shop");
     return ok({ archived: true });
   }
   await prisma.product.delete({ where: { id } }).catch(() => null);
+  invalidateCacheTags(CACHE_TAGS.PRODUCTS, CACHE_TAGS.CATEGORIES);
+  safeRevalidatePath("/");
+  safeRevalidatePath("/shop");
   return ok({ deleted: true });
 }

@@ -1,12 +1,26 @@
 import Link from "next/link";
-import { findProducts } from "@/lib/catalog";
-import { formatPKR } from "@/lib/store";
+import { prisma } from "@/lib/prisma";
+import { formatPKR, optimizeImageUrl } from "@/lib/store";
 import AdminProductActions from "@/components/AdminProductActions";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminProductsPage() {
-  const products = await findProducts({ includeInactive: true, sort: "newest" });
+  const products = await prisma.product.findMany({
+    select: {
+      id: true,
+      name: true,
+      image: true,
+      size: true,
+      price: true,
+      comparePrice: true,
+      stock: true,
+      active: true,
+      featured: true,
+      category: { select: { name: true } },
+    },
+    orderBy: { createdAt: "desc" },
+  });
 
   return (
     <>
@@ -37,7 +51,13 @@ export default async function AdminProductsPage() {
               <tr key={p.id}>
                 <td>
                   <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-                    <img src={p.image} alt="" className="thumb" />
+                    <img
+                      src={optimizeImageUrl(p.image, 120)}
+                      alt=""
+                      className="thumb"
+                      loading="lazy"
+                      decoding="async"
+                    />
                     <div>
                       <strong>{p.name}</strong>
                       <div className="muted" style={{ fontSize: "0.8rem" }}>{p.size}</div>

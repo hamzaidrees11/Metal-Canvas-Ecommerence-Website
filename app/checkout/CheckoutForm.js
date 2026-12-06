@@ -621,7 +621,7 @@ export default function CheckoutForm({
               <div key={i.key} style={{ display: "grid", gap: "0.35rem" }}>
                 <div className="mini-line">
                   <div className="thumb">
-                    <img src={optimizeImageUrl(i.image, 160)} alt="" />
+                    <img src={optimizeImageUrl(i.image, 160)} alt="" loading="lazy" decoding="async" />
                     <b>{i.quantity}</b>
                   </div>
                   <span>

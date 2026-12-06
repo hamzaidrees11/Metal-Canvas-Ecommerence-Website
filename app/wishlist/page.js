@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useWishlist } from "@/components/WishlistProvider";
 import { useCart } from "@/components/CartProvider";
-import { formatPKR } from "@/lib/store";
+import { formatPKR, optimizeImageUrl } from "@/lib/store";
 
 export default function WishlistPage() {
   const { items, ready, remove } = useWishlist();
@@ -32,7 +32,7 @@ export default function WishlistPage() {
             <article className="product-card" key={p.id}>
               <div className="product-media">
                 <Link href={`/product/${p.slug}`}>
-                  <img src={p.image} alt={p.name} />
+                  <img src={optimizeImageUrl(p.image, 560)} alt={p.name} loading="lazy" decoding="async" />
                 </Link>
               </div>
               <div className="product-body">

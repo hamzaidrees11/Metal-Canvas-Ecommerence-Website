@@ -12,54 +12,51 @@ export default function HeroShowcase({ hero, storeName = "Metal Canvas" }) {
   const slides = rawSlides.length > 0 ? [...new Set(rawSlides)] : ["/images/metal_shelf.jpg"];
 
   const [activeIdx, setActiveIdx] = useState(0);
-  const [paused, setPaused] = useState(false);
+  const [userPaused, setUserPaused] = useState(false);
 
   const safeIdx = activeIdx < slides.length ? activeIdx : 0;
+  const nextIdx = slides.length > 1 ? (safeIdx + 1) % slides.length : 0;
   const intervalMs = Math.max(2, Math.min(15, Number(hero?.intervalSeconds) || 5)) * 1000;
-  const shouldAutoRotate = slides.length > 1 && hero?.autoRotate !== false && !paused;
+  const shouldAutoRotate = slides.length > 1 && hero?.autoRotate !== false && !userPaused;
 
+  // Chained setTimeout resets cleanly on manual dot click and never stalls on mouse hover or Windows reduced-motion
   useEffect(() => {
     if (!shouldAutoRotate) return;
-    if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
-      return;
-    }
-    const id = window.setInterval(() => {
+    const timer = window.setTimeout(() => {
       setActiveIdx((prev) => (prev + 1) % slides.length);
     }, intervalMs);
-    return () => window.clearInterval(id);
-  }, [shouldAutoRotate, slides.length, intervalMs]);
+    return () => window.clearTimeout(timer);
+  }, [safeIdx, shouldAutoRotate, slides.length, intervalMs]);
 
   return (
-    <section
-      className="hero"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-    >
+    <section className="hero">
       <div className="hero-slides" aria-hidden="true">
         {slides.map((src, idx) => {
           const isActive = idx === safeIdx;
+          const shouldLoadMedia = idx === 0 || isActive || idx === nextIdx;
           const isVid = isVideoMediaUrl(src);
           return (
             <div
               key={`${src}-${idx}`}
               className={`hero-slide ${isActive ? "active" : ""}`}
             >
-              {isVid ? (
+              {!shouldLoadMedia ? null : isVid ? (
                 <video
                   className="hero-img hero-slide-media"
                   src={optimizeVideoUrl(src)}
-                  autoPlay
+                  autoPlay={isActive}
                   muted
                   loop
                   playsInline
+                  preload={isActive ? "metadata" : "none"}
                 />
               ) : (
                 <img
                   className={`hero-img hero-slide-media ${slides.length > 1 ? "hero-float-anim" : ""}`}
-                  src={optimizeImageUrl(src, 1600)}
+                  src={optimizeImageUrl(src, 1400)}
                   alt={idx === 0 ? storeName : ""}
-                  fetchPriority={idx === 0 ? "high" : "auto"}
-                  loading={idx === 0 ? "eager" : "lazy"}
+                  fetchPriority={idx === 0 ? "high" : "low"}
+                  loading={idx === 0 || isActive ? "eager" : "lazy"}
                   decoding="async"
                 />
               )}
@@ -103,18 +100,30 @@ export default function HeroShowcase({ hero, storeName = "Metal Canvas" }) {
       </div>
 
       {slides.length > 1 && (
-        <div className="hero-dots" role="tablist" aria-label="Hero showcase slides">
-          {slides.map((_, idx) => (
-            <button
-              key={idx}
-              type="button"
-              role="tab"
-              aria-selected={idx === safeIdx}
-              aria-label={`Show slide ${idx + 1} of ${slides.length}`}
-              className={`hero-dot ${idx === safeIdx ? "active" : ""}`}
-              onClick={() => setActiveIdx(idx)}
-            />
-          ))}
+        <div className="hero-controls" aria-label="Hero showcase controls">
+          <div className="hero-dots" role="tablist" aria-label="Hero showcase slides">
+            {slides.map((_, idx) => (
+              <button
+                key={idx}
+                type="button"
+                role="tab"
+                aria-selected={idx === safeIdx}
+                aria-label={`Show slide ${idx + 1} of ${slides.length}`}
+                className={`hero-dot ${idx === safeIdx ? "active" : ""}`}
+                onClick={() => setActiveIdx(idx)}
+              />
+            ))}
+          </div>
+          <button
+            type="button"
+            className="hero-pause-btn"
+            id="hero-autoplay-toggle"
+            onClick={() => setUserPaused((p) => !p)}
+            aria-label={userPaused ? "Resume hero slideshow" : "Pause hero slideshow"}
+            title={userPaused ? "Resume slideshow" : "Pause slideshow"}
+          >
+            {userPaused ? "▶" : "⏸"}
+          </button>
         </div>
       )}
     </section>

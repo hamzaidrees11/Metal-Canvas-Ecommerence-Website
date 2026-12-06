@@ -251,7 +251,7 @@ export function CartProvider({ children, shippingThreshold = FREE_SHIPPING_THRES
 
       {toast && !drawerOpen && (
         <div className="toast" role="status" aria-live="polite">
-          <img src={toast.image} alt="" />
+          <img src={optimizeImageUrl(toast.image, 120)} alt="" decoding="async" />
           <span>
             Added <strong>{toast.name}</strong>
             <button
@@ -307,7 +307,7 @@ export function CartProvider({ children, shippingThreshold = FREE_SHIPPING_THRES
                 items.map((it) => (
                   <div className="mini-line" key={it.key} style={{ paddingBottom: "0.75rem", borderBottom: "1px solid var(--line)" }}>
                     <div className="thumb">
-                      <img src={optimizeImageUrl(it.image, 160)} alt="" />
+                      <img src={optimizeImageUrl(it.image, 160)} alt="" loading="lazy" decoding="async" />
                     </div>
                     <div style={{ flex: 1 }}>
                       <Link href={`/product/${it.slug}`} onClick={closeDrawer} style={{ fontWeight: 600, fontSize: "0.9rem" }}>

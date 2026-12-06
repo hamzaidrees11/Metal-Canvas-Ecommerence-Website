@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
+import { CACHE_TAGS, invalidateCacheTags } from "@/lib/cache";
 import { ok, fail, readJson } from "@/lib/api";
 
 async function getId(ctx) {
@@ -17,6 +18,7 @@ export async function PATCH(request, ctx) {
       where: { id },
       data: { approved: Boolean(approved) },
     });
+    invalidateCacheTags(CACHE_TAGS.REVIEWS, CACHE_TAGS.PRODUCTS);
     return ok({ review });
   } catch {
     return fail("Review not found.", 404);
@@ -28,5 +30,6 @@ export async function DELETE(_request, ctx) {
   const id = await getId(ctx);
   if (!id) return fail("Review not found.", 404);
   await prisma.review.delete({ where: { id } }).catch(() => null);
+  invalidateCacheTags(CACHE_TAGS.REVIEWS, CACHE_TAGS.PRODUCTS);
   return ok({ deleted: true });
 }
