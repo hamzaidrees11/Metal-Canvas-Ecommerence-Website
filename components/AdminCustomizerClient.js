@@ -987,6 +987,79 @@ export default function AdminCustomizerClient({
               <label>Footer copyright suffix</label>
               <input className="input" value={content.footer.copyrightNote} onChange={(e) => updateSection("footer", "copyrightNote", e.target.value)} />
             </div>
+
+            <div className="field full" style={{ borderTop: "1px solid var(--line)", paddingTop: "0.9rem" }}>
+              <strong style={{ fontSize: "0.95rem" }}>Google Business &amp; Official Social Profiles (Brand SEO)</strong>
+              <p className="muted" style={{ margin: "0.2rem 0 0", fontSize: "0.84rem" }}>
+                Paste your verified Google Business Profile link and social pages — automatically added to Schema.org <code>sameAs</code> &amp; Footer so Google connects your brand name &ldquo;Metal Canvas&rdquo; to your website.
+              </p>
+            </div>
+            <div className="field">
+              <label htmlFor="cz-social-gbp">Google Business Profile URL</label>
+              <input
+                id="cz-social-gbp"
+                className="input"
+                type="url"
+                placeholder="https://maps.google.com/?cid=..."
+                value={content.social?.googleBusinessUrl || ""}
+                onChange={(e) => updateSection("social", "googleBusinessUrl", e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="cz-social-fb">Facebook Page URL</label>
+              <input
+                id="cz-social-fb"
+                className="input"
+                type="url"
+                placeholder="https://www.facebook.com/..."
+                value={content.social?.facebookUrl || ""}
+                onChange={(e) => updateSection("social", "facebookUrl", e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="cz-social-ig">Instagram Profile URL</label>
+              <input
+                id="cz-social-ig"
+                className="input"
+                type="url"
+                placeholder="https://www.instagram.com/..."
+                value={content.social?.instagramUrl || ""}
+                onChange={(e) => updateSection("social", "instagramUrl", e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="cz-social-yt">YouTube Channel URL</label>
+              <input
+                id="cz-social-yt"
+                className="input"
+                type="url"
+                placeholder="https://www.youtube.com/@..."
+                value={content.social?.youtubeUrl || ""}
+                onChange={(e) => updateSection("social", "youtubeUrl", e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="cz-social-tt">TikTok Profile URL</label>
+              <input
+                id="cz-social-tt"
+                className="input"
+                type="url"
+                placeholder="https://www.tiktok.com/@..."
+                value={content.social?.tiktokUrl || ""}
+                onChange={(e) => updateSection("social", "tiktokUrl", e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="cz-social-pin">Pinterest Profile URL</label>
+              <input
+                id="cz-social-pin"
+                className="input"
+                type="url"
+                placeholder="https://www.pinterest.com/..."
+                value={content.social?.pinterestUrl || ""}
+                onChange={(e) => updateSection("social", "pinterestUrl", e.target.value)}
+              />
+            </div>
           </div>
         </section>
       )}

@@ -1,7 +1,7 @@
 import { getStoreSettings } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Terms & Conditions" };
+export const metadata = { title: "Terms & Conditions", alternates: { canonical: "/policies/terms" } };
 
 export default async function TermsPage() {
   const settings = await getStoreSettings();

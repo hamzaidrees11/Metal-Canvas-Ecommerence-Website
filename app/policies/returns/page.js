@@ -1,7 +1,7 @@
 import { getStoreSettings } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Returns, Exchanges & Warranty" };
+export const metadata = { title: "Returns, Exchanges & Warranty", alternates: { canonical: "/policies/returns" } };
 
 export default async function ReturnsPolicyPage() {
   const settings = await getStoreSettings();

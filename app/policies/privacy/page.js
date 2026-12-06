@@ -1,7 +1,7 @@
 import { getStoreSettings } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Privacy Policy" };
+export const metadata = { title: "Privacy Policy", alternates: { canonical: "/policies/privacy" } };
 
 export default async function PrivacyPolicyPage() {
   const settings = await getStoreSettings();

@@ -14,6 +14,16 @@ const nextConfig = {
       },
     ],
   },
+  async redirects() {
+    return [
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: "metalcanvas.me" }],
+        destination: "https://www.metalcanvas.me/:path*",
+        permanent: true,
+      },
+    ];
+  },
   async headers() {
     return [
       {

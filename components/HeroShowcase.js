@@ -94,7 +94,16 @@ export default function HeroShowcase({ hero, storeName = "Metal Canvas" }) {
 
       <div className="container">
         <div className="hero-content">
-          {hero.eyebrow && <span className="eyebrow fade-up">{hero.eyebrow}</span>}
+          {(() => {
+            const rawEyebrow = String(hero.eyebrow || "").trim();
+            const hasBrand = rawEyebrow.toLowerCase().includes(String(storeName || "Metal Canvas").toLowerCase());
+            const eyebrowText = rawEyebrow
+              ? hasBrand
+                ? rawEyebrow
+                : `${storeName} · ${rawEyebrow}`
+              : storeName;
+            return <span className="eyebrow fade-up">{eyebrowText}</span>;
+          })()}
           <h1 className="fade-up d1">
             {hero.headingBefore}{" "}
             {hero.headingItalic && <em>{hero.headingItalic}</em>}{" "}

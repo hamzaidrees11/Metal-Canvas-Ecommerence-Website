@@ -8,6 +8,14 @@ export default async function Footer() {
   const [settings, content, { roots }] = await Promise.all([getStoreSettings(), getSiteContent(), getCategoryTree()]);
   const readyRoot = roots.find((r) => r.slug === "ready-made") || roots[0];
   const readyLinks = readyRoot?.children?.length ? readyRoot.children : roots;
+  const socialLinks = [
+    { label: "Google Business", href: content.social?.googleBusinessUrl },
+    { label: "Facebook", href: content.social?.facebookUrl },
+    { label: "Instagram", href: content.social?.instagramUrl },
+    { label: "YouTube", href: content.social?.youtubeUrl },
+    { label: "TikTok", href: content.social?.tiktokUrl },
+    { label: "Pinterest", href: content.social?.pinterestUrl },
+  ].filter((item) => typeof item.href === "string" && /^https?:\/\//i.test(item.href.trim()));
 
   return (
     <footer className="footer">
@@ -18,6 +26,21 @@ export default async function Footer() {
               <BrandLogo brand={content.brand} storeName={settings.storeName} />
             </Link>
             <p style={{ marginTop: "1rem", maxWidth: "36ch" }}>{content.footer.description}</p>
+            {socialLinks.length > 0 && (
+              <div style={{ display: "flex", gap: "0.65rem", flexWrap: "wrap", marginTop: "0.85rem", fontSize: "0.84rem" }}>
+                {socialLinks.map((item) => (
+                  <a
+                    key={item.label}
+                    href={item.href.trim()}
+                    target="_blank"
+                    rel="noopener noreferrer me"
+                    style={{ textDecoration: "underline", opacity: 0.9 }}
+                  >
+                    {item.label} ↗
+                  </a>
+                ))}
+              </div>
+            )}
           </div>
           <div>
             <h4>{readyRoot ? readyRoot.name : "Ready Made"}</h4>

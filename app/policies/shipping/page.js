@@ -3,7 +3,7 @@ import { getStoreSettings } from "@/lib/settings";
 import { formatPKR } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Shipping & Delivery Policy" };
+export const metadata = { title: "Shipping & Delivery Policy", alternates: { canonical: "/policies/shipping" } };
 
 export default async function ShippingPolicyPage() {
   const settings = await getStoreSettings();

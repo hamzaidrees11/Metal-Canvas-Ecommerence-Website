@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 export const metadata = {
   title: "Track & Manage Your Order",
   description: "Track ready-made orders and custom design quotes, approve proofs, pay online, or message our workshop.",
+  alternates: { canonical: "/track" },
 };
 
 export default async function TrackPage({ searchParams }) {

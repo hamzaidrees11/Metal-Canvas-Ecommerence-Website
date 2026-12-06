@@ -1806,3 +1806,57 @@ describe("Unit 39: Consistent Sale Badge & Original Price Display (Single & Mult
     );
   });
 });
+
+describe("Unit 40: Brand Search SEO (301 Apex->WWW Redirect, Site Name AlternateName, SameAs & Canonicals)", () => {
+  it("emits Google Site Name alternateName, custom logo ImageObject, accurate Pakistan region, and sanitized sameAs links", () => {
+    const [org, web] = buildOrganizationAndWebsiteLd({
+      settings: {
+        storeName: "Metal Canvas",
+        email: "infometalcanvas@gmail.com",
+        city: "Bakka Purana, Haripur, 22660 Pakistan",
+      },
+      content: {
+        brand: { logoUrl: "https://res.cloudinary.com/demo/image/upload/v1/logo.png" },
+        social: {
+          googleBusinessUrl: "https://maps.google.com/?cid=12345",
+          instagramUrl: "https://www.instagram.com/metalcanvas.me",
+          facebookUrl: "javascript:alert(1)",
+        },
+      },
+      baseUrl: "https://www.metalcanvas.me",
+    });
+
+    assert.ok(Array.isArray(org.alternateName) && org.alternateName.includes("MetalCanvas"));
+    assert.ok(Array.isArray(web.alternateName) && web.alternateName.includes("metalcanvas.me"));
+    assert.equal(org.logo["@type"], "ImageObject");
+    assert.equal(org.logo.url, "https://res.cloudinary.com/demo/image/upload/v1/logo.png");
+    assert.equal(org.address.addressRegion, "Khyber Pakhtunkhwa");
+    assert.equal(org.address.postalCode, "22660");
+    assert.deepEqual(org.sameAs, [
+      "https://maps.google.com/?cid=12345",
+      "https://www.instagram.com/metalcanvas.me",
+    ]);
+  });
+
+  it("redirects apex metalcanvas.me -> www.metalcanvas.me with 301 and sets explicit per-page canonicals without RootLayout inheritance leak", () => {
+    const nextCfg = fs.readFileSync(path.resolve(process.cwd(), "next.config.mjs"), "utf8");
+    const layoutSrc = fs.readFileSync(path.resolve(process.cwd(), "app/layout.js"), "utf8");
+    const homeSrc = fs.readFileSync(path.resolve(process.cwd(), "app/page.js"), "utf8");
+    const contactSrc = fs.readFileSync(path.resolve(process.cwd(), "app/contact/page.js"), "utf8");
+    const trackSrc = fs.readFileSync(path.resolve(process.cwd(), "app/track/page.js"), "utf8");
+
+    assert.ok(
+      nextCfg.includes('value: "metalcanvas.me"') &&
+        nextCfg.includes("https://www.metalcanvas.me/:path*") &&
+        nextCfg.includes("permanent: true"),
+      "next.config.mjs must permanently 301-redirect metalcanvas.me to https://www.metalcanvas.me"
+    );
+    assert.ok(
+      !layoutSrc.includes('canonical: "/"'),
+      "RootLayout must not set canonical: '/' globally so child routes never inherit home canonical"
+    );
+    assert.ok(homeSrc.includes('canonical: "/"') && homeSrc.includes('"en-PK"'), "HomePage must define canonical '/' and en-PK hreflang");
+    assert.ok(contactSrc.includes('canonical: "/contact"'), "ContactPage must define its own canonical");
+    assert.ok(trackSrc.includes('canonical: "/track"'), "TrackPage must define its own canonical");
+  });
+});

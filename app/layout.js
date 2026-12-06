@@ -35,9 +35,10 @@ export async function generateMetadata() {
   const base = getCanonicalBase(process.env);
   const settings = await getStoreSettings();
   const siteName = settings.storeName || "Metal Canvas";
-  const defaultTitle = `${siteName} — Decorative Metal Shelves, Art Pieces & Custom Metalwork in Pakistan`;
+  const host = base.replace(/^https?:\/\/(www\.)?/i, "");
+  const defaultTitle = `${siteName} — Handcrafted Metal Shelves, Wall Art & Custom Decor Pakistan`;
   const description =
-    "Shop ready-made or 100% custom-crafted decorative metal shelves, steel & walnut wall racks, sculptures, tabletop art pieces, console & planter stands, laser-cut jali room partitions, Islamic calligraphy, clocks and weatherproof house name plates. Made in Lahore, delivered nationwide across Pakistan.";
+    `${siteName} (${host}) — Pakistan's online studio for handcrafted decorative metal shelves, steel & walnut wall racks, sculptures, console & planter stands, laser-cut jali room partitions, Islamic calligraphy, clocks, and 100% custom metalwork delivered nationwide across Pakistan.`;
 
   const googleVerify =
     process.env.GOOGLE_SITE_VERIFICATION?.trim() || "WPfyzk_h3R-HBksakek8kJXzNirA9rOvKAGXZNFLQnc";
@@ -53,13 +54,18 @@ export async function generateMetadata() {
     applicationName: siteName,
     keywords: [
       "Metal Canvas",
+      "MetalCanvas",
+      "Metal Canvas Pakistan",
+      "metalcanvas.me",
+      "Metal Canvas shelves",
+      "Metal Canvas wall art",
       "decorative metal shelves Pakistan",
-      "steel and wood wall shelves Lahore",
+      "steel and wood wall shelves Pakistan",
       "custom metal fabrication Pakistan",
       "laser cut jali room partition Pakistan",
       "Islamic metal wall art Pakistan",
       "house name plates steel Pakistan",
-      "metal tabletop sculptures Lahore",
+      "metal tabletop sculptures Pakistan",
       "console and planter stands Pakistan",
       "custom metal decor online Pakistan",
       "floating steel walnut shelves",
@@ -68,7 +74,6 @@ export async function generateMetadata() {
     creator: siteName,
     publisher: siteName,
     alternates: {
-      canonical: "/",
       types: {
         "text/markdown": `${base}/llms.txt`,
       },
@@ -117,7 +122,7 @@ export default async function RootLayout({ children }) {
   const [settings, content] = await Promise.all([getStoreSettings(), getSiteContent()]);
   const themeVars = themeStyleFor(content);
   const base = getCanonicalBase(process.env);
-  const globalSchemas = buildOrganizationAndWebsiteLd({ settings, baseUrl: base });
+  const globalSchemas = buildOrganizationAndWebsiteLd({ settings, content, baseUrl: base });
 
   return (
     <html lang="en-PK" className={`${fraunces.variable} ${manrope.variable}`} style={themeVars} suppressHydrationWarning>

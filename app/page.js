@@ -2,12 +2,44 @@ import Link from "next/link";
 import { findHomeCatalog, findHomeReviews, getCategoryTree } from "@/lib/catalog";
 import { getStoreSettings } from "@/lib/settings";
 import { getSiteContent } from "@/lib/site-content";
+import { getCanonicalBase } from "@/lib/seo";
 import { optimizeImageUrl } from "@/lib/store";
 import HomeCatalogSection from "@/components/HomeCatalogSection";
 import HeroShowcase from "@/components/HeroShowcase";
 import { ArrowIcon, CashIcon, ShieldIcon, SparkIcon, TruckIcon } from "@/components/Icons";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata() {
+  const base = getCanonicalBase(process.env);
+  const settings = await getStoreSettings();
+  const siteName = settings.storeName || "Metal Canvas";
+  const host = base.replace(/^https?:\/\/(www\.)?/i, "");
+  const title = `${siteName} — Handcrafted Metal Shelves, Wall Art & Custom Decor Pakistan`;
+  const description =
+    `${siteName} (${host}) — shop ready-made and 100% custom handcrafted metal shelves, steel & walnut wall racks, sculptures, jali room partitions, Islamic calligraphy, clocks, and house name plates with nationwide delivery across Pakistan.`;
+
+  return {
+    title: { absolute: title },
+    description,
+    alternates: {
+      canonical: "/",
+      languages: {
+        "en-PK": "/",
+        en: "/",
+        "x-default": "/",
+      },
+    },
+    openGraph: {
+      title,
+      description,
+      url: base,
+      siteName,
+      type: "website",
+      locale: "en_PK",
+    },
+  };
+}
 
 const TRUST_ICONS = [SparkIcon, TruckIcon, CashIcon, ShieldIcon];
 

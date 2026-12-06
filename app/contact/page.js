@@ -6,6 +6,7 @@ export const dynamic = "force-dynamic";
 export const metadata = {
   title: "Contact & Online Support",
   description: "Contact Metal Canvas online for order support, bulk corporate orders, or custom fabrication questions.",
+  alternates: { canonical: "/contact" },
 };
 
 export default async function ContactPage() {
