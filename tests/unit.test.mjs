@@ -1860,3 +1860,253 @@ describe("Unit 40: Brand Search SEO (301 Apex->WWW Redirect, Site Name Alternate
     assert.ok(trackSrc.includes('canonical: "/track"'), "TrackPage must define its own canonical");
   });
 });
+
+describe("Unit 41: 3-Layer Product Catalog, Dynamic Visibility, Multi-Facet Filters & Smart Search", () => {
+  it("defines the full 8-category master taxonomy and hides empty categories/sub-categories dynamically", async () => {
+    const {
+      MASTER_CATEGORY_TREE,
+      filterActiveCategoryTree,
+    } = await import("../lib/catalog-taxonomy.js");
+
+    assert.equal(MASTER_CATEGORY_TREE.length, 8, "Must define all 8 master main categories");
+    const expectedSlugs = [
+      "wall-decor-shelves",
+      "shelving-storage-racks",
+      "metal-furniture",
+      "showpieces-tabletop-decor",
+      "outdoor-garden-bbq",
+      "architectural-home-fixtures",
+      "commercial-industrial",
+      "custom-fabrication",
+    ];
+    assert.deepEqual(MASTER_CATEGORY_TREE.map((c) => c.slug), expectedSlugs);
+    const totalSubs = MASTER_CATEGORY_TREE.reduce((sum, c) => sum + c.subCategories.length, 0);
+    assert.equal(totalSubs, 31, "Must define all 31 master sub-categories");
+
+    // Simulate today's 2-product catalog (1 in Corner Shelves, 1 in Display Racks)
+    const mockRoots = MASTER_CATEGORY_TREE.map((m, idx) => ({
+      id: idx + 1,
+      name: m.name,
+      slug: m.slug,
+      totalProducts: m.slug === "wall-decor-shelves" || m.slug === "shelving-storage-racks" ? 1 : 0,
+      children: m.subCategories.map((s, j) => ({
+        id: (idx + 1) * 100 + j,
+        name: s.name,
+        slug: s.slug,
+        _count: { products: s.slug === "corner-shelves" || s.slug === "display-racks" ? 1 : 0 },
+      })),
+    }));
+
+    const active = filterActiveCategoryTree(mockRoots);
+    assert.deepEqual(active.map((r) => r.slug), ["wall-decor-shelves", "shelving-storage-racks"]);
+    assert.deepEqual(active[0].children.map((c) => c.slug), ["corner-shelves"]);
+    assert.deepEqual(active[1].children.map((c) => c.slug), ["display-racks"]);
+
+    // When a product is later added to Outdoor -> BBQ Grills, it appears automatically!
+    mockRoots[4].totalProducts = 1;
+    mockRoots[4].children[0]._count.products = 1;
+    const afterAddingBbq = filterActiveCategoryTree(mockRoots);
+    assert.equal(afterAddingBbq.length, 3);
+    assert.equal(afterAddingBbq[2].slug, "outdoor-garden-bbq");
+    assert.deepEqual(afterAddingBbq[2].children.map((c) => c.slug), ["bbq-grills-stands"]);
+  });
+
+  it("filters across composable facets with live counts and matches hidden Roman Urdu searchKeywords", async () => {
+    const {
+      filterCatalogProducts,
+      getProductColorSwatches,
+      scoreSmartSearch,
+    } = await import("../lib/catalog-taxonomy.js");
+
+    const sampleCatalog = [
+      {
+        id: 15,
+        slug: "geometric-floating-corner-wall-shelf-heavy-duty-black-metal-wood",
+        name: "Geometric Floating Corner Wall Shelf – Heavy-Duty Black Metal & Wood",
+        description: "Wall-mounted mild steel and solid wood corner shelf.",
+        price: 2600,
+        comparePrice: 3500,
+        stock: 15,
+        availability: "ready-made",
+        materials: JSON.stringify(["Mild Steel (MS)", "Metal + Wood"]),
+        colors: JSON.stringify(["Matte Black", "Brushed Gold", "Ivory White"]),
+        placement: JSON.stringify(["Wall-Mounted"]),
+        rooms: JSON.stringify(["Living Room", "Bedroom", "Kitchen"]),
+        sizeBucket: "Compact",
+        searchKeywords: JSON.stringify(["kona shelf", "wall stand", "deewar shelf", "steel shelf"]),
+        variants: JSON.stringify([
+          { label: "Matt Black", finish: "Matte Black", price: 2600, stock: 5, availability: "ready-made" },
+          { label: "Golden", finish: "Brushed Gold", price: 2600, stock: 5, availability: "ready-made" },
+          { label: "Custom Shade", finish: "Custom Color", price: 2800, stock: 0, availability: "made-to-order" },
+        ]),
+        category: { id: 101, name: "Corner Shelves", slug: "corner-shelves", parentSlug: "wall-decor-shelves", parentName: "Wall Decor & Shelves" },
+      },
+      {
+        id: 16,
+        slug: "modern-asymmetrical-tubular-metal-shelving-unit-4-tier-freestanding-display-rack",
+        name: "Modern Asymmetrical Tubular Metal Shelving Unit – 4-Tier Freestanding Display Rack",
+        description: "4-tier freestanding tubular mild steel rack.",
+        price: 32000,
+        comparePrice: 37000,
+        stock: 17,
+        availability: "ready-made",
+        materials: JSON.stringify(["Mild Steel (MS)"]),
+        colors: JSON.stringify(["Coral Red", "Ivory White", "Matte Black", "Olive Green"]),
+        placement: JSON.stringify(["Freestanding"]),
+        rooms: JSON.stringify(["Living Room", "Home Office & Study", "Commercial"]),
+        sizeBucket: "Large",
+        searchKeywords: JSON.stringify(["loha rack", "metal rack", "bookshelf", "4 tier rack"]),
+        variants: JSON.stringify([
+          { label: "Coral Red", finish: "Coral Red", price: 32000, stock: 4, availability: "ready-made" },
+          { label: "Olive Green", finish: "Olive Green", price: 32000, stock: 5, availability: "ready-made" },
+        ]),
+        category: { id: 201, name: "Display Racks", slug: "display-racks", parentSlug: "shelving-storage-racks", parentName: "Shelving & Storage Racks" },
+      },
+    ];
+
+    // Hidden Roman Urdu search keywords match cleanly without being rendered on UI
+    assert.ok(scoreSmartSearch(sampleCatalog[0], "kona shelf") > 0);
+    assert.ok(scoreSmartSearch(sampleCatalog[0], "wall stand") > 0);
+    assert.equal(scoreSmartSearch(sampleCatalog[1], "kona shelf"), 0);
+    assert.ok(scoreSmartSearch(sampleCatalog[1], "loha rack") > 0);
+    assert.ok(scoreSmartSearch(sampleCatalog[1], "bookshelf") > 0);
+
+    // Multi-facet composable filter: Material = Metal + Wood & Placement = Wall-Mounted
+    const woodWall = filterCatalogProducts(sampleCatalog, {
+      material: "Metal + Wood",
+      placement: "Wall-Mounted",
+    });
+    assert.equal(woodWall.products.length, 1);
+    assert.equal(woodWall.products[0].id, 15);
+
+    // Dynamic facet options only include values matching >= 1 product (e.g., Stainless Steel SS omitted)
+    const allFiltered = filterCatalogProducts(sampleCatalog, {});
+    assert.ok(allFiltered.facets.materials.every((m) => m.count > 0));
+    assert.ok(!allFiltered.facets.materials.some((m) => m.value === "Stainless Steel (SS)"));
+    assert.equal(allFiltered.facets.sizeBuckets.find((s) => s.value === "Compact")?.count, 1);
+    assert.equal(allFiltered.facets.sizeBuckets.find((s) => s.value === "Large")?.count, 1);
+    assert.ok(!allFiltered.facets.sizeBuckets.some((s) => s.value === "Medium"));
+
+    // Color swatch extraction distinguishes Ready-Made vs Made-to-Order variants
+    const swatches = getProductColorSwatches(sampleCatalog[0]);
+    assert.equal(swatches.length, 3);
+    assert.equal(swatches[0].availability, "ready-made");
+    assert.equal(swatches[2].availability, "made-to-order");
+  });
+
+  it("migrates live products non-destructively in syncMasterTaxonomyAndLiveProducts and enforces 4-link Header + Cards + PDP", async () => {
+    const { syncMasterTaxonomyAndLiveProducts } = await import("../lib/taxonomy-sync.js");
+
+    // Build lightweight in-memory Prisma mock simulating the exact live Neon DB state
+    let nextCatId = 3;
+    const catStore = [
+      { id: 1, name: "Ready Made", slug: "ready-made", parentId: null, sortOrder: 1 },
+      { id: 2, name: "Custom", slug: "custom", parentId: null, sortOrder: 2 },
+    ];
+    const prodStore = [
+      {
+        id: 15,
+        slug: "geometric-floating-corner-wall-shelf-heavy-duty-black-metal-wood",
+        name: "Geometric Floating Corner Wall Shelf – Heavy-Duty Black Metal & Wood",
+        price: 2600,
+        image: "https://res.cloudinary.com/demo/corner.jpg",
+        availability: "ready-made",
+        materials: "[]",
+        colors: "[]",
+        placement: "[]",
+        rooms: "[]",
+        sizeBucket: "Medium",
+        searchKeywords: "[]",
+        categoryId: 1,
+      },
+      {
+        id: 16,
+        slug: "modern-asymmetrical-tubular-metal-shelving-unit-4-tier-freestanding-display-rack",
+        name: "Modern Asymmetrical Tubular Metal Shelving Unit – 4-Tier Freestanding Display Rack",
+        price: 32000,
+        image: "https://res.cloudinary.com/demo/rack.jpg",
+        availability: "ready-made",
+        materials: "[]",
+        colors: "[]",
+        placement: "[]",
+        rooms: "[]",
+        sizeBucket: "Medium",
+        searchKeywords: "[]",
+        categoryId: 1,
+      },
+    ];
+
+    const mockPrisma = {
+      category: {
+        async upsert({ where, update, create }) {
+          let row = catStore.find((c) => c.slug === where.slug);
+          if (row) {
+            Object.assign(row, update);
+          } else {
+            row = { id: nextCatId++, ...create };
+            catStore.push(row);
+          }
+          return row;
+        },
+        async findUnique({ where }) {
+          const row = catStore.find((c) => c.slug === where.slug);
+          if (!row) return null;
+          return {
+            ...row,
+            _count: {
+              products: prodStore.filter((p) => p.categoryId === row.id).length,
+              children: catStore.filter((c) => c.parentId === row.id).length,
+            },
+          };
+        },
+        async delete({ where }) {
+          const idx = catStore.findIndex((c) => c.id === where.id);
+          if (idx >= 0) catStore.splice(idx, 1);
+        },
+      },
+      product: {
+        async findMany() {
+          return prodStore.map((p) => ({
+            ...p,
+            category: catStore.find((c) => c.id === p.categoryId) || null,
+          }));
+        },
+        async update({ where, data }) {
+          const p = prodStore.find((x) => x.id === where.id);
+          Object.assign(p, data);
+          return p;
+        },
+      },
+    };
+
+    const res = await syncMasterTaxonomyAndLiveProducts(mockPrisma);
+    assert.equal(res.categoriesUpserted, 39, "8 main categories + 31 sub-categories = 39");
+    assert.equal(res.productsEnriched, 2);
+    assert.equal(res.legacyRemoved, 2, "Empty legacy ready-made & custom roots cleaned up safely");
+
+    // Real prices & Cloudinary images remain 100% untouched!
+    assert.equal(prodStore[0].price, 2600);
+    assert.equal(prodStore[0].image, "https://res.cloudinary.com/demo/corner.jpg");
+    assert.equal(catStore.find((c) => c.id === prodStore[0].categoryId)?.slug, "corner-shelves");
+    assert.ok(prodStore[0].searchKeywords.includes("kona shelf"));
+
+    assert.equal(prodStore[1].price, 32000);
+    assert.equal(prodStore[1].image, "https://res.cloudinary.com/demo/rack.jpg");
+    assert.equal(catStore.find((c) => c.id === prodStore[1].categoryId)?.slug, "display-racks");
+    assert.ok(prodStore[1].searchKeywords.includes("loha rack"));
+
+    // Verify Header has the exact 4 primary navigation links & ProductCard / PDP enhancements exist
+    const headerSrc = fs.readFileSync(path.resolve(process.cwd(), "components/Header.js"), "utf8");
+    const cardSrc = fs.readFileSync(path.resolve(process.cwd(), "components/ProductCard.js"), "utf8");
+    const pdpSrc = fs.readFileSync(path.resolve(process.cwd(), "components/ProductDetailClient.js"), "utf8");
+    assert.ok(
+      headerSrc.includes("All Products") &&
+        headerSrc.includes("Ready-Made") &&
+        headerSrc.includes("Shop by Category") &&
+        headerSrc.includes("Custom Order"),
+      "Header must render the 4 primary navigation links"
+    );
+    assert.ok(cardSrc.includes("Ready to Ship") && cardSrc.includes("card-swatches"), "ProductCard must render Ready to Ship badge & color swatches");
+    assert.ok(pdpSrc.includes("Ready-Made (In Stock)") && pdpSrc.includes("Made-to-Order"), "PDP variant selector must distinguish Ready-Made vs Made-to-Order");
+  });
+});

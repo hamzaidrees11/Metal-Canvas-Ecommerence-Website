@@ -20,6 +20,11 @@ import {
 } from "@/lib/store";
 import { formatCardLabel } from "@/lib/card-utils";
 import { fetchJson, makeIdempotencyKey } from "@/lib/fetch-safe";
+import {
+  extractProductFacets,
+  getColorHex,
+  resolveVariantAvailability,
+} from "@/lib/catalog-taxonomy";
 
 export default function ProductDetailClient({
   product,
@@ -151,6 +156,10 @@ export default function ProductDetailClient({
   const activeMaterial = activeVariant?.finish ? `${product.material} (${activeVariant.finish})` : product.material;
   const onSale = activePricing.onSale;
   const discountPercent = activePricing.discountPercent;
+  const productFacets = extractProductFacets(product);
+  const activeAvailability = activeVariant
+    ? resolveVariantAvailability(activeVariant, product)
+    : productFacets.availability;
 
   // Chosen colour/variant photo & label sent to Cart & OrderItem so the exact selected colour is delivered
   const hasPhotoChoice = variants.length === 0 && photoGallery.length > 1;
@@ -433,16 +442,36 @@ export default function ProductDetailClient({
 
       <div>
         <nav className="crumbs" aria-label="Breadcrumb">
-          <Link href="/shop">Shop</Link>/
+          <Link href="/">Home</Link>
+          <span aria-hidden="true">›</span>
           {product.category.parent && (
             <>
-              <Link href={`/shop?category=${product.category.parent.slug}`}>{product.category.parent.name}</Link>/
+              <Link href={`/shop?category=${encodeURIComponent(product.category.parent.slug)}`}>
+                {product.category.parent.name}
+              </Link>
+              <span aria-hidden="true">›</span>
             </>
           )}
-          <Link href={`/shop?category=${product.category.slug}`}>{product.category.name}</Link>
+          <Link href={`/shop?category=${encodeURIComponent(product.category.slug)}`}>{product.category.name}</Link>
+          <span aria-hidden="true">›</span>
+          <span aria-current="page" className="crumbs-current">{product.name}</span>
         </nav>
 
         <h1>{product.name}</h1>
+
+        <div className="pdp-meta-chips" style={{ marginTop: "0.45rem", marginBottom: "0.35rem" }}>
+          <span className={`tag ${activeAvailability === "ready-made" && !soldOut ? "tag-ready" : "tag-mto"}`}>
+            {activeAvailability === "ready-made" && !soldOut
+              ? "Ready-Made (In Stock) · Ready to Ship"
+              : soldOut
+                ? "Currently Out of Stock"
+                : "Made-to-Order"}
+          </span>
+          {productFacets.placement.slice(0, 2).map((pl) => (
+            <span key={pl} className="tag">{pl}</span>
+          ))}
+          {productFacets.sizeBucket && <span className="tag">Size: {productFacets.sizeBucket}</span>}
+        </div>
 
         {reviewCount > 0 && (
           <a href="#reviews" className="rating-inline" style={{ marginBottom: "0.5rem" }}>
@@ -469,13 +498,15 @@ export default function ProductDetailClient({
               {variants.map((v, idx) => {
                 const vImg = v.image || gallery[idx] || null;
                 const vPricing = resolveProductPricing(product, v);
+                const vAvail = resolveVariantAvailability(v, product);
+                const swatchHex = getColorHex(v.finish || v.label);
                 return (
                   <button
                     key={v.label}
                     type="button"
                     role="radio"
                     aria-checked={selectedVariantIdx === idx}
-                    disabled={v.stock <= 0}
+                    disabled={v.stock <= 0 && vAvail === "ready-made"}
                     className={`variant-pill ${selectedVariantIdx === idx ? "selected" : ""}`}
                     onClick={() => {
                       setSelectedVariantIdx(idx);
@@ -486,7 +517,7 @@ export default function ProductDetailClient({
                       }
                     }}
                   >
-                    {vImg && (
+                    {vImg ? (
                       <img
                         src={optimizeImageUrl(vImg, 100)}
                         alt=""
@@ -494,12 +525,20 @@ export default function ProductDetailClient({
                         loading="lazy"
                         decoding="async"
                       />
+                    ) : (
+                      <span className="color-dot" style={{ background: swatchHex, width: 18, height: 18 }} aria-hidden="true" />
                     )}
-                    <span style={{ display: "grid", textAlign: "left" }}>
-                      <span>{v.label}</span>
-                      <span className="muted" style={{ fontSize: "0.82rem", display: "inline-flex", gap: "0.35rem", alignItems: "baseline" }}>
+                    <span style={{ display: "grid", textAlign: "left", gap: "0.1rem" }}>
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
+                        <span className="color-dot" style={{ background: swatchHex }} aria-hidden="true" />
+                        <span>{v.label}</span>
+                      </span>
+                      <span className="muted" style={{ fontSize: "0.8rem", display: "inline-flex", gap: "0.35rem", alignItems: "baseline", flexWrap: "wrap" }}>
                         <span>{formatPKR(vPricing.price)}</span>
-                        {vPricing.onSale && <s style={{ fontSize: "0.75rem", opacity: 0.75 }}>{formatPKR(vPricing.originalPrice)}</s>}
+                        {vPricing.onSale && <s style={{ fontSize: "0.74rem", opacity: 0.75 }}>{formatPKR(vPricing.originalPrice)}</s>}
+                        <span className={`variant-avail-pill ${vAvail === "ready-made" ? "ready" : "mto"}`}>
+                          {vAvail === "ready-made" ? "Ready-Made (In Stock)" : "Made-to-Order"}
+                        </span>
                       </span>
                     </span>
                   </button>

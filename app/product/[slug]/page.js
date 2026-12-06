@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { findRelatedProducts, getProductBySlug } from "@/lib/catalog";
@@ -53,7 +54,7 @@ export default async function ProductPage({ params }) {
   if (!product) notFound();
 
   const [related, savedCards, reviewEligibility] = await Promise.all([
-    findRelatedProducts(product.categoryId, product.id),
+    findRelatedProducts(product.categoryId, product.id, product.category.parent?.id || null),
     user
       ? prisma.savedCard.findMany({
           where: { userId: user.id },
@@ -89,7 +90,6 @@ export default async function ProductPage({ params }) {
   });
   const breadcrumbItems = [
     { name: "Home", path: "/" },
-    { name: "Shop", path: "/shop" },
     ...(product.category.parent
       ? [{ name: product.category.parent.name, path: `/shop?category=${encodeURIComponent(product.category.parent.slug)}` }]
       : []),
@@ -112,6 +112,12 @@ export default async function ProductPage({ params }) {
           image: product.image,
           material: product.material,
           size: product.size,
+          availability: product.availability || "ready-made",
+          materials: product.materials || "[]",
+          colors: product.colors || "[]",
+          placement: product.placement || "[]",
+          rooms: product.rooms || "[]",
+          sizeBucket: product.sizeBucket || "Medium",
           stock: product.stock,
           customizable: product.customizable,
           customPrompt: product.customPrompt,
@@ -173,9 +179,12 @@ export default async function ProductPage({ params }) {
         <section className="section">
           <div className="section-head">
             <div>
-              <span className="eyebrow">You may also like</span>
-              <h2>More from {product.category.name}</h2>
+              <span className="eyebrow">Complete the Look</span>
+              <h2>Related &amp; Complementary Metal Pieces</h2>
             </div>
+            <Link href="/shop" className="link">
+              View all products →
+            </Link>
           </div>
           <div className="product-grid">
             {related.map((p) => (

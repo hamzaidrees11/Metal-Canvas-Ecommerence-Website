@@ -5,7 +5,7 @@ import { CACHE_TAGS, invalidateCacheTags, safeRevalidatePath } from "@/lib/cache
 import { ok, fail, readJson } from "@/lib/api";
 import { slugify } from "@/lib/store";
 
-// GET /api/products?q=&category=&sort=&featured=1&minPrice=&maxPrice=&inStock=1&page=1&limit=12
+// GET /api/products?q=&category=&availability=&material=&color=&placement=&room=&size=&sort=&featured=1&minPrice=&maxPrice=&inStock=1&page=1&limit=12
 export async function GET(request) {
   const sp = request.nextUrl.searchParams;
   const minPrice = sp.get("minPrice") ? parseInt(sp.get("minPrice"), 10) : undefined;
@@ -13,6 +13,12 @@ export async function GET(request) {
   const result = await findProductsPaginated({
     q: sp.get("q") || undefined,
     category: sp.get("category") || undefined,
+    availability: sp.get("availability") || undefined,
+    material: sp.get("material") || undefined,
+    color: sp.get("color") || undefined,
+    placement: sp.get("placement") || undefined,
+    room: sp.get("room") || undefined,
+    size: sp.get("size") || undefined,
     sort: sp.get("sort") || undefined,
     featured: sp.get("featured") === "1",
     minPrice,

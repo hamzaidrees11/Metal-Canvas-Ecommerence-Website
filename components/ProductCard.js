@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { formatPKR, parseProductImages, parseProductVariants, parseProductVideos, resolveProductPricing } from "@/lib/store";
+import { getProductColorSwatches, resolveProductAvailability } from "@/lib/catalog-taxonomy";
 import AddToCartButton from "./AddToCartButton";
 import ProductCardMedia from "./ProductCardMedia";
 import WishlistButton from "./WishlistButton";
@@ -16,6 +17,9 @@ export default function ProductCard({ product, priority = false }) {
   const onSale = pricing.onSale;
   const off = pricing.discountPercent;
   const soldOut = product.stock <= 0;
+  const availability = resolveProductAvailability(product);
+  const readyToShip = availability === "ready-made" && !soldOut;
+  const swatches = getProductColorSwatches(product);
 
   const reviews = Array.isArray(product.reviews) ? product.reviews : [];
   const avgRating =
@@ -33,6 +37,10 @@ export default function ProductCard({ product, priority = false }) {
         />
         <div className="product-tags">
           {onSale && <span className="tag tag-sale">−{off}%</span>}
+          {readyToShip && <span className="tag tag-ready">Ready to Ship</span>}
+          {!readyToShip && !soldOut && availability === "made-to-order" && (
+            <span className="tag tag-mto">Made to Order</span>
+          )}
           {product.customizable && <span className="tag">Custom</span>}
           {soldOut && <span className="tag">Sold out</span>}
         </div>
@@ -69,6 +77,19 @@ export default function ProductCard({ product, priority = false }) {
             {product.name}
           </Link>
         </h3>
+        {swatches.length > 0 && (
+          <div className="card-swatches" aria-label={`Available finishes: ${swatches.map((s) => s.label).join(", ")}`}>
+            {swatches.slice(0, 5).map((sw) => (
+              <span
+                key={sw.label}
+                className="card-swatch-dot"
+                style={{ background: sw.hex }}
+                title={`${sw.label} (${sw.availability === "ready-made" ? "Ready to Ship" : "Made to Order"})`}
+              />
+            ))}
+            {swatches.length > 5 && <span className="card-swatch-more">+{swatches.length - 5}</span>}
+          </div>
+        )}
         <div className="product-foot">
           <span className="price">
             <span>{pricing.hasMultiplePrices ? `From ${formatPKR(displayPrice)}` : formatPKR(displayPrice)}</span>

@@ -73,24 +73,33 @@ model Product {
   comparePrice Int?
   image        String
   images       String       @default("[]") // JSON array of additional gallery image URLs
-  material     String       @default("Mild steel, powder coated")
-  size         String       @default("24 x 24 in")
-  stock        Int          @default(10)
-  variants     String       @default("[]") // JSON array of { label, size, finish, price, comparePrice?, stock }
-  customizable Boolean      @default(false)
-  customPrompt String?
-  allowCod     Boolean      @default(false)
-  featured     Boolean      @default(false)
-  active       Boolean      @default(true)
-  categoryId   Int
-  category     Category     @relation(fields: [categoryId], references: [id])
-  orderItems   OrderItem[]
-  reviews      Review[]
-  stockAlerts  StockAlert[]
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
+  material       String       @default("Mild steel, powder coated")
+  size           String       @default("24 x 24 in")
+  availability   String       @default("ready-made") // ready-made | made-to-order
+  materials      String       @default("[]") // JSON array of canonical material tags
+  colors         String       @default("[]") // JSON array of canonical color/finish tags
+  placement      String       @default("[]") // JSON array of placement/mount tags
+  rooms          String       @default("[]") // JSON array of room/use tags
+  sizeBucket     String       @default("Medium") // Compact | Medium | Large
+  searchKeywords String       @default("[]") // Hidden buyer & Roman Urdu search terms (JSON array)
+  stock          Int          @default(10)
+  variants       String       @default("[]") // JSON array of { label, size, finish, price, comparePrice?, stock, availability? }
+  customizable   Boolean      @default(false)
+  customPrompt   String?
+  allowCod       Boolean      @default(false)
+  featured       Boolean      @default(false)
+  active         Boolean      @default(true)
+  categoryId     Int
+  category       Category     @relation(fields: [categoryId], references: [id])
+  orderItems     OrderItem[]
+  reviews        Review[]
+  stockAlerts    StockAlert[]
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
 
   @@index([active, categoryId])
+  @@index([active, availability])
+  @@index([active, sizeBucket])
   @@index([active, featured])
   @@index([active, createdAt])
   @@index([active, price])

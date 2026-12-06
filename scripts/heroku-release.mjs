@@ -10,6 +10,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
 import { resolveDirectMigrationUrl } from "../lib/db-url.js";
 import { syncAdminAccount } from "../lib/admin-sync-core.js";
+import { syncMasterTaxonomyAndLiveProducts } from "../lib/taxonomy-sync.js";
 
 dotenv.config({ path: ".env.local" });
 dotenv.config();
@@ -59,95 +60,20 @@ execSync("npx --no-install prisma migrate deploy", {
 
 const prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
 
-const baseTopCategories = [
-  {
-    name: "Ready Made",
-    slug: "ready-made",
-    description: "In-stock decorative metal shelves, art pieces, stands, partitions, clocks, calligraphy & metal prints.",
-    image: "/images/console_stand.jpg",
-    sortOrder: 1,
-  },
-  {
-    name: "Custom",
-    slug: "custom",
-    description: "Made-to-order bespoke metalwork — custom dimensions, custom text, personal photos & architectural designs.",
-    image: "/images/custom_craft.jpg",
-    sortOrder: 2,
-  },
-];
-
-const baseSubCategories = [
-  {
-    name: "Decorative Shelves",
-    slug: "decorative-shelves",
-    description: "Handcrafted steel & solid wood floating shelves, geometric wall racks, and display organisers.",
-    image: "/images/metal_shelf.jpg",
-    parentSlug: "ready-made",
-    sortOrder: 1,
-  },
-  {
-    name: "Stands & Tabletop Decor",
-    slug: "stands-decor",
-    description: "Minimalist steel console tables, indoor planter stands, and sculptural tabletop centerpieces.",
-    image: "/images/tabletop_decor.jpg",
-    parentSlug: "ready-made",
-    sortOrder: 2,
-  },
-  {
-    name: "Name Plates & Signage",
-    slug: "name-plates",
-    description: "Custom weatherproof house name plates, business logos, and office metal signage.",
-    image: "/images/name_plate.jpg",
-    parentSlug: "custom",
-    sortOrder: 1,
-  },
-  {
-    name: "Custom Shelves & Stands",
-    slug: "custom-shelves-stands",
-    description: "Bespoke shelves, console tables, and display racks built to your exact room measurements.",
-    image: "/images/metal_shelf.jpg",
-    parentSlug: "custom",
-    sortOrder: 2,
-  },
-  {
-    name: "Custom Partitions & Art",
-    slug: "custom-partitions-art",
-    description: "Floor-to-ceiling jali dividers, custom logos, Quranic calligraphy, and photo metal prints.",
-    image: "/images/partition_screen.jpg",
-    parentSlug: "custom",
-    sortOrder: 3,
-  },
-];
-
 try {
-  const count = await prisma.category.count();
-  if (count === 0) {
-    if (process.env.SEED_DEMO_PRODUCTS === "true") {
-      console.log("[release] Empty database + SEED_DEMO_PRODUCTS=true — seeding full demo catalog...");
-      execSync("node prisma/seed.mjs", { stdio: "inherit" });
-    } else {
-      console.log("[release] Empty database — seeding base Ready Made & Custom categories...");
-      const parentMap = new Map();
-      for (const c of baseTopCategories) {
-        const saved = await prisma.category.upsert({
-          where: { slug: c.slug },
-          update: { ...c, parentId: null },
-          create: { ...c, parentId: null },
-        });
-        parentMap.set(c.slug, saved.id);
-      }
-      for (const { parentSlug, ...c } of baseSubCategories) {
-        const parentId = parentMap.get(parentSlug) ?? null;
-        await prisma.category.upsert({
-          where: { slug: c.slug },
-          update: { ...c, parentId },
-          create: { ...c, parentId },
-        });
-      }
-      console.log("[release] Base categories seeded (ready for your own catalog).");
-    }
-  } else {
-    console.log(`[release] Database already initialized (${count} categories found).`);
+  // Step 3: Always ensure the full 8-category master taxonomy exists and enrich any legacy live products non-destructively
+  const taxSync = await syncMasterTaxonomyAndLiveProducts(prisma);
+  console.log(
+    `[release] Master taxonomy synced (${taxSync.categoriesUpserted} categories ready` +
+      (taxSync.productsEnriched ? ` · ${taxSync.productsEnriched} live product(s) mapped & enriched` : "") +
+      (taxSync.legacyRemoved ? ` · ${taxSync.legacyRemoved} empty legacy category removed` : "") +
+      ")."
+  );
+
+  const productCount = await prisma.product.count();
+  if (productCount === 0 && process.env.SEED_DEMO_PRODUCTS === "true") {
+    console.log("[release] Empty product catalog + SEED_DEMO_PRODUCTS=true — seeding starter catalog...");
+    execSync("node prisma/seed.mjs", { stdio: "inherit" });
   }
 
   // Always ensure the configured admin account matches Config Vars (renaming/removing old admin emails)

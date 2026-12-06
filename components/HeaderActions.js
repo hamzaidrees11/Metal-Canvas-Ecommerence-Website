@@ -7,7 +7,7 @@ import { useCart } from "./CartProvider";
 import { useWishlist } from "./WishlistProvider";
 import { BagIcon, CloseIcon, HeartIcon, MenuIcon, UserIcon } from "./Icons";
 
-export default function HeaderActions({ user, nav }) {
+export default function HeaderActions({ user, nav, secondaryNav = [] }) {
   const { count, ready, openDrawer } = useCart();
   const { count: wishCount, ready: wishReady } = useWishlist();
   const pathname = usePathname();
@@ -84,14 +84,33 @@ export default function HeaderActions({ user, nav }) {
               {n.children?.length > 0 && (
                 <div style={{ display: "grid", gap: "0.15rem", paddingLeft: "0.9rem", borderLeft: "2px solid var(--line)" }}>
                   {n.children.map((sub) => (
-                    <Link key={sub.href} href={sub.href} style={{ fontSize: "0.9rem", padding: "0.25rem 0" }}>
+                    <Link
+                      key={`${sub.href}-${sub.label}`}
+                      href={sub.href}
+                      style={{
+                        fontSize: sub.isGroupHeader ? "0.92rem" : "0.86rem",
+                        fontWeight: sub.isGroupHeader || sub.highlight ? 700 : 400,
+                        padding: "0.22rem 0",
+                        paddingLeft: sub.isSubItem ? "0.65rem" : 0,
+                      }}
+                    >
                       {sub.label}
+                      {typeof sub.count === "number" ? ` (${sub.count})` : ""}
                     </Link>
                   ))}
                 </div>
               )}
             </div>
           ))}
+          {secondaryNav.length > 0 && (
+            <div style={{ borderTop: "1px solid var(--line)", paddingTop: "0.55rem", marginTop: "0.35rem", display: "grid", gap: "0.25rem" }}>
+              {secondaryNav.map((s) => (
+                <Link key={s.href} href={s.href}>
+                  {s.label}
+                </Link>
+              ))}
+            </div>
+          )}
           <Link href="/wishlist">Wishlist ({wishCount})</Link>
           <Link href="/faq">FAQs</Link>
           {user ? (

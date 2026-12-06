@@ -5,9 +5,8 @@ import { getCategoryTree } from "@/lib/catalog";
 import BrandLogo from "./BrandLogo";
 
 export default async function Footer() {
-  const [settings, content, { roots }] = await Promise.all([getStoreSettings(), getSiteContent(), getCategoryTree()]);
-  const readyRoot = roots.find((r) => r.slug === "ready-made") || roots[0];
-  const readyLinks = readyRoot?.children?.length ? readyRoot.children : roots;
+  const [settings, content, { activeRoots }] = await Promise.all([getStoreSettings(), getSiteContent(), getCategoryTree()]);
+  const activeShopCategories = activeRoots.filter((r) => r.slug !== "custom-fabrication");
   const socialLinks = [
     { label: "Google Business", href: content.social?.googleBusinessUrl },
     { label: "Facebook", href: content.social?.facebookUrl },
@@ -43,14 +42,17 @@ export default async function Footer() {
             )}
           </div>
           <div>
-            <h4>{readyRoot ? readyRoot.name : "Ready Made"}</h4>
+            <h4>Shop Catalog</h4>
             <ul>
               <li>
-                <Link href={readyRoot ? `/shop?category=${readyRoot.slug}` : "/shop"}>All {readyRoot?.name || "Products"}</Link>
+                <Link href="/shop">All Products</Link>
               </li>
-              {readyLinks.slice(0, 7).map((c) => (
+              <li>
+                <Link href="/shop?availability=ready-made">Ready-Made (In Stock)</Link>
+              </li>
+              {activeShopCategories.slice(0, 6).map((c) => (
                 <li key={c.id}>
-                  <Link href={`/shop?category=${c.slug}`}>{c.name}</Link>
+                  <Link href={`/shop?category=${encodeURIComponent(c.slug)}`}>{c.name}</Link>
                 </li>
               ))}
             </ul>

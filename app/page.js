@@ -44,7 +44,7 @@ export async function generateMetadata() {
 const TRUST_ICONS = [SparkIcon, TruckIcon, CashIcon, ShieldIcon];
 
 export default async function HomePage() {
-  const [serializableProducts, { roots }, settings, content, reviews] = await Promise.all([
+  const [serializableProducts, { activeRoots }, settings, content, reviews] = await Promise.all([
     findHomeCatalog(),
     getCategoryTree(),
     getStoreSettings(),
@@ -52,15 +52,31 @@ export default async function HomePage() {
     findHomeReviews(),
   ]);
 
-  const readyRoot = roots.find((r) => r.slug === "ready-made") || roots[0];
-  const showcaseCats = readyRoot?.children?.length ? readyRoot.children : roots;
-
-  const serializableSubCats = showcaseCats.map((c) => ({
-    id: c.id,
-    name: c.name,
-    slug: c.slug,
-    count: c._count?.products ?? 0,
-  }));
+  // Dynamic Visibility Rule: expose ONLY active categories/sub-categories (count > 0) as pills on Home
+  const activeShopRoots = activeRoots.filter((r) => r.slug !== "custom-fabrication");
+  const serializableSubCats = [];
+  for (const root of activeShopRoots) {
+    if (root.children && root.children.length > 0) {
+      for (const ch of root.children) {
+        const cnt = ch._count?.products ?? 0;
+        if (cnt > 0) {
+          serializableSubCats.push({
+            id: ch.id,
+            name: ch.name,
+            slug: ch.slug,
+            count: cnt,
+          });
+        }
+      }
+    } else if (root.totalProducts > 0) {
+      serializableSubCats.push({
+        id: root.id,
+        name: root.name,
+        slug: root.slug,
+        count: root.totalProducts,
+      });
+    }
+  }
 
   return (
     <>
@@ -113,7 +129,7 @@ export default async function HomePage() {
                     <p className="muted">{content.dualShowcase.readyCard.description}</p>
                   </div>
                   <div>
-                    <Link href={content.dualShowcase.readyCard.buttonHref || "/shop?category=ready-made"} className="btn btn-sm">
+                    <Link href="/shop?availability=ready-made" className="btn btn-sm">
                       {content.dualShowcase.readyCard.buttonText} <ArrowIcon size={16} />
                     </Link>
                   </div>

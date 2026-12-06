@@ -25,7 +25,14 @@ export default async function sitemap() {
 
   try {
     const [categories, products] = await Promise.all([
-      prisma.category.findMany({ select: { slug: true }, orderBy: { sortOrder: "asc" } }),
+      prisma.category.findMany({
+        select: {
+          slug: true,
+          _count: { select: { products: { where: { active: true } } } },
+          children: { select: { _count: { select: { products: { where: { active: true } } } } } },
+        },
+        orderBy: { sortOrder: "asc" },
+      }),
       prisma.product.findMany({
         where: { active: true },
         select: { slug: true, updatedAt: true },
@@ -33,7 +40,13 @@ export default async function sitemap() {
       }),
     ]);
 
-    const categoryRoutes = categories.map((c) => ({
+    const activeCategories = categories.filter((c) => {
+      const own = c._count?.products ?? 0;
+      const kids = (c.children || []).reduce((s, ch) => s + (ch._count?.products ?? 0), 0);
+      return own + kids > 0;
+    });
+
+    const categoryRoutes = activeCategories.map((c) => ({
       url: `${base}/shop?category=${encodeURIComponent(c.slug)}`,
       lastModified: now,
       changeFrequency: "daily",

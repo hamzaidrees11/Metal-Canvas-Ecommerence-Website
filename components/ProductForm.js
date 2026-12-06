@@ -4,6 +4,15 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { isVideoMediaUrl, optimizeImageUrl, parseJsonArray, parseProductVariants } from "@/lib/store";
+import {
+  AVAILABILITY_OPTIONS,
+  COLOR_OPTIONS,
+  MATERIAL_OPTIONS,
+  PLACEMENT_OPTIONS,
+  ROOM_OPTIONS,
+  SIZE_BUCKET_OPTIONS,
+  parseStringList,
+} from "@/lib/catalog-taxonomy";
 import { fetchJson } from "@/lib/fetch-safe";
 import DescriptionEditor from "./DescriptionEditor";
 
@@ -18,6 +27,13 @@ export default function ProductForm({ categories, product = null }) {
     image: product?.image || "",
     material: product?.material || "1.5mm mild steel, powder coated",
     size: product?.size || "24 x 24 in",
+    availability: product?.availability || "ready-made",
+    sizeBucket: product?.sizeBucket || "Medium",
+    materials: parseStringList(product?.materials),
+    colors: parseStringList(product?.colors),
+    placement: parseStringList(product?.placement),
+    rooms: parseStringList(product?.rooms),
+    searchKeywordsText: parseStringList(product?.searchKeywords).join(", "),
     stock: product?.stock ?? 10,
     categoryId: product?.categoryId ?? categories[0]?.id ?? "",
     customizable: product?.customizable ?? false,
@@ -37,6 +53,16 @@ export default function ProductForm({ categories, product = null }) {
     const value = e.target.type === "checkbox" ? e.target.checked : e.target.value;
     setForm((f) => ({ ...f, [k]: value }));
   };
+
+  function toggleTag(field, val) {
+    setForm((f) => {
+      const cur = Array.isArray(f[field]) ? f[field] : [];
+      return {
+        ...f,
+        [field]: cur.includes(val) ? cur.filter((x) => x !== val) : [...cur, val],
+      };
+    });
+  }
 
   async function uploadFile(e, target = "main") {
     const files = Array.from(e.target.files || []);
@@ -88,6 +114,7 @@ export default function ProductForm({ categories, product = null }) {
         price: Number(form.price) || 5000,
         comparePrice: form.comparePrice ? Number(form.comparePrice) : "",
         stock: 10,
+        availability: form.availability || "ready-made",
       },
     ]);
   }
@@ -114,6 +141,7 @@ export default function ProductForm({ categories, product = null }) {
         price: Number(v.price),
         comparePrice: v.comparePrice ? Number(v.comparePrice) : null,
         stock: Math.max(0, Number(v.stock || 0)),
+        availability: v.availability === "made-to-order" ? "made-to-order" : "ready-made",
       }));
 
     const syncedStock =
@@ -128,6 +156,7 @@ export default function ProductForm({ categories, product = null }) {
       method: isEdit ? "PUT" : "POST",
       body: JSON.stringify({
         ...form,
+        searchKeywords: parseStringList(form.searchKeywordsText),
         images: finalGallery,
         variants: cleanVariants,
         price: Number(form.price),
@@ -179,11 +208,36 @@ export default function ProductForm({ categories, product = null }) {
             <div className="field">
               <label htmlFor="pf-cat">Category / Sub-Category *</label>
               <select id="pf-cat" className="select" value={form.categoryId} onChange={set("categoryId")}>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.parent ? `${c.parent.name} › ${c.name}` : c.name}
-                  </option>
-                ))}
+                {(() => {
+                  const mains = categories.filter((c) => !c.parentId);
+                  if (mains.length === 0) {
+                    return categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.parent ? `${c.parent.name} › ${c.name}` : c.name}
+                      </option>
+                    ));
+                  }
+                  return mains.map((m) => {
+                    const subs = categories.filter((c) => c.parentId === m.id);
+                    if (subs.length === 0) {
+                      return (
+                        <option key={m.id} value={m.id}>
+                          {m.name}
+                        </option>
+                      );
+                    }
+                    return (
+                      <optgroup key={m.id} label={m.name}>
+                        <option value={m.id}>{m.name} (General)</option>
+                        {subs.map((sub) => (
+                          <option key={sub.id} value={sub.id}>
+                            {m.name} › {sub.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    );
+                  });
+                })()}
               </select>
             </div>
             <div className="field">
@@ -197,6 +251,100 @@ export default function ProductForm({ categories, product = null }) {
             <div className="field">
               <label htmlFor="pf-size">Default size</label>
               <input id="pf-size" className="input" value={form.size} onChange={set("size")} />
+            </div>
+            <div className="field">
+              <label htmlFor="pf-availability">Availability *</label>
+              <select id="pf-availability" className="select" value={form.availability} onChange={set("availability")}>
+                {AVAILABILITY_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="pf-size-bucket">Size bucket (filter)</label>
+              <select id="pf-size-bucket" className="select" value={form.sizeBucket} onChange={set("sizeBucket")}>
+                {SIZE_BUCKET_OPTIONS.map((sb) => (
+                  <option key={sb} value={sb}>
+                    {sb}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field full" style={{ borderTop: "1px solid var(--line)", paddingTop: "0.75rem" }}>
+              <label>Materials (filter tags)</label>
+              <div className="admin-tag-grid">
+                {MATERIAL_OPTIONS.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    className={`admin-tag-chip ${form.materials.includes(m) ? "selected" : ""}`}
+                    onClick={() => toggleTag("materials", m)}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="field full">
+              <label>Colors / Finishes (filter tags &amp; card swatches)</label>
+              <div className="admin-tag-grid">
+                {COLOR_OPTIONS.map((c) => (
+                  <button
+                    key={c.value}
+                    type="button"
+                    className={`admin-tag-chip ${form.colors.includes(c.value) ? "selected" : ""}`}
+                    onClick={() => toggleTag("colors", c.value)}
+                  >
+                    <span className="color-dot" style={{ background: c.hex }} aria-hidden="true" />
+                    <span>{c.value}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="field full">
+              <label>Placement / Mount Type (filter tags)</label>
+              <div className="admin-tag-grid">
+                {PLACEMENT_OPTIONS.map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    className={`admin-tag-chip ${form.placement.includes(p) ? "selected" : ""}`}
+                    onClick={() => toggleTag("placement", p)}
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="field full">
+              <label>Recommended Rooms / Use (filter tags)</label>
+              <div className="admin-tag-grid">
+                {ROOM_OPTIONS.map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    className={`admin-tag-chip ${form.rooms.includes(r) ? "selected" : ""}`}
+                    onClick={() => toggleTag("rooms", r)}
+                  >
+                    {r}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="field full">
+              <label htmlFor="pf-search-keywords">Hidden Smart Search Keywords (comma-separated, incl. Roman Urdu)</label>
+              <input
+                id="pf-search-keywords"
+                className="input"
+                placeholder="e.g. kona shelf, wall stand, metal rack, loha rack, bookshelf, steel shelf"
+                value={form.searchKeywordsText}
+                onChange={set("searchKeywordsText")}
+              />
+              <span className="hint" style={{ margin: "0.2rem 0 0" }}>
+                Not shown on storefront UI — helps shoppers find this item using everyday &amp; Roman Urdu search terms.
+              </span>
             </div>
             <div className="field full" style={{ display: "flex", gap: "1.5rem", flexWrap: "wrap", paddingTop: "0.5rem" }}>
               <label className="checkbox">
@@ -297,6 +445,15 @@ export default function ProductForm({ categories, product = null }) {
                     value={v.stock}
                     onChange={(e) => updateVariant(idx, "stock", e.target.value)}
                   />
+                  <select
+                    className="select"
+                    aria-label="Variant availability"
+                    value={v.availability || form.availability || "ready-made"}
+                    onChange={(e) => updateVariant(idx, "availability", e.target.value)}
+                  >
+                    <option value="ready-made">Ready-Made</option>
+                    <option value="made-to-order">Made-to-Order</option>
+                  </select>
                   <button type="button" className="btn btn-danger btn-sm" onClick={() => removeVariant(idx)}>
                     ×
                   </button>
