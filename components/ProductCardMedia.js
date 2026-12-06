@@ -21,6 +21,7 @@ export default function ProductCardMedia({ slug, name, primaryImage, secondaryIm
   return (
     <Link
       href={`/product/${slug}`}
+      className="product-media-link"
       onPointerEnter={triggerSecondary}
       onFocus={triggerSecondary}
     >

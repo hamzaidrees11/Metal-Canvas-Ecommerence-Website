@@ -1183,6 +1183,34 @@ describe("Unit 28: Full Uncropped Product Image Framing Guard", () => {
     assert.ok(cardImgBlock.includes("object-fit: contain"), ".product-media img must use object-fit: contain");
     assert.ok(thumbImgBlock.includes("object-fit: contain"), ".pdp-thumb img must use object-fit: contain");
   });
+
+  it("constrains .product-media > a to the exact 1:1 card frame so portrait/wide uploads never overflow or appear zoomed-in", () => {
+    const css = fs.readFileSync(path.resolve(process.cwd(), "app/globals.css"), "utf8");
+    const mediaBoxBlock = /\.product-media\s*\{[\s\S]*?\}/.exec(css)?.[0] || "";
+    const mediaLinkBlock = /\.product-media\s*>\s*a\s*\{[\s\S]*?\}/.exec(css)?.[0] || "";
+    const cardImgBlock = /\.product-media\s+img\s*\{[\s\S]*?\}/.exec(css)?.[0] || "";
+    const hoverImgBlock = /\.product-card:hover\s+\.product-media\s+img\s*\{[\s\S]*?\}/.exec(css)?.[0] || "";
+    const previewImgBlock = /\.image-preview\s+img\s*\{[\s\S]*?\}/.exec(css)?.[0] || "";
+    const cartImgBlock = /\.cart-line\s+img\s*\{[\s\S]*?\}/.exec(css)?.[0] || "";
+    const tableThumbBlock = /\.table\s+\.thumb\s*\{[\s\S]*?\}/.exec(css)?.[0] || "";
+
+    assert.ok(mediaBoxBlock.includes("width: 100%") && mediaBoxBlock.includes("flex-shrink: 0"), ".product-media must lock width and flex-shrink");
+    assert.ok(
+      mediaLinkBlock.includes("position: absolute") &&
+        mediaLinkBlock.includes("inset: 0") &&
+        mediaLinkBlock.includes("width: 100%") &&
+        mediaLinkBlock.includes("height: 100%"),
+      ".product-media > a must fill the exact .product-media frame via position: absolute; inset: 0; width: 100%; height: 100% so child img height: 100% is definite"
+    );
+    assert.ok(
+      cardImgBlock.includes("max-width: 100%") && cardImgBlock.includes("max-height: 100%"),
+      ".product-media img must clamp max-width and max-height to 100%"
+    );
+    assert.ok(!hoverImgBlock.includes("scale("), "Hovering a product card must not scale/zoom-clip the product photo");
+    assert.ok(previewImgBlock.includes("object-fit: contain"), "Admin .image-preview img must use object-fit: contain");
+    assert.ok(cartImgBlock.includes("object-fit: contain"), ".cart-line img must use object-fit: contain");
+    assert.ok(tableThumbBlock.includes("object-fit: contain"), "Admin .table .thumb must use object-fit: contain");
+  });
 });
 
 describe("Unit 29: Email OTP Registration Verification & Post-Login Home Redirect", () => {

@@ -362,7 +362,7 @@ export default function ProductForm({ categories, product = null }) {
                       <img
                         src={optimizeImageUrl(url, 180)}
                         alt=""
-                        style={{ width: 56, height: 56, objectFit: "cover", borderRadius: 6, border: "1px solid var(--line)" }}
+                        style={{ width: 56, height: 56, objectFit: "contain", background: "var(--surface)", borderRadius: 6, border: "1px solid var(--line)" }}
                       />
                     )}
                     {isVid && (
