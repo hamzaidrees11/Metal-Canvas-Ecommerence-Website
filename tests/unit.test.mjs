@@ -804,3 +804,21 @@ describe("Unit 23: Colour & Variant Photo Picker Engine (lib/store.js)", () => {
     assert.equal(single.options.length, 0);
   });
 });
+
+describe("Unit 24: Mobile Responsive Viewport & Zero Horizontal Overflow Guard", () => {
+  it("exports explicit mobile viewport in layout.js and enforces overflow-x: clip + grid min-width: 0", () => {
+    const layout = fs.readFileSync(path.resolve(process.cwd(), "app/layout.js"), "utf8");
+    assert.ok(
+      layout.includes("export const viewport") && layout.includes('width: "device-width"') && layout.includes("initialScale: 1"),
+      "app/layout.js must export explicit mobile viewport config"
+    );
+
+    const css = fs.readFileSync(path.resolve(process.cwd(), "app/globals.css"), "utf8");
+    assert.ok(css.includes("overflow-x: clip;"), "globals.css must prevent horizontal blow-out with overflow-x: clip");
+    assert.ok(css.includes("grid-template-columns: minmax(0, 1fr);"), "Mobile grids must use minmax(0, 1fr) to prevent stretching");
+    assert.ok(
+      css.lastIndexOf(".pdp-gallery") > css.indexOf(".pdp-gallery {\n  position: sticky;"),
+      "Mobile .pdp-gallery position: static reset must appear after sticky declaration"
+    );
+  });
+});

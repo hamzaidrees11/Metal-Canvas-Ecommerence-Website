@@ -14,6 +14,13 @@ const manrope = Manrope({ variable: "--font-manrope", subsets: ["latin"] });
 
 export const dynamic = "force-dynamic";
 
+export const viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#1d1b18",
+};
+
 export async function generateMetadata() {
   const base = getCanonicalBase(process.env);
   const settings = await getStoreSettings();

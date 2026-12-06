@@ -156,6 +156,10 @@ describe("Automation 4: Security Headers, Image Caching, Health Check & Accessib
     assert.equal(res.headers.get("x-powered-by"), null, "X-Powered-By must be disabled");
     const html = await res.text();
     assert.ok(html.includes('class="skip-link"') && html.includes('id="main-content"'), "Missing a11y skip link");
+    assert.ok(
+      html.includes('name="viewport"') && html.includes("width=device-width") && html.includes("initial-scale=1"),
+      "Missing responsive mobile viewport meta tag"
+    );
   });
 
   it("serves static /images/* with long-term immutable Cache-Control", async () => {
