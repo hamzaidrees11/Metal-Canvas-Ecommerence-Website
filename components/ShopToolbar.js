@@ -13,7 +13,6 @@ const SORT_OPTIONS = [
   { value: "oldest", label: "Oldest first" },
   { value: "price-asc", label: "Price: low to high" },
   { value: "price-desc", label: "Price: high to low" },
-  { value: "name", label: "Name: A–Z" },
 ];
 
 export default function ShopToolbar({ filters, count }) {
