@@ -5,8 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatPKR, optimizeImageUrl } from "@/lib/store";
 import { fetchJson } from "@/lib/fetch-safe";
-import { AVAILABILITY_OPTIONS } from "@/lib/catalog-taxonomy";
-import { buildShopUrl } from "./ShopFilterSidebar";
+import { AVAILABILITY_OPTIONS, buildShopUrl } from "@/lib/catalog-taxonomy";
 import { SearchIcon } from "./Icons";
 
 const SORT_OPTIONS = [

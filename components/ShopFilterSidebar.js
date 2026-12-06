@@ -3,25 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-
-/** Builds a clean shareable /shop query URL from the active multi-facet filter state. */
-export function buildShopUrl(state = {}) {
-  const p = new URLSearchParams();
-  if (state.category) p.set("category", state.category);
-  if (state.q?.trim()) p.set("q", state.q.trim());
-  if (state.sort && state.sort !== "newest") p.set("sort", state.sort);
-  if (state.availability?.length) p.set("availability", state.availability.join(","));
-  if (state.materials?.length) p.set("material", state.materials.join(","));
-  if (state.colors?.length) p.set("color", state.colors.join(","));
-  if (state.placement?.length) p.set("placement", state.placement.join(","));
-  if (state.rooms?.length) p.set("room", state.rooms.join(","));
-  if (state.sizeBuckets?.length) p.set("size", state.sizeBuckets.join(","));
-  if (state.minPrice) p.set("minPrice", String(state.minPrice));
-  if (state.maxPrice) p.set("maxPrice", String(state.maxPrice));
-  if (state.inStock) p.set("inStock", "1");
-  const qs = p.toString();
-  return qs ? `/shop?${qs}` : "/shop";
-}
+import { buildShopUrl } from "@/lib/catalog-taxonomy";
 
 function toggleArrayValue(list = [], value) {
   return list.includes(value) ? list.filter((item) => item !== value) : [...list, value];

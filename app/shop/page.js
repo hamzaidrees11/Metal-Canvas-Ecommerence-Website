@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { findShopCatalogWithFacets, getCategoryTree } from "@/lib/catalog";
 import { buildBreadcrumbLd, buildCollectionItemListLd, getCanonicalBase } from "@/lib/seo";
+import { buildShopUrl } from "@/lib/catalog-taxonomy";
 import ProductCard from "@/components/ProductCard";
 import ShopToolbar from "@/components/ShopToolbar";
-import ShopFilterSidebar, { buildShopUrl } from "@/components/ShopFilterSidebar";
+import ShopFilterSidebar from "@/components/ShopFilterSidebar";
 import JsonLd from "@/components/JsonLd";
 
 export const dynamic = "force-dynamic";

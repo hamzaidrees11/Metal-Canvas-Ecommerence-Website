@@ -2099,6 +2099,7 @@ describe("Unit 41: 3-Layer Product Catalog, Dynamic Visibility, Multi-Facet Filt
     const headerSrc = fs.readFileSync(path.resolve(process.cwd(), "components/Header.js"), "utf8");
     const cardSrc = fs.readFileSync(path.resolve(process.cwd(), "components/ProductCard.js"), "utf8");
     const pdpSrc = fs.readFileSync(path.resolve(process.cwd(), "components/ProductDetailClient.js"), "utf8");
+    const shopPageSrc = fs.readFileSync(path.resolve(process.cwd(), "app/shop/page.js"), "utf8");
     assert.ok(
       headerSrc.includes("All Products") &&
         headerSrc.includes("Ready-Made") &&
@@ -2108,5 +2109,9 @@ describe("Unit 41: 3-Layer Product Catalog, Dynamic Visibility, Multi-Facet Filt
     );
     assert.ok(cardSrc.includes("Ready to Ship") && cardSrc.includes("card-swatches"), "ProductCard must render Ready to Ship badge & color swatches");
     assert.ok(pdpSrc.includes("Ready-Made (In Stock)") && pdpSrc.includes("Made-to-Order"), "PDP variant selector must distinguish Ready-Made vs Made-to-Order");
+    assert.ok(
+      shopPageSrc.includes('from "@/lib/catalog-taxonomy"') && !shopPageSrc.includes('{ buildShopUrl } from "@/components/ShopFilterSidebar"'),
+      "Server Component app/shop/page.js must import buildShopUrl from shared lib/catalog-taxonomy (never from a 'use client' module)"
+    );
   });
 });
