@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { findHomeCatalog, findHomeReviews, getCategoryTree } from "@/lib/catalog";
+import { findHomeCatalog, findHomeReviews } from "@/lib/catalog";
 import { getStoreSettings } from "@/lib/settings";
 import { getSiteContent } from "@/lib/site-content";
 import { getCanonicalBase } from "@/lib/seo";
@@ -44,39 +44,12 @@ export async function generateMetadata() {
 const TRUST_ICONS = [SparkIcon, TruckIcon, CashIcon, ShieldIcon];
 
 export default async function HomePage() {
-  const [serializableProducts, { activeRoots }, settings, content, reviews] = await Promise.all([
+  const [serializableProducts, settings, content, reviews] = await Promise.all([
     findHomeCatalog(),
-    getCategoryTree(),
     getStoreSettings(),
     getSiteContent(),
     findHomeReviews(),
   ]);
-
-  // Dynamic Visibility Rule: expose ONLY active categories/sub-categories (count > 0) as pills on Home
-  const activeShopRoots = activeRoots.filter((r) => r.slug !== "custom-fabrication");
-  const serializableSubCats = [];
-  for (const root of activeShopRoots) {
-    if (root.children && root.children.length > 0) {
-      for (const ch of root.children) {
-        const cnt = ch._count?.products ?? 0;
-        if (cnt > 0) {
-          serializableSubCats.push({
-            id: ch.id,
-            name: ch.name,
-            slug: ch.slug,
-            count: cnt,
-          });
-        }
-      }
-    } else if (root.totalProducts > 0) {
-      serializableSubCats.push({
-        id: root.id,
-        name: root.name,
-        slug: root.slug,
-        count: root.totalProducts,
-      });
-    }
-  }
 
   return (
     <>
@@ -169,7 +142,7 @@ export default async function HomePage() {
         <HomeCatalogSection
           eyebrow={content.bestsellersSection.eyebrow}
           heading={content.bestsellersSection.heading}
-          subCategories={content.categoriesSection.show ? serializableSubCats : []}
+          subCategories={[]}
           products={serializableProducts}
           noTopPadding={Boolean(content.dualShowcase.show)}
         />

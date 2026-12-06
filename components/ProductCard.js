@@ -53,7 +53,7 @@ export default function ProductCard({ product, priority = false }) {
       </div>
       <div className="product-body">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
-          {product.category && <span className="product-cat">{product.category.name}</span>}
+          <span className="product-cat">{availability === "ready-made" ? "Ready-Made" : "Made to Order"}</span>
           {avgRating && (
             <span className="rating-inline" aria-label={`Rated ${avgRating} out of 5`}>
               <span className="stars">★</span> {avgRating} ({reviews.length})

@@ -11,24 +11,14 @@ export default function HeaderActions({ user, nav, secondaryNav = [] }) {
   const pathname = usePathname();
   const router = useRouter();
   const [openPath, setOpenPath] = useState(null);
-  const [openGroups, setOpenGroups] = useState({});
   const open = openPath === pathname;
 
   function closeMenu() {
     setOpenPath(null);
-    setOpenGroups({});
   }
 
   function toggleMenu() {
-    setOpenPath((prev) => {
-      const nextOpen = prev !== pathname;
-      if (!nextOpen) setOpenGroups({});
-      return nextOpen ? pathname : null;
-    });
-  }
-
-  function toggleGroup(label) {
-    setOpenGroups((prev) => ({ ...prev, [label]: !prev[label] }));
+    setOpenPath((prev) => (prev === pathname ? null : pathname));
   }
 
   useEffect(() => {
@@ -96,50 +86,11 @@ export default function HeaderActions({ user, nav, secondaryNav = [] }) {
       {open && (
         <nav className="mobile-nav" aria-label="Mobile" style={{ position: "absolute", top: "100%", left: 0, right: 0 }}>
           <div className="mobile-nav-group">
-            {nav.map((n) => {
-              const hasChildren = Array.isArray(n.children) && n.children.length > 0;
-              const isExpanded = Boolean(openGroups[n.label]);
-
-              if (!hasChildren) {
-                return (
-                  <Link key={n.label} href={n.href} className="mobile-nav-link" onClick={closeMenu}>
-                    {n.label}
-                  </Link>
-                );
-              }
-
-              return (
-                <div key={n.label} className="mobile-nav-accordion">
-                  <button
-                    type="button"
-                    id="mobile-cat-toggle"
-                    className={`mobile-nav-accordion-btn ${isExpanded ? "is-open" : ""}`}
-                    aria-expanded={isExpanded}
-                    onClick={() => toggleGroup(n.label)}
-                  >
-                    <span>{n.label}</span>
-                    <span className="mobile-nav-caret" aria-hidden="true">▾</span>
-                  </button>
-                  {isExpanded && (
-                    <div className="mobile-nav-sublist">
-                      {n.children.map((sub) => (
-                        <Link
-                          key={`${sub.href}-${sub.label}`}
-                          href={sub.href}
-                          className={sub.isGroupHeader ? "mobile-nav-group-link" : "mobile-nav-sub-link"}
-                          onClick={closeMenu}
-                        >
-                          <span>{sub.label}</span>
-                          {typeof sub.count === "number" && (
-                            <span className="mobile-nav-count">{sub.count}</span>
-                          )}
-                        </Link>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+            {nav.map((n) => (
+              <Link key={n.label} href={n.href} className="mobile-nav-link" onClick={closeMenu}>
+                {n.label}
+              </Link>
+            ))}
           </div>
 
           <div className="mobile-nav-section">

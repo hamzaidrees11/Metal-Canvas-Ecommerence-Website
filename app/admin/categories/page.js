@@ -13,8 +13,8 @@ export default async function AdminCategoriesPage() {
     <>
       <div className="admin-head">
         <div>
-          <span className="eyebrow">Navigation &amp; Catalog</span>
-          <h1 style={{ marginTop: "0.25rem" }}>Categories &amp; Sub-Categories ({categories.length})</h1>
+          <span className="eyebrow">Catalog</span>
+          <h1 style={{ marginTop: "0.25rem" }}>Categories ({categories.length})</h1>
         </div>
       </div>
       <AdminCategoriesClient initialCategories={categories} />

@@ -1,12 +1,10 @@
 import Link from "next/link";
 import { getStoreSettings } from "@/lib/settings";
 import { getSiteContent } from "@/lib/site-content";
-import { getCategoryTree } from "@/lib/catalog";
 import BrandLogo from "./BrandLogo";
 
 export default async function Footer() {
-  const [settings, content, { activeRoots }] = await Promise.all([getStoreSettings(), getSiteContent(), getCategoryTree()]);
-  const activeShopCategories = activeRoots.filter((r) => r.slug !== "custom-fabrication");
+  const [settings, content] = await Promise.all([getStoreSettings(), getSiteContent()]);
   const socialLinks = [
     { label: "Google Business", href: content.social?.googleBusinessUrl },
     { label: "Facebook", href: content.social?.facebookUrl },
@@ -42,19 +40,17 @@ export default async function Footer() {
             )}
           </div>
           <div>
-            <h4>Shop Catalog</h4>
+            <h4>Shop</h4>
             <ul>
               <li>
                 <Link href="/shop">All Products</Link>
               </li>
               <li>
-                <Link href="/shop?availability=ready-made">Ready-Made (In Stock)</Link>
+                <Link href="/shop?availability=ready-made">Ready-Made</Link>
               </li>
-              {activeShopCategories.slice(0, 6).map((c) => (
-                <li key={c.id}>
-                  <Link href={`/shop?category=${encodeURIComponent(c.slug)}`}>{c.name}</Link>
-                </li>
-              ))}
+              <li>
+                <Link href="/custom-design">Custom Order</Link>
+              </li>
             </ul>
           </div>
           <div>

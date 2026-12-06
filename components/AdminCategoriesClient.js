@@ -18,6 +18,10 @@ export default function AdminCategoriesClient({ initialCategories }) {
   const [error, setError] = useState("");
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [reassignTo, setReassignTo] = useState("");
+  const [showEmpty, setShowEmpty] = useState(false);
+
+  const usedRows = categories.filter((c) => (c._count?.products || 0) > 0);
+  const emptyRows = categories.filter((c) => (c._count?.products || 0) === 0);
 
   const mainCategories = categories
     .filter((c) => !c.parentId)
@@ -162,6 +166,42 @@ export default function AdminCategoriesClient({ initialCategories }) {
     setDeleteTarget(null);
     router.refresh();
   }
+
+  async function cleanEmptyCategories() {
+    if (busy || emptyRows.length === 0) return;
+    if (!confirm(`Delete all ${emptyRows.length} empty (0-product) categories? Your products will not be affected.`)) return;
+    setBusy(true);
+    setError("");
+    setStatusMsg("");
+    // Delete child categories before parent categories so no parent constraints interfere
+    const targets = [
+      ...emptyRows.filter((c) => Boolean(c.parentId)),
+      ...emptyRows.filter((c) => !c.parentId),
+    ];
+    let deletedCount = 0;
+    const deletedIds = new Set();
+    for (const c of targets) {
+      const { ok } = await fetchJson(`/api/categories/${c.id}`, { method: "DELETE" });
+      if (ok) {
+        deletedCount += 1;
+        deletedIds.add(c.id);
+      }
+    }
+    setBusy(false);
+    if (deletedIds.size > 0) {
+      setCategories((prev) =>
+        prev
+          .filter((x) => !deletedIds.has(x.id))
+          .map((x) => (deletedIds.has(x.parentId) ? { ...x, parentId: null } : x))
+      );
+      setStatusMsg(`✓ Cleaned up ${deletedCount} empty unused categor${deletedCount === 1 ? "y" : "ies"}.`);
+      router.refresh();
+    } else {
+      setError("Could not delete empty categories.");
+    }
+  }
+
+  const visibleRows = showEmpty || usedRows.length === 0 ? orderedRows : orderedRows.filter((r) => (r._count?.products || 0) > 0);
 
   return (
     <div style={{ display: "grid", gap: "1.5rem" }}>
@@ -316,11 +356,41 @@ export default function AdminCategoriesClient({ initialCategories }) {
         </div>
       )}
 
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+        <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }}>
+          <button
+            type="button"
+            className={`btn btn-sm ${!showEmpty ? "btn-brass" : "btn-ghost"}`}
+            onClick={() => setShowEmpty(false)}
+          >
+            With Products ({usedRows.length})
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${showEmpty ? "btn-brass" : "btn-ghost"}`}
+            onClick={() => setShowEmpty(true)}
+          >
+            Show All ({categories.length})
+          </button>
+        </div>
+        {emptyRows.length > 0 && (
+          <button
+            type="button"
+            className="btn btn-danger btn-sm"
+            id="cat-clean-empty"
+            disabled={busy}
+            onClick={cleanEmptyCategories}
+          >
+            Delete {emptyRows.length} empty unused categories
+          </button>
+        )}
+      </div>
+
       <div className="table-wrap">
         <table className="table">
           <thead>
             <tr>
-              <th>Category Hierarchy</th>
+              <th>Category</th>
               <th>Type</th>
               <th>Slug</th>
               <th>Products</th>
@@ -328,7 +398,7 @@ export default function AdminCategoriesClient({ initialCategories }) {
             </tr>
           </thead>
           <tbody>
-            {orderedRows.map((c) => (
+            {visibleRows.map((c) => (
               <tr
                 key={c.id}
                 style={{

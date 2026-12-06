@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatPKR, optimizeImageUrl } from "@/lib/store";
 import { fetchJson } from "@/lib/fetch-safe";
-import { AVAILABILITY_OPTIONS, buildShopUrl } from "@/lib/catalog-taxonomy";
+import { buildShopUrl } from "@/lib/catalog-taxonomy";
 import { SearchIcon } from "./Icons";
 
 const SORT_OPTIONS = [
@@ -16,18 +16,7 @@ const SORT_OPTIONS = [
   { value: "name", label: "Name: A–Z" },
 ];
 
-function toggleArr(arr = [], val) {
-  return arr.includes(val) ? arr.filter((x) => x !== val) : [...arr, val];
-}
-
-export default function ShopToolbar({
-  filters,
-  facets,
-  count,
-  categories = [],
-  allCount = 0,
-  activeCategoryName = "",
-}) {
+export default function ShopToolbar({ filters, count }) {
   const router = useRouter();
   const [term, setTerm] = useState(filters.q || "");
   const [open, setOpen] = useState(false);
@@ -35,25 +24,17 @@ export default function ShopToolbar({
   // Live smart search suggestions state
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [suggestLoading, setSuggestLoading] = useState(false);
-  const [suggestions, setSuggestions] = useState({ products: [], categories: [] });
+  const [suggestions, setSuggestions] = useState([]);
   const searchBoxRef = useRef(null);
 
-  // Draft values inside the mobile / slide-over Filter & Sort drawer
+  // Simple on-demand Sort & Price drawer state
   const [draft, setDraft] = useState(() => ({
     sort: filters.sort || "newest",
-    category: filters.category || "",
-    availability: filters.availability || [],
-    materials: filters.materials || [],
-    colors: filters.colors || [],
-    placement: filters.placement || [],
-    rooms: filters.rooms || [],
-    sizeBuckets: filters.sizeBuckets || [],
     minPrice: filters.minPrice ? String(filters.minPrice) : "",
     maxPrice: filters.maxPrice ? String(filters.maxPrice) : "",
     inStock: Boolean(filters.inStock),
   }));
 
-  // Lock body scroll & close drawer on ESC
   useEffect(() => {
     if (!open) return;
     const prevOverflow = document.body.style.overflow;
@@ -68,7 +49,6 @@ export default function ShopToolbar({
     };
   }, [open]);
 
-  // Close live search suggestions on outside click
   useEffect(() => {
     if (!suggestOpen) return;
     const onDown = (ev) => {
@@ -80,7 +60,6 @@ export default function ShopToolbar({
     return () => document.removeEventListener("mousedown", onDown);
   }, [suggestOpen]);
 
-  // Debounced live smart search fetch (matches hidden Roman Urdu & buyer keywords too)
   useEffect(() => {
     if (!suggestOpen) return;
     let cancelled = false;
@@ -90,10 +69,7 @@ export default function ShopToolbar({
       if (!cancelled) {
         setSuggestLoading(false);
         if (ok && data) {
-          setSuggestions({
-            products: Array.isArray(data.products) ? data.products : [],
-            categories: Array.isArray(data.categories) ? data.categories : [],
-          });
+          setSuggestions(Array.isArray(data.products) ? data.products : []);
         }
       }
     }, 180);
@@ -106,13 +82,6 @@ export default function ShopToolbar({
   function openDrawer() {
     setDraft({
       sort: filters.sort || "newest",
-      category: filters.category || "",
-      availability: filters.availability || [],
-      materials: filters.materials || [],
-      colors: filters.colors || [],
-      placement: filters.placement || [],
-      rooms: filters.rooms || [],
-      sizeBuckets: filters.sizeBuckets || [],
       minPrice: filters.minPrice ? String(filters.minPrice) : "",
       maxPrice: filters.maxPrice ? String(filters.maxPrice) : "",
       inStock: Boolean(filters.inStock),
@@ -129,9 +98,10 @@ export default function ShopToolbar({
     e.preventDefault();
     setOpen(false);
     navigateWith({
-      ...draft,
+      sort: draft.sort,
       minPrice: draft.minPrice.trim() || null,
       maxPrice: draft.maxPrice.trim() || null,
+      inStock: draft.inStock,
     });
   }
 
@@ -142,60 +112,9 @@ export default function ShopToolbar({
     router.push("/shop");
   }
 
-  // Build active filter chips list for one-click removal
   const chips = [];
   if (filters.q) {
     chips.push({ key: "q", label: `Search: “${filters.q}”`, onRemove: () => { setTerm(""); navigateWith({ q: "" }); } });
-  }
-  if (filters.category) {
-    chips.push({
-      key: "cat",
-      label: `Category: ${activeCategoryName || filters.category}`,
-      onRemove: () => navigateWith({ category: "" }),
-    });
-  }
-  for (const a of filters.availability || []) {
-    const lbl = AVAILABILITY_OPTIONS.find((o) => o.value === a)?.label || a;
-    chips.push({
-      key: `avail-${a}`,
-      label: lbl,
-      onRemove: () => navigateWith({ availability: filters.availability.filter((x) => x !== a) }),
-    });
-  }
-  for (const m of filters.materials || []) {
-    chips.push({
-      key: `mat-${m}`,
-      label: m,
-      onRemove: () => navigateWith({ materials: filters.materials.filter((x) => x !== m) }),
-    });
-  }
-  for (const c of filters.colors || []) {
-    chips.push({
-      key: `col-${c}`,
-      label: `Color: ${c}`,
-      onRemove: () => navigateWith({ colors: filters.colors.filter((x) => x !== c) }),
-    });
-  }
-  for (const pl of filters.placement || []) {
-    chips.push({
-      key: `pl-${pl}`,
-      label: pl,
-      onRemove: () => navigateWith({ placement: filters.placement.filter((x) => x !== pl) }),
-    });
-  }
-  for (const rm of filters.rooms || []) {
-    chips.push({
-      key: `rm-${rm}`,
-      label: rm,
-      onRemove: () => navigateWith({ rooms: filters.rooms.filter((x) => x !== rm) }),
-    });
-  }
-  for (const sz of filters.sizeBuckets || []) {
-    chips.push({
-      key: `sz-${sz}`,
-      label: `Size: ${sz}`,
-      onRemove: () => navigateWith({ sizeBuckets: filters.sizeBuckets.filter((x) => x !== sz) }),
-    });
   }
   if (filters.minPrice) {
     chips.push({
@@ -247,7 +166,7 @@ export default function ShopToolbar({
               id="shop-search"
               type="search"
               autoComplete="off"
-              placeholder="Search metal shelves, kona shelf, loha rack, display stand…"
+              placeholder="Search shelves, racks, tables…"
               value={term}
               onFocus={() => setSuggestOpen(true)}
               onChange={(e) => {
@@ -264,26 +183,12 @@ export default function ShopToolbar({
 
           {suggestOpen && (
             <div className="smart-search-dropdown" id="smart-search-dropdown" role="listbox">
-              {suggestLoading && suggestions.products.length === 0 ? (
-                <div className="smart-search-empty">Searching catalog…</div>
-              ) : suggestions.products.length > 0 ? (
+              {suggestLoading && suggestions.length === 0 ? (
+                <div className="smart-search-empty">Searching…</div>
+              ) : suggestions.length > 0 ? (
                 <>
-                  {suggestions.categories.length > 0 && (
-                    <div className="smart-search-cats">
-                      {suggestions.categories.map((cat) => (
-                        <Link
-                          key={cat.slug}
-                          href={`/shop?category=${encodeURIComponent(cat.slug)}`}
-                          className="smart-search-cat-pill"
-                          onClick={() => setSuggestOpen(false)}
-                        >
-                          {cat.name} <span>({cat.count})</span>
-                        </Link>
-                      ))}
-                    </div>
-                  )}
                   <div className="smart-search-list">
-                    {suggestions.products.map((p) => (
+                    {suggestions.map((p) => (
                       <Link
                         key={p.id}
                         href={`/product/${p.slug}`}
@@ -294,8 +199,7 @@ export default function ShopToolbar({
                         <div className="smart-search-meta">
                           <strong>{p.name}</strong>
                           <span className="muted" style={{ fontSize: "0.76rem" }}>
-                            {p.categoryName}
-                            {p.availability === "ready-made" && p.stock > 0 ? " · Ready to Ship" : ""}
+                            {p.availability === "ready-made" && p.stock > 0 ? "Ready-Made · Ready to Ship" : "Made to Order"}
                           </span>
                         </div>
                         <div className="smart-search-price">
@@ -338,20 +242,6 @@ export default function ShopToolbar({
             {count} {count === 1 ? "product" : "products"}
           </span>
 
-          <label className="shop-sort-inline" aria-label="Sort products">
-            <select
-              className="select inline-select"
-              value={filters.sort || "newest"}
-              onChange={(e) => navigateWith({ sort: e.target.value })}
-            >
-              {SORT_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </label>
-
           <button
             type="button"
             className={`btn btn-sm shop-filter-btn ${chips.length > 0 ? "btn-brass" : "btn-ghost"}`}
@@ -360,12 +250,7 @@ export default function ShopToolbar({
             aria-controls="shop-filter-drawer"
             onClick={openDrawer}
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <line x1="4" y1="6" x2="20" y2="6" />
-              <line x1="7" y1="12" x2="17" y2="12" />
-              <line x1="10" y1="18" x2="14" y2="18" />
-            </svg>
-            <span>Filter &amp; Sort</span>
+            <span>Sort &amp; Price</span>
             {chips.length > 0 && <span className="filter-count-pill">{chips.length}</span>}
           </button>
         </div>
@@ -385,18 +270,17 @@ export default function ShopToolbar({
             style={{ fontSize: "0.82rem" }}
             onClick={clearAllFilters}
           >
-            Clear All Filters
+            Clear All
           </button>
         </div>
       )}
 
-      {/* Slide-over Multi-Faceted Filter & Sort Drawer (mobile primary + quick access everywhere) */}
       {open && (
         <div
           className="drawer-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-label="Filter and sort products"
+          aria-label="Sort and price filter"
           onClick={() => setOpen(false)}
         >
           <aside
@@ -405,8 +289,8 @@ export default function ShopToolbar({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="cart-drawer-head">
-              <strong>Filter &amp; Sort</strong>
-              <button type="button" className="icon-btn" onClick={() => setOpen(false)} aria-label="Close filters">
+              <strong>Sort &amp; Price</strong>
+              <button type="button" className="icon-btn" onClick={() => setOpen(false)} aria-label="Close">
                 ✕
               </button>
             </div>
@@ -437,172 +321,6 @@ export default function ShopToolbar({
                   ))}
                 </div>
               </div>
-
-              {categories.length > 0 && (
-                <div className="filter-drawer-section">
-                  <h3>Category</h3>
-                  <div style={{ display: "grid", gap: "0.3rem" }}>
-                    <label className={`filter-radio-row ${!draft.category ? "selected" : ""}`}>
-                      <input
-                        type="radio"
-                        name="category"
-                        value=""
-                        checked={!draft.category}
-                        onChange={() => setDraft((d) => ({ ...d, category: "" }))}
-                      />
-                      <span style={{ flex: 1 }}>All Products</span>
-                      <span className="muted" style={{ fontSize: "0.8rem" }}>{allCount}</span>
-                    </label>
-                    {categories.map((root) => (
-                      <div key={root.id} style={{ display: "grid", gap: "0.25rem" }}>
-                        <label className={`filter-radio-row ${draft.category === root.slug ? "selected" : ""}`}>
-                          <input
-                            type="radio"
-                            name="category"
-                            value={root.slug}
-                            checked={draft.category === root.slug}
-                            onChange={() => setDraft((d) => ({ ...d, category: root.slug }))}
-                          />
-                          <strong style={{ flex: 1, fontSize: "0.9rem" }}>{root.name}</strong>
-                          <span className="muted" style={{ fontSize: "0.8rem" }}>{root.totalProducts}</span>
-                        </label>
-                        {root.children?.map((ch) => (
-                          <label
-                            key={ch.id}
-                            className={`filter-radio-row ${draft.category === ch.slug ? "selected" : ""}`}
-                            style={{ marginLeft: "1rem" }}
-                          >
-                            <input
-                              type="radio"
-                              name="category"
-                              value={ch.slug}
-                              checked={draft.category === ch.slug}
-                              onChange={() => setDraft((d) => ({ ...d, category: ch.slug }))}
-                            />
-                            <span style={{ flex: 1 }}>{ch.name}</span>
-                            <span className="muted" style={{ fontSize: "0.8rem" }}>{ch.count}</span>
-                          </label>
-                        ))}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {facets.availability?.length > 0 && (
-                <div className="filter-drawer-section">
-                  <h3>Availability</h3>
-                  <div style={{ display: "grid", gap: "0.4rem" }}>
-                    {facets.availability.map((opt) => (
-                      <label key={opt.value} className="filter-check-row">
-                        <input
-                          type="checkbox"
-                          checked={draft.availability.includes(opt.value)}
-                          onChange={() => setDraft((d) => ({ ...d, availability: toggleArr(d.availability, opt.value) }))}
-                        />
-                        <span className="filter-check-label">{opt.label}</span>
-                        <span className="filter-opt-count">{opt.count}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {facets.materials?.length > 0 && (
-                <div className="filter-drawer-section">
-                  <h3>Material</h3>
-                  <div style={{ display: "grid", gap: "0.4rem" }}>
-                    {facets.materials.map((opt) => (
-                      <label key={opt.value} className="filter-check-row">
-                        <input
-                          type="checkbox"
-                          checked={draft.materials.includes(opt.value)}
-                          onChange={() => setDraft((d) => ({ ...d, materials: toggleArr(d.materials, opt.value) }))}
-                        />
-                        <span className="filter-check-label">{opt.label}</span>
-                        <span className="filter-opt-count">{opt.count}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {facets.colors?.length > 0 && (
-                <div className="filter-drawer-section">
-                  <h3>Color / Finish</h3>
-                  <div style={{ display: "grid", gap: "0.4rem" }}>
-                    {facets.colors.map((opt) => (
-                      <label key={opt.value} className="filter-check-row">
-                        <input
-                          type="checkbox"
-                          checked={draft.colors.includes(opt.value)}
-                          onChange={() => setDraft((d) => ({ ...d, colors: toggleArr(d.colors, opt.value) }))}
-                        />
-                        <span className="color-dot" style={{ background: opt.hex }} aria-hidden="true" />
-                        <span className="filter-check-label">{opt.label}</span>
-                        <span className="filter-opt-count">{opt.count}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {facets.placement?.length > 0 && (
-                <div className="filter-drawer-section">
-                  <h3>Placement</h3>
-                  <div style={{ display: "grid", gap: "0.4rem" }}>
-                    {facets.placement.map((opt) => (
-                      <label key={opt.value} className="filter-check-row">
-                        <input
-                          type="checkbox"
-                          checked={draft.placement.includes(opt.value)}
-                          onChange={() => setDraft((d) => ({ ...d, placement: toggleArr(d.placement, opt.value) }))}
-                        />
-                        <span className="filter-check-label">{opt.label}</span>
-                        <span className="filter-opt-count">{opt.count}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {facets.rooms?.length > 0 && (
-                <div className="filter-drawer-section">
-                  <h3>Room / Use</h3>
-                  <div style={{ display: "grid", gap: "0.4rem" }}>
-                    {facets.rooms.map((opt) => (
-                      <label key={opt.value} className="filter-check-row">
-                        <input
-                          type="checkbox"
-                          checked={draft.rooms.includes(opt.value)}
-                          onChange={() => setDraft((d) => ({ ...d, rooms: toggleArr(d.rooms, opt.value) }))}
-                        />
-                        <span className="filter-check-label">{opt.label}</span>
-                        <span className="filter-opt-count">{opt.count}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {facets.sizeBuckets?.length > 0 && (
-                <div className="filter-drawer-section">
-                  <h3>Size</h3>
-                  <div style={{ display: "grid", gap: "0.4rem" }}>
-                    {facets.sizeBuckets.map((opt) => (
-                      <label key={opt.value} className="filter-check-row">
-                        <input
-                          type="checkbox"
-                          checked={draft.sizeBuckets.includes(opt.value)}
-                          onChange={() => setDraft((d) => ({ ...d, sizeBuckets: toggleArr(d.sizeBuckets, opt.value) }))}
-                        />
-                        <span className="filter-check-label">{opt.label}</span>
-                        <span className="filter-opt-count">{opt.count}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              )}
 
               <div className="filter-drawer-section">
                 <h3>Price range (PKR)</h3>
@@ -637,6 +355,15 @@ export default function ShopToolbar({
                   </div>
                 </div>
               </div>
+
+              <label className="checkbox">
+                <input
+                  type="checkbox"
+                  checked={draft.inStock}
+                  onChange={(e) => setDraft((d) => ({ ...d, inStock: e.target.checked }))}
+                />
+                In stock only
+              </label>
             </form>
 
             <div className="cart-drawer-foot" style={{ display: "flex", gap: "0.6rem" }}>
@@ -644,7 +371,7 @@ export default function ShopToolbar({
                 Clear All
               </button>
               <button type="submit" form="shop-filter-form" className="btn btn-brass" style={{ flex: 2 }} id="shop-filter-apply">
-                Apply filters
+                Apply
               </button>
             </div>
           </aside>

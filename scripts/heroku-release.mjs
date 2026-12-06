@@ -10,7 +10,6 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
 import { resolveDirectMigrationUrl } from "../lib/db-url.js";
 import { syncAdminAccount } from "../lib/admin-sync-core.js";
-import { syncMasterTaxonomyAndLiveProducts } from "../lib/taxonomy-sync.js";
 
 dotenv.config({ path: ".env.local" });
 dotenv.config();
@@ -61,14 +60,29 @@ execSync("npx --no-install prisma migrate deploy", {
 const prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
 
 try {
-  // Step 3: Always ensure the full 8-category master taxonomy exists and enrich any legacy live products non-destructively
-  const taxSync = await syncMasterTaxonomyAndLiveProducts(prisma);
-  console.log(
-    `[release] Master taxonomy synced (${taxSync.categoriesUpserted} categories ready` +
-      (taxSync.productsEnriched ? ` · ${taxSync.productsEnriched} live product(s) mapped & enriched` : "") +
-      (taxSync.legacyRemoved ? ` · ${taxSync.legacyRemoved} empty legacy category removed` : "") +
-      ")."
-  );
+  // Step 3: Seed only basic categories (Ready-Made & Custom Order) if the database has zero categories.
+  // Never re-spawn deleted or unused categories on deploy.
+  const existingCategoryCount = await prisma.category.count();
+  if (existingCategoryCount === 0) {
+    await prisma.category.createMany({
+      data: [
+        {
+          name: "Ready-Made",
+          slug: "ready-made",
+          sortOrder: 0,
+          description: "In-stock handcrafted metal pieces ready to ship.",
+        },
+        {
+          name: "Custom Order",
+          slug: "custom",
+          sortOrder: 1,
+          description: "Made-to-order bespoke metalwork fabricated to your dimensions.",
+        },
+      ],
+      skipDuplicates: true,
+    });
+    console.log("[release] Seeded 2 basic categories (Ready-Made, Custom Order).");
+  }
 
   const productCount = await prisma.product.count();
   if (productCount === 0 && process.env.SEED_DEMO_PRODUCTS === "true") {

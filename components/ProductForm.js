@@ -206,38 +206,15 @@ export default function ProductForm({ categories, product = null }) {
               />
             </div>
             <div className="field">
-              <label htmlFor="pf-cat">Category / Sub-Category *</label>
+              <label htmlFor="pf-cat">Category *</label>
               <select id="pf-cat" className="select" value={form.categoryId} onChange={set("categoryId")}>
-                {(() => {
-                  const mains = categories.filter((c) => !c.parentId);
-                  if (mains.length === 0) {
-                    return categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.parent ? `${c.parent.name} › ${c.name}` : c.name}
-                      </option>
-                    ));
-                  }
-                  return mains.map((m) => {
-                    const subs = categories.filter((c) => c.parentId === m.id);
-                    if (subs.length === 0) {
-                      return (
-                        <option key={m.id} value={m.id}>
-                          {m.name}
-                        </option>
-                      );
-                    }
-                    return (
-                      <optgroup key={m.id} label={m.name}>
-                        <option value={m.id}>{m.name} (General)</option>
-                        {subs.map((sub) => (
-                          <option key={sub.id} value={sub.id}>
-                            {m.name} › {sub.name}
-                          </option>
-                        ))}
-                      </optgroup>
-                    );
-                  });
-                })()}
+                {[...categories]
+                  .sort((a, b) => (b._count?.products || 0) - (a._count?.products || 0) || a.name.localeCompare(b.name))
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
               </select>
             </div>
             <div className="field">
@@ -262,90 +239,89 @@ export default function ProductForm({ categories, product = null }) {
                 ))}
               </select>
             </div>
-            <div className="field">
-              <label htmlFor="pf-size-bucket">Size bucket (filter)</label>
-              <select id="pf-size-bucket" className="select" value={form.sizeBucket} onChange={set("sizeBucket")}>
-                {SIZE_BUCKET_OPTIONS.map((sb) => (
-                  <option key={sb} value={sb}>
-                    {sb}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field full" style={{ borderTop: "1px solid var(--line)", paddingTop: "0.75rem" }}>
-              <label>Materials (filter tags)</label>
-              <div className="admin-tag-grid">
-                {MATERIAL_OPTIONS.map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    className={`admin-tag-chip ${form.materials.includes(m) ? "selected" : ""}`}
-                    onClick={() => toggleTag("materials", m)}
-                  >
-                    {m}
-                  </button>
-                ))}
+            <details className="field full" style={{ borderTop: "1px solid var(--line)", paddingTop: "0.75rem" }}>
+              <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: "0.88rem", color: "var(--ink-2)" }}>
+                Optional: Search keywords &amp; color swatches
+              </summary>
+              <div className="form-grid" style={{ marginTop: "0.85rem" }}>
+                <div className="field">
+                  <label htmlFor="pf-size-bucket">Size bucket</label>
+                  <select id="pf-size-bucket" className="select" value={form.sizeBucket} onChange={set("sizeBucket")}>
+                    {SIZE_BUCKET_OPTIONS.map((sb) => (
+                      <option key={sb} value={sb}>
+                        {sb}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="pf-search-keywords">Hidden search keywords (comma-separated)</label>
+                  <input
+                    id="pf-search-keywords"
+                    className="input"
+                    placeholder="e.g. kona shelf, wall stand, metal rack, loha rack"
+                    value={form.searchKeywordsText}
+                    onChange={set("searchKeywordsText")}
+                  />
+                </div>
+                <div className="field full">
+                  <label>Colors / Finishes (card swatches)</label>
+                  <div className="admin-tag-grid">
+                    {COLOR_OPTIONS.map((c) => (
+                      <button
+                        key={c.value}
+                        type="button"
+                        className={`admin-tag-chip ${form.colors.includes(c.value) ? "selected" : ""}`}
+                        onClick={() => toggleTag("colors", c.value)}
+                      >
+                        <span className="color-dot" style={{ background: c.hex }} aria-hidden="true" />
+                        <span>{c.value}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="field full">
+                  <label>Materials</label>
+                  <div className="admin-tag-grid">
+                    {MATERIAL_OPTIONS.map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        className={`admin-tag-chip ${form.materials.includes(m) ? "selected" : ""}`}
+                        onClick={() => toggleTag("materials", m)}
+                      >
+                        {m}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="field full">
+                  <label>Placement &amp; Rooms</label>
+                  <div className="admin-tag-grid">
+                    {PLACEMENT_OPTIONS.map((p) => (
+                      <button
+                        key={p}
+                        type="button"
+                        className={`admin-tag-chip ${form.placement.includes(p) ? "selected" : ""}`}
+                        onClick={() => toggleTag("placement", p)}
+                      >
+                        {p}
+                      </button>
+                    ))}
+                    {ROOM_OPTIONS.map((r) => (
+                      <button
+                        key={r}
+                        type="button"
+                        className={`admin-tag-chip ${form.rooms.includes(r) ? "selected" : ""}`}
+                        onClick={() => toggleTag("rooms", r)}
+                      >
+                        {r}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
-            </div>
-            <div className="field full">
-              <label>Colors / Finishes (filter tags &amp; card swatches)</label>
-              <div className="admin-tag-grid">
-                {COLOR_OPTIONS.map((c) => (
-                  <button
-                    key={c.value}
-                    type="button"
-                    className={`admin-tag-chip ${form.colors.includes(c.value) ? "selected" : ""}`}
-                    onClick={() => toggleTag("colors", c.value)}
-                  >
-                    <span className="color-dot" style={{ background: c.hex }} aria-hidden="true" />
-                    <span>{c.value}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="field full">
-              <label>Placement / Mount Type (filter tags)</label>
-              <div className="admin-tag-grid">
-                {PLACEMENT_OPTIONS.map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    className={`admin-tag-chip ${form.placement.includes(p) ? "selected" : ""}`}
-                    onClick={() => toggleTag("placement", p)}
-                  >
-                    {p}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="field full">
-              <label>Recommended Rooms / Use (filter tags)</label>
-              <div className="admin-tag-grid">
-                {ROOM_OPTIONS.map((r) => (
-                  <button
-                    key={r}
-                    type="button"
-                    className={`admin-tag-chip ${form.rooms.includes(r) ? "selected" : ""}`}
-                    onClick={() => toggleTag("rooms", r)}
-                  >
-                    {r}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="field full">
-              <label htmlFor="pf-search-keywords">Hidden Smart Search Keywords (comma-separated, incl. Roman Urdu)</label>
-              <input
-                id="pf-search-keywords"
-                className="input"
-                placeholder="e.g. kona shelf, wall stand, metal rack, loha rack, bookshelf, steel shelf"
-                value={form.searchKeywordsText}
-                onChange={set("searchKeywordsText")}
-              />
-              <span className="hint" style={{ margin: "0.2rem 0 0" }}>
-                Not shown on storefront UI — helps shoppers find this item using everyday &amp; Roman Urdu search terms.
-              </span>
-            </div>
+            </details>
             <div className="field full" style={{ display: "flex", gap: "1.5rem", flexWrap: "wrap", paddingTop: "0.5rem" }}>
               <label className="checkbox">
                 <input type="checkbox" checked={form.featured} onChange={set("featured")} id="pf-featured" />
