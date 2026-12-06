@@ -1,6 +1,9 @@
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { fail } from "@/lib/api";
+import { buildOrderFilterWhere } from "@/lib/sales-report";
+
+export const dynamic = "force-dynamic";
 
 function csvCell(val) {
   let s = String(val ?? "");
@@ -11,10 +14,26 @@ function csvCell(val) {
   return `"${s.replace(/"/g, '""')}"`;
 }
 
-export async function GET() {
+export async function GET(request) {
   if (!(await requireAdmin())) return fail("Admin access required.", 403);
 
+  const url = request?.url ? new URL(request.url) : null;
+  const params = url
+    ? {
+        range: url.searchParams.get("range") || "",
+        from: url.searchParams.get("from") || "",
+        to: url.searchParams.get("to") || "",
+        status: url.searchParams.get("status") || "",
+        paymentStatus: url.searchParams.get("paymentStatus") || "",
+        paymentMethod: url.searchParams.get("paymentMethod") || "",
+        q: url.searchParams.get("q") || "",
+      }
+    : {};
+
+  const { where, period } = buildOrderFilterWhere(params);
+
   const orders = await prisma.order.findMany({
+    where,
     include: { items: true },
     orderBy: { createdAt: "desc" },
   });
@@ -71,11 +90,14 @@ export async function GET() {
       .join(",")
   );
 
+  const safeSlug = String(period.filenameSlug || new Date().toISOString().slice(0, 10)).replace(/[^a-z0-9-]/gi, "");
   const csv = [headers.join(","), ...rows].join("\r\n");
   return new Response(csv, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="metal-canvas-orders-${new Date().toISOString().slice(0, 10)}.csv"`,
+      "Content-Disposition": `attachment; filename="metal-canvas-orders-${safeSlug}.csv"`,
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
     },
   });
 }

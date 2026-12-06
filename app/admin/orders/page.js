@@ -1,31 +1,32 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { ORDER_STATUSES, formatPKR, paymentLabel } from "@/lib/store";
+import { buildOrderFilterWhere, summarizeSalesOrders } from "@/lib/sales-report";
 import OrderStatusControls from "@/components/OrderStatusControls";
-import { DownloadIcon, PrinterIcon } from "@/components/Icons";
+import AdminSalesFilter from "@/components/AdminSalesFilter";
+import { PrinterIcon } from "@/components/Icons";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminOrdersPage({ searchParams }) {
-  const sp = await searchParams;
+  const sp = (await searchParams) || {};
+  const rawRange = typeof sp.range === "string" ? sp.range : "";
+  const rawFrom = typeof sp.from === "string" ? sp.from : "";
+  const rawTo = typeof sp.to === "string" ? sp.to : "";
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
   const status = typeof sp.status === "string" ? sp.status : "";
   const paymentStatus = typeof sp.paymentStatus === "string" ? sp.paymentStatus : "";
+  const paymentMethod = typeof sp.paymentMethod === "string" ? sp.paymentMethod : "";
 
-  const where = {};
-  if (status && ORDER_STATUSES.includes(status)) where.status = status;
-  if (paymentStatus && ["UNPAID", "PENDING_VERIFICATION", "PAID"].includes(paymentStatus)) {
-    where.paymentStatus = paymentStatus;
-  }
-  if (q) {
-    where.OR = [
-      { orderNo: { contains: q, mode: "insensitive" } },
-      { name: { contains: q, mode: "insensitive" } },
-      { phone: { contains: q, mode: "insensitive" } },
-      { city: { contains: q, mode: "insensitive" } },
-      { trackingNo: { contains: q, mode: "insensitive" } },
-    ];
-  }
+  const { where, period, filters } = buildOrderFilterWhere({
+    range: rawRange,
+    from: rawFrom,
+    to: rawTo,
+    q,
+    status,
+    paymentStatus,
+    paymentMethod,
+  });
 
   const orders = await prisma.order.findMany({
     where,
@@ -33,26 +34,67 @@ export default async function AdminOrdersPage({ searchParams }) {
     orderBy: { createdAt: "desc" },
   });
 
+  const summary = summarizeSalesOrders(orders);
+  const hasAnyFilter = Boolean(
+    period.isFiltered || filters.q || filters.status || filters.paymentStatus || filters.paymentMethod
+  );
+
   return (
     <>
       <div className="admin-head">
         <div>
-          <span className="eyebrow">Fulfilment</span>
+          <span className="eyebrow">Fulfilment &amp; Sales Ledger</span>
           <h1 style={{ marginTop: "0.25rem" }}>Orders ({orders.length})</h1>
         </div>
-        <a href="/api/orders/export" download className="btn btn-ghost btn-sm">
-          <DownloadIcon size={16} /> Export CSV
-        </a>
+      </div>
+
+      {/* Date Range Presets (Lifetime / Week / Month / Year / Custom Date) + PDF & CSV Download */}
+      <AdminSalesFilter
+        key={`${period.range}-${period.from}-${period.to}-${filters.status}-${filters.paymentStatus}-${filters.paymentMethod}-${filters.q}`}
+        basePath="/admin/orders"
+        range={period.range}
+        from={period.from}
+        to={period.to}
+        periodLabel={period.label}
+        extraFilters={{
+          q: filters.q,
+          status: filters.status,
+          paymentStatus: filters.paymentStatus,
+          paymentMethod: filters.paymentMethod,
+        }}
+      />
+
+      {/* Compact Filtered Sales Totals Strip */}
+      <div className="orders-summary-strip" aria-label="Filtered sales totals">
+        <div>
+          <span className="muted">Net sales</span>
+          <strong>{formatPKR(summary.grossSales)}</strong>
+        </div>
+        <div>
+          <span className="muted">Paid</span>
+          <strong>{formatPKR(summary.paidRevenue)}</strong>
+        </div>
+        <div>
+          <span className="muted">Active / Cancelled</span>
+          <strong>{summary.activeOrders} / {summary.cancelledOrders}</strong>
+        </div>
+        <div>
+          <span className="muted">Discounts</span>
+          <strong>{formatPKR(summary.discountSum)}</strong>
+        </div>
       </div>
 
       <form className="admin-filters" method="get" action="/admin/orders">
+        {period.range !== "lifetime" && <input type="hidden" name="range" value={period.range} />}
+        {period.range === "custom" && period.from && <input type="hidden" name="from" value={period.from} />}
+        {period.range === "custom" && period.to && <input type="hidden" name="to" value={period.to} />}
         <input
           name="q"
           className="input"
           placeholder="Search order #, name, phone, city…"
-          defaultValue={q}
+          defaultValue={filters.q}
         />
-        <select name="status" className="select inline-select" defaultValue={status}>
+        <select name="status" className="select inline-select" defaultValue={filters.status}>
           <option value="">All statuses</option>
           {ORDER_STATUSES.map((s) => (
             <option key={s} value={s}>
@@ -60,18 +102,25 @@ export default async function AdminOrdersPage({ searchParams }) {
             </option>
           ))}
         </select>
-        <select name="paymentStatus" className="select inline-select" defaultValue={paymentStatus}>
+        <select name="paymentStatus" className="select inline-select" defaultValue={filters.paymentStatus}>
           <option value="">All payments</option>
           <option value="UNPAID">UNPAID</option>
           <option value="PENDING_VERIFICATION">PENDING VERIFICATION</option>
           <option value="PAID">PAID</option>
         </select>
+        <select name="paymentMethod" className="select inline-select" defaultValue={filters.paymentMethod}>
+          <option value="">All methods</option>
+          <option value="CARD">Card (1-Click)</option>
+          <option value="COD">Cash on Delivery</option>
+          <option value="EASYPAISA">Easypaisa</option>
+          <option value="BANK">Bank Transfer</option>
+        </select>
         <button type="submit" className="btn btn-sm">
           Filter
         </button>
-        {(q || status || paymentStatus) && (
+        {hasAnyFilter && (
           <Link href="/admin/orders" className="btn btn-ghost btn-sm">
-            Reset
+            Reset all
           </Link>
         )}
       </form>
@@ -79,7 +128,7 @@ export default async function AdminOrdersPage({ searchParams }) {
       {orders.length === 0 ? (
         <div className="empty">
           <h3>No matching orders</h3>
-          <p className="muted">Try clearing filters or wait for new customer orders.</p>
+          <p className="muted">Try clearing filters, changing the date range, or waiting for new customer orders.</p>
         </div>
       ) : (
         orders.map((o) => (

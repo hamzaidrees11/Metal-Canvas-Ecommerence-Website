@@ -208,6 +208,7 @@ model Order {
   createdAt      DateTime          @default(now())
   updatedAt      DateTime    @default(now()) @updatedAt
 
+  @@index([createdAt])
   @@index([userId, createdAt])
   @@index([status, createdAt])
   @@index([paymentStatus])

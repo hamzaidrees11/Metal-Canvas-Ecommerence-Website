@@ -3705,6 +3705,217 @@ p {
   }
 }
 
+/* ==========================================================================
+   Admin Sales Date Range Filter, Breakdown Cards & PDF Export Bar
+   ========================================================================== */
+
+.sales-filter-bar {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 1rem 1.15rem;
+  margin-bottom: 1.5rem;
+  display: grid;
+  gap: 0.9rem;
+}
+
+.sales-filter-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.sales-preset-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.sales-preset-pills {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.sales-preset-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.45rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.sales-preset-btn:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.sales-preset-btn.active {
+  background: var(--ink);
+  color: var(--surface);
+  border-color: var(--ink);
+}
+
+.sales-period-note {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.sales-period-note strong {
+  color: var(--ink);
+}
+
+.sales-export-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.sales-custom-dates {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--line);
+}
+
+.sales-date-field {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 160px;
+}
+
+.sales-date-field label {
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.sales-custom-btns {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.sales-date-error {
+  width: 100%;
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.sales-breakdown-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin-bottom: 2rem;
+}
+
+.sales-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 1.15rem 1.25rem;
+  min-width: 0;
+}
+
+.sales-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.sales-card-head h3 {
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0;
+}
+
+.sales-pm-row {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.sales-bar-track {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.sales-bar-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--brass-dark), var(--brass));
+  transition: width 0.35s var(--ease);
+}
+
+.orders-summary-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+.orders-summary-strip > div {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0.75rem 0.95rem;
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.orders-summary-strip span {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.orders-summary-strip strong {
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 760px) {
+  .sales-breakdown-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .orders-summary-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sales-date-field {
+    flex: 1 1 140px;
+  }
+  .sales-preset-btn {
+    min-height: 40px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

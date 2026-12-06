@@ -68,6 +68,9 @@ describe("Automation 2: Live SMTP Tester, Stock Alerts & On-Website Self-Service
     assert.equal((await api("/api/admin/test-email", { method: "POST", body: JSON.stringify({ to: "a@b.com" }) })).status, 403);
     assert.equal((await api("/api/admin/test-cloudinary")).status, 403);
     assert.equal((await api("/api/admin/test-cloudinary?verify=1")).status, 403);
+    assert.equal((await api("/api/admin/sales-report/pdf")).status, 403);
+    assert.equal((await api("/api/admin/sales-report/pdf?range=month")).status, 403);
+    assert.equal((await api("/api/orders/export")).status, 403);
     assert.equal((await api("/api/stock-alerts")).status, 403);
   });
 

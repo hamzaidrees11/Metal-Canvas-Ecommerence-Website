@@ -826,8 +826,18 @@ describe("Unit 24: Mobile Responsive Viewport & Zero Horizontal Overflow Guard",
 
 describe("Unit 25: Automatic Admin Email & Password Sync (lib/admin-sync-core.js)", () => {
   function makeMockDb(seedUsers = []) {
-    const users = seedUsers.map((u) => ({ ...u }));
+    const users = seedUsers.map((u) => ({
+      _count: { orders: 0, reviews: 0, customRequests: 0, savedCards: 0 },
+      ...u,
+    }));
     let nextId = Math.max(0, ...users.map((u) => u.id)) + 1;
+    const matchesWhere = (u, where) => {
+      if (!where) return true;
+      if (where.role && u.role !== where.role) return false;
+      if (where.name && u.name !== where.name) return false;
+      if (where.OR) return where.OR.some((clause) => matchesWhere(u, clause));
+      return true;
+    };
     return {
       users,
       user: {
@@ -835,26 +845,25 @@ describe("Unit 25: Automatic Admin Email & Password Sync (lib/admin-sync-core.js
           return users.find((u) => (where.email ? u.email === where.email : u.id === where.id)) || null;
         },
         async findMany({ where }) {
-          return users.filter((u) => (!where?.role || u.role === where.role)).sort((a, b) => a.id - b.id);
+          return users.filter((u) => matchesWhere(u, where)).sort((a, b) => a.id - b.id);
         },
         async update({ where, data }) {
           const u = users.find((x) => x.id === where.id);
           Object.assign(u, data);
           return u;
         },
-        async updateMany({ where, data }) {
-          const ids = where?.id?.in || [];
-          let count = 0;
-          for (const u of users) {
-            if (ids.includes(u.id)) {
-              Object.assign(u, data);
-              count += 1;
-            }
-          }
-          return { count };
+        async delete({ where }) {
+          const idx = users.findIndex((x) => x.id === where.id);
+          if (idx === -1) throw new Error("Not found");
+          const [removed] = users.splice(idx, 1);
+          return removed;
         },
         async create({ data }) {
-          const created = { id: nextId++, ...data };
+          const created = {
+            id: nextId++,
+            _count: { orders: 0, reviews: 0, customRequests: 0, savedCards: 0 },
+            ...data,
+          };
           users.push(created);
           return created;
         },
@@ -879,20 +888,55 @@ describe("Unit 25: Automatic Admin Email & Password Sync (lib/admin-sync-core.js
     assert.equal(updated.role, "ADMIN");
   });
 
-  it("promotes an existing customer email to ADMIN and demotes old admin accounts to CUSTOMER", async () => {
+  it("deletes empty displaced/previously-demoted old admin accounts and locks password if old admin has order history", async () => {
+    const bcrypt = await import("bcryptjs");
+    const oldPassHash = await bcrypt.hash("OldAdminPass123", 10);
     const db = makeMockDb([
-      { id: 1, name: "Old Admin", email: "admin@metalcanvas.pk", password: "h1", role: "ADMIN" },
-      { id: 2, name: "Hamza", email: "hamza@gmail.com", password: "h2", role: "CUSTOMER" },
+      // Previously demoted empty old admin account (exact state from legacy deploy)
+      {
+        id: 1,
+        name: "Metal Canvas Admin",
+        email: "old-empty@gmail.com",
+        password: oldPassHash,
+        role: "CUSTOMER",
+        _count: { orders: 0, reviews: 0, customRequests: 0, savedCards: 0 },
+      },
+      // Old admin account that also placed 1 customer order (must preserve FK, demote to USER, lock old password)
+      {
+        id: 2,
+        name: "Metal Canvas Admin",
+        email: "old-with-orders@gmail.com",
+        password: oldPassHash,
+        role: "ADMIN",
+        _count: { orders: 1, reviews: 0, customRequests: 0, savedCards: 0 },
+      },
+      // Target new admin email already exists in DB
+      {
+        id: 3,
+        name: "Hamza",
+        email: "hamza@gmail.com",
+        password: "h2",
+        role: "USER",
+        _count: { orders: 0, reviews: 0, customRequests: 0, savedCards: 0 },
+      },
     ]);
+
     const res = await syncAdminAccount(db, {
       ADMIN_EMAIL: "hamza@gmail.com",
       ADMIN_PASSWORD: "MyNewPass!99",
     });
     assert.equal(res.synced, true);
-    assert.equal(res.action, "promoted_and_demoted_old");
+    assert.equal(res.action, "promoted_and_revoked_old");
+    assert.equal(res.deletedCount, 1);
     assert.equal(res.demotedCount, 1);
     assert.equal((await db.user.findUnique({ where: { email: "hamza@gmail.com" } })).role, "ADMIN");
-    assert.equal((await db.user.findUnique({ where: { email: "admin@metalcanvas.pk" } })).role, "CUSTOMER");
+    // Empty old admin row is completely deleted so it cannot log in at all
+    assert.equal(await db.user.findUnique({ where: { email: "old-empty@gmail.com" } }), null);
+    // Old admin with order history is demoted to USER, renamed, and old password no longer works
+    const kept = await db.user.findUnique({ where: { email: "old-with-orders@gmail.com" } });
+    assert.equal(kept.role, "USER");
+    assert.equal(kept.name, "Former Admin");
+    assert.equal(await bcrypt.compare("OldAdminPass123", kept.password), false);
     assert.equal(resolveConfiguredAdmin({}).configured, false);
   });
 });
@@ -913,5 +957,203 @@ describe("Unit 26: Shop On-Demand Filter & Sort Drawer Guard", () => {
         toolbar.includes('name="minPrice"'),
       "ShopToolbar must provide the on-demand Filter & Sort button/drawer containing Sort (newest/oldest/price), Price range, and In-stock filters"
     );
+  });
+});
+
+describe("Unit 27: Admin Sales Date Filter & Multi-Page PDF Report Generator", () => {
+  it("resolves lifetime, week, month, year, and custom PKT date ranges accurately", async () => {
+    const {
+      resolveSalesDateRange,
+      buildOrderFilterWhere,
+      summarizeSalesOrders,
+    } = await import("../lib/sales-report.js");
+
+    // 2026-12-06 08:30 PKT = 2026-12-06T03:30:00.000Z
+    const fixedNow = new Date("2026-12-06T03:30:00.000Z");
+
+    const life = resolveSalesDateRange({ range: "lifetime" }, fixedNow);
+    assert.equal(life.range, "lifetime");
+    assert.equal(life.start, null);
+    assert.equal(life.end, null);
+
+    const wk = resolveSalesDateRange({ range: "week" }, fixedNow);
+    assert.equal(wk.range, "week");
+    assert.equal(wk.from, "2026-11-30");
+    assert.equal(wk.to, "2026-12-06");
+    assert.equal(wk.start.toISOString(), "2026-11-29T19:00:00.000Z"); // 2026-11-30 00:00 PKT
+    assert.equal(wk.end.toISOString(), "2026-12-06T18:59:59.999Z"); // 2026-12-06 23:59:59.999 PKT
+
+    const mo = resolveSalesDateRange({ range: "month" }, fixedNow);
+    assert.equal(mo.from, "2026-12-01");
+    assert.equal(mo.to, "2026-12-06");
+    assert.equal(mo.start.toISOString(), "2026-11-30T19:00:00.000Z");
+
+    const yr = resolveSalesDateRange({ range: "year" }, fixedNow);
+    assert.equal(yr.from, "2026-01-01");
+    assert.equal(yr.to, "2026-12-06");
+
+    // Reversed custom dates auto-swap safely
+    const swapped = resolveSalesDateRange({ range: "custom", from: "2026-12-05", to: "2026-11-01" }, fixedNow);
+    assert.equal(swapped.range, "custom");
+    assert.equal(swapped.from, "2026-11-01");
+    assert.equal(swapped.to, "2026-12-05");
+
+    // Invalid calendar date falls back to lifetime cleanly
+    const bad = resolveSalesDateRange({ range: "custom", from: "2026-02-31", to: "nope" }, fixedNow);
+    assert.equal(bad.range, "lifetime");
+
+    // Filter where clause excludes removed JAZZCASH method
+    const { where } = buildOrderFilterWhere(
+      { range: "month", status: "DELIVERED", paymentMethod: "JAZZCASH" },
+      fixedNow
+    );
+    assert.equal(where.status, "DELIVERED");
+    assert.equal(where.paymentMethod, undefined);
+    assert.ok(where.createdAt.gte instanceof Date && where.createdAt.lte instanceof Date);
+
+    // Sales aggregation excludes cancelled orders from revenue & units
+    const summary = summarizeSalesOrders([
+      {
+        id: 1,
+        orderNo: "MC-1001",
+        status: "DELIVERED",
+        paymentStatus: "PAID",
+        paymentMethod: "CARD",
+        subtotal: 10000,
+        discount: 1000,
+        shipping: 0,
+        total: 9000,
+        email: "a@example.com",
+        createdAt: "2026-12-05T10:00:00.000Z",
+        items: [{ productId: 1, name: "Brass Arch Shelf", price: 5000, quantity: 2 }],
+      },
+      {
+        id: 2,
+        orderNo: "MC-1002",
+        status: "PENDING",
+        paymentStatus: "UNPAID",
+        paymentMethod: "COD",
+        subtotal: 4000,
+        discount: 0,
+        shipping: 250,
+        total: 4250,
+        email: "b@example.com",
+        createdAt: "2026-12-06T02:00:00.000Z",
+        items: [{ productId: 2, name: "Geometric Wall Art", price: 4000, quantity: 1 }],
+      },
+      {
+        id: 3,
+        orderNo: "MC-1003",
+        status: "CANCELLED",
+        paymentStatus: "UNPAID",
+        paymentMethod: "COD",
+        subtotal: 8000,
+        discount: 0,
+        shipping: 0,
+        total: 8000,
+        email: "c@example.com",
+        createdAt: "2026-12-06T03:00:00.000Z",
+        items: [{ productId: 1, name: "Brass Arch Shelf", price: 8000, quantity: 1 }],
+      },
+    ]);
+    assert.equal(summary.totalOrders, 3);
+    assert.equal(summary.activeOrders, 2);
+    assert.equal(summary.cancelledOrders, 1);
+    assert.equal(summary.grossSales, 13250);
+    assert.equal(summary.paidRevenue, 9000);
+    assert.equal(summary.discountSum, 1000);
+    assert.equal(summary.shippingSum, 250);
+    assert.equal(summary.unitsSold, 3);
+    assert.equal(summary.topProducts[0].name, "Brass Arch Shelf");
+    assert.equal(summary.topProducts[0].units, 2);
+  });
+
+  it("generates a structurally valid multi-page PDF 1.4 Buffer with exact xref byte offsets", async () => {
+    const zlib = await import("node:zlib");
+    const { resolveSalesDateRange, summarizeSalesOrders } = await import("../lib/sales-report.js");
+    const { generateSalesReportPdf } = await import("../lib/sales-pdf.js");
+
+    const period = resolveSalesDateRange(
+      { range: "custom", from: "2026-11-01", to: "2026-12-06" },
+      new Date("2026-12-06T03:30:00.000Z")
+    );
+    const mockOrders = Array.from({ length: 42 }, (_, i) => ({
+      id: i + 1,
+      orderNo: `MC-2026-${String(i + 1).padStart(3, "0")}`,
+      name: `Customer (${i + 1}) \\ "Test" — Lahore`,
+      city: "Lahore",
+      phone: "03001234567",
+      email: `buyer${i + 1}@example.com`,
+      paymentMethod: ["CARD", "COD", "EASYPAISA", "BANK"][i % 4],
+      paymentStatus: i % 2 === 0 ? "PAID" : "UNPAID",
+      status: i === 41 ? "CANCELLED" : "DELIVERED",
+      subtotal: 6000,
+      discount: i % 3 === 0 ? 500 : 0,
+      shipping: 250,
+      total: i % 3 === 0 ? 5750 : 6250,
+      createdAt: new Date("2026-12-05T10:00:00.000Z"),
+      items: [{ productId: (i % 3) + 1, name: `Metal Shelf #${(i % 3) + 1}`, price: 6000, quantity: 1 }],
+    }));
+
+    const summary = summarizeSalesOrders(mockOrders);
+    const pdfBuf = generateSalesReportPdf({
+      period,
+      filters: {},
+      summary,
+      orders: mockOrders,
+      generatedAt: new Date("2026-12-06T03:30:00.000Z"),
+    });
+
+    assert.ok(Buffer.isBuffer(pdfBuf) && pdfBuf.length > 2000, "PDF buffer must be non-empty");
+    const latin = pdfBuf.toString("latin1");
+    assert.ok(latin.startsWith("%PDF-1.4\n"), "Must start with %PDF-1.4 header");
+    assert.ok(latin.trimEnd().endsWith("%%EOF"), "Must end with %%EOF");
+
+    // Verify startxref points directly at the xref table and every object offset matches exact byte index
+    const sxMatch = /startxref\n(\d+)\n%%EOF/.exec(latin);
+    assert.ok(sxMatch, "Missing startxref pointer");
+    const xrefOffset = Number(sxMatch[1]);
+    assert.equal(latin.slice(xrefOffset, xrefOffset + 4), "xref", "startxref must point to 'xref'");
+
+    const xrefSection = latin.slice(xrefOffset);
+    const entryMatches = [...xrefSection.matchAll(/^(\d{10}) 00000 n $/gm)];
+    assert.ok(entryMatches.length >= 9, "Expected multiple pages & PDF objects");
+    entryMatches.forEach((m, idx) => {
+      const objId = idx + 1;
+      const off = Number(m[1]);
+      assert.equal(
+        latin.slice(off, off + `${objId} 0 obj\n`.length),
+        `${objId} 0 obj\n`,
+        `Object ${objId} xref byte offset ${off} mismatch`
+      );
+    });
+
+    // Decompress all FlateDecode streams and confirm multi-page pagination & real data rendered
+    const streams = [];
+    let pos = 0;
+    while (true) {
+      const sIdx = pdfBuf.indexOf(Buffer.from("stream\n", "latin1"), pos);
+      if (sIdx === -1) break;
+      const eIdx = pdfBuf.indexOf(Buffer.from("\nendstream", "latin1"), sIdx + 7);
+      assert.ok(eIdx > sIdx, "Malformed PDF stream bounds");
+      const inflated = zlib.inflateSync(pdfBuf.subarray(sIdx + 7, eIdx)).toString("latin1");
+      streams.push(inflated);
+      pos = eIdx + 10;
+    }
+    assert.ok(streams.length >= 2, `Expected multi-page PDF for 42 orders, got ${streams.length} page(s)`);
+    const allText = streams.join("\n");
+    assert.ok(allText.includes("METAL CANVAS"), "PDF must include store brand title");
+    assert.ok(allText.includes("MC-2026-001") && allText.includes("MC-2026-042"), "PDF must include all filtered orders");
+    assert.ok(allText.includes(`Page 1 of ${streams.length}`) && allText.includes(`Page ${streams.length} of ${streams.length}`));
+
+    // Empty orders report must also produce a clean 1-page PDF
+    const emptyPdf = generateSalesReportPdf({
+      period,
+      filters: {},
+      summary: summarizeSalesOrders([]),
+      orders: [],
+      generatedAt: new Date("2026-12-06T03:30:00.000Z"),
+    });
+    assert.ok(emptyPdf.toString("latin1").startsWith("%PDF-1.4\n"));
   });
 });

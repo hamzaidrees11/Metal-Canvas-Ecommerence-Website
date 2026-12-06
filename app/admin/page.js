@@ -2,49 +2,86 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { formatPKR, paymentLabel } from "@/lib/store";
 import { getSmtpStatus } from "@/lib/email";
+import {
+  buildOrderFilterWhere,
+  buildReportQueryString,
+  formatPktDate,
+  summarizeSalesOrders,
+} from "@/lib/sales-report";
+import AdminSalesFilter from "@/components/AdminSalesFilter";
+import { DownloadIcon } from "@/components/Icons";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminOverviewPage() {
+export default async function AdminOverviewPage({ searchParams }) {
+  const sp = (await searchParams) || {};
+  const rawRange = typeof sp.range === "string" ? sp.range : "";
+  const rawFrom = typeof sp.from === "string" ? sp.from : "";
+  const rawTo = typeof sp.to === "string" ? sp.to : "";
+
+  const { where: orderWhere, period } = buildOrderFilterWhere({
+    range: rawRange,
+    from: rawFrom,
+    to: rawTo,
+  });
+
+  const customerWhere = { role: "USER" };
+  if (period.start || period.end) {
+    customerWhere.createdAt = {
+      ...(period.start ? { gte: period.start } : {}),
+      ...(period.end ? { lte: period.end } : {}),
+    };
+  }
+
   const [
-    orders,
+    filteredOrders,
     productCount,
     lowStockCount,
-    customerCount,
+    totalCustomerCount,
+    periodCustomerCount,
     savedCardUsers,
+    pendingVerify,
     newCustomCount,
     approvedCustomCount,
     unreadMessages,
     waitingStockAlerts,
-    recentOrders,
   ] = await Promise.all([
-    prisma.order.findMany({ select: { total: true, status: true, paymentStatus: true, paymentMethod: true } }),
+    prisma.order.findMany({
+      where: orderWhere,
+      include: { items: true },
+      orderBy: { createdAt: "desc" },
+    }),
     prisma.product.count({ where: { active: true } }),
     prisma.product.count({ where: { active: true, stock: { lte: 5 } } }),
     prisma.user.count({ where: { role: "USER" } }),
+    prisma.user.count({ where: customerWhere }),
     prisma.savedCard.count(),
+    prisma.order.count({ where: { paymentStatus: "PENDING_VERIFICATION", status: { not: "CANCELLED" } } }),
     prisma.customRequest.count({ where: { status: "NEW" } }),
     prisma.customRequest.count({ where: { status: "APPROVED" } }),
     prisma.contactMessage.count({ where: { read: false } }),
     prisma.stockAlert.count({ where: { notified: false } }),
-    prisma.order.findMany({ include: { items: true }, orderBy: { createdAt: "desc" }, take: 8 }),
   ]);
 
   const smtpStatus = getSmtpStatus(process.env);
-  const revenue = orders.filter((o) => o.status !== "CANCELLED").reduce((s, o) => s + o.total, 0);
-  const paidRevenue = orders
-    .filter((o) => o.status !== "CANCELLED" && o.paymentStatus === "PAID")
-    .reduce((s, o) => s + o.total, 0);
-  const pending = orders.filter((o) => o.status === "PENDING").length;
-  const pendingVerify = orders.filter((o) => o.paymentStatus === "PENDING_VERIFICATION" && o.status !== "CANCELLED").length;
-  const cardOrders = orders.filter((o) => o.paymentMethod === "CARD" && o.status !== "CANCELLED").length;
+  const summary = summarizeSalesOrders(filteredOrders);
+  const visibleOrders = filteredOrders.slice(0, 15);
+  const reportQs = buildReportQueryString({
+    range: period.range,
+    from: period.from,
+    to: period.to,
+  });
+  const ordersPageHref = reportQs ? `/admin/orders?${reportQs}` : "/admin/orders";
+  const pdfHref = reportQs ? `/api/admin/sales-report/pdf?${reportQs}` : "/api/admin/sales-report/pdf";
+  const pendingInPeriod = summary.byStatus.find((s) => s.status === "PENDING")?.count || 0;
+  const deliveredInPeriod = summary.byStatus.find((s) => s.status === "DELIVERED")?.count || 0;
 
   return (
     <>
       <div className="admin-head">
         <div>
           <span className="eyebrow">Automated Operations Hub</span>
-          <h1 style={{ marginTop: "0.25rem" }}>Store overview</h1>
+          <h1 style={{ marginTop: "0.25rem" }}>Store overview &amp; sales</h1>
         </div>
         <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
           <Link href="/admin/settings#email-diagnostics" className="btn btn-ghost btn-sm">
@@ -58,6 +95,16 @@ export default async function AdminOverviewPage() {
           </Link>
         </div>
       </div>
+
+      {/* Date Range Sales Filter & Instant PDF / CSV Report Export */}
+      <AdminSalesFilter
+        key={`${period.range}-${period.from}-${period.to}`}
+        basePath="/admin"
+        range={period.range}
+        from={period.from}
+        to={period.to}
+        periodLabel={period.label}
+      />
 
       {/* Live Action Queue — manage 100% of orders, quotes, payments & replies on website */}
       <div className="action-queue">
@@ -83,48 +130,129 @@ export default async function AdminOverviewPage() {
         </Link>
       </div>
 
+      {/* Filtered Sales KPIs */}
       <div className="stats">
         <div className="stat">
-          <span>Total revenue</span>
-          <strong>{formatPKR(revenue)}</strong>
-          <span style={{ display: "block", marginTop: "0.2rem" }}>Paid: {formatPKR(paidRevenue)}</span>
-        </div>
-        <div className="stat">
-          <span>Orders &amp; 1-Click Cards</span>
-          <strong>{orders.length}</strong>
+          <span>Sales revenue ({period.shortLabel})</span>
+          <strong>{formatPKR(summary.grossSales)}</strong>
           <span style={{ display: "block", marginTop: "0.2rem" }}>
-            {pending} pending · {cardOrders} instant card
+            Paid: {formatPKR(summary.paidRevenue)} · Discounts: {formatPKR(summary.discountSum)}
           </span>
         </div>
         <div className="stat">
-          <span>Active designs</span>
+          <span>Orders ({period.shortLabel})</span>
+          <strong>{summary.totalOrders}</strong>
+          <span style={{ display: "block", marginTop: "0.2rem" }}>
+            {deliveredInPeriod} delivered · {pendingInPeriod} pending · {summary.cancelledOrders} cancelled
+          </span>
+        </div>
+        <div className="stat">
+          <span>Avg order &amp; units sold</span>
+          <strong>{formatPKR(summary.avgOrderValue)}</strong>
+          <span style={{ display: "block", marginTop: "0.2rem" }}>
+            {summary.unitsSold} {summary.unitsSold === 1 ? "unit" : "units"} · Shipping: {formatPKR(summary.shippingSum)}
+          </span>
+        </div>
+        <div className="stat">
+          <span>Catalog &amp; customers</span>
           <strong>{productCount}</strong>
+          <span style={{ display: "block", marginTop: "0.2rem" }}>
+            {period.isFiltered
+              ? `+${periodCustomerCount} new buyers (${totalCustomerCount} total)`
+              : `${totalCustomerCount} buyers · ${savedCardUsers} 1-click cards`}
+          </span>
           {lowStockCount > 0 && (
-            <span style={{ color: "var(--warn)", display: "block", marginTop: "0.2rem" }}>
+            <span style={{ color: "var(--warn)", display: "block", marginTop: "0.15rem" }}>
               {lowStockCount} low stock
             </span>
           )}
         </div>
-        <div className="stat">
-          <span>Customers &amp; Vault</span>
-          <strong>{customerCount}</strong>
-          <span style={{ display: "block", marginTop: "0.2rem" }}>
-            {savedCardUsers} saved 1-click cards
-          </span>
+      </div>
+
+      {/* Payment Breakdown & Top Selling Products for the Active Date Range */}
+      <div className="sales-breakdown-grid">
+        <div className="sales-card">
+          <div className="sales-card-head">
+            <h3>Sales by payment method</h3>
+            <span className="muted" style={{ fontSize: "0.8rem" }}>{summary.activeOrders} active orders</span>
+          </div>
+          <div style={{ display: "grid", gap: "0.75rem" }}>
+            {summary.byPayment.map((pm) => (
+              <div key={pm.method} className="sales-pm-row">
+                <div style={{ display: "flex", justifyContent: "space-between", gap: "0.5rem", fontSize: "0.88rem" }}>
+                  <span>
+                    <strong>{pm.label}</strong>{" "}
+                    <span className="muted">({pm.count})</span>
+                  </span>
+                  <strong className="num">{formatPKR(pm.total)}</strong>
+                </div>
+                <div className="sales-bar-track" aria-hidden="true">
+                  <div className="sales-bar-fill" style={{ width: `${pm.sharePct}%` }} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="sales-card">
+          <div className="sales-card-head">
+            <h3>Top selling designs</h3>
+            <span className="muted" style={{ fontSize: "0.8rem" }}>{period.shortLabel}</span>
+          </div>
+          {summary.topProducts.length === 0 ? (
+            <p className="muted" style={{ fontSize: "0.9rem", margin: 0 }}>
+              No completed or active item sales in this date range yet.
+            </p>
+          ) : (
+            <div style={{ display: "grid", gap: "0.55rem" }}>
+              {summary.topProducts.slice(0, 6).map((prod, idx) => (
+                <div
+                  key={`${prod.name}-${idx}`}
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: "0.75rem",
+                    paddingBottom: "0.5rem",
+                    borderBottom: "1px solid var(--line)",
+                    fontSize: "0.88rem",
+                  }}
+                >
+                  <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    <span className="muted" style={{ marginRight: "0.45rem" }}>{idx + 1}.</span>
+                    <strong>{prod.name}</strong>
+                    <span className="muted" style={{ marginLeft: "0.4rem", fontSize: "0.8rem" }}>
+                      ×{prod.units}
+                    </span>
+                  </span>
+                  <strong className="num" style={{ flexShrink: 0 }}>{formatPKR(prod.revenue)}</strong>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
       <div className="admin-head" style={{ marginBottom: "1rem" }}>
-        <h2 style={{ fontSize: "1.35rem" }}>Recent orders</h2>
-        <Link href="/admin/orders" className="link">
-          Manage all orders
-        </Link>
+        <div>
+          <h2 style={{ fontSize: "1.35rem" }}>
+            {period.isFiltered ? `Orders in ${period.shortLabel}` : "Recent orders"} ({filteredOrders.length})
+          </h2>
+        </div>
+        <div style={{ display: "flex", gap: "0.75rem", alignItems: "center", flexWrap: "wrap" }}>
+          <a href={pdfHref} download className="btn btn-ghost btn-sm">
+            <DownloadIcon size={14} /> Full PDF ({filteredOrders.length})
+          </a>
+          <Link href={ordersPageHref} className="link">
+            Manage all orders
+          </Link>
+        </div>
       </div>
 
-      {recentOrders.length === 0 ? (
+      {visibleOrders.length === 0 ? (
         <div className="empty">
-          <h3>No orders yet</h3>
-          <p className="muted">Orders placed via 1-Click Card, COD, Easypaisa, or Bank Transfer appear here automatically.</p>
+          <h3>No orders in this date range</h3>
+          <p className="muted">Try switching to Lifetime, Month, or a wider Custom Date range.</p>
         </div>
       ) : (
         <div className="table-wrap">
@@ -132,6 +260,7 @@ export default async function AdminOverviewPage() {
             <thead>
               <tr>
                 <th>Order</th>
+                <th>Date</th>
                 <th>Customer</th>
                 <th>City</th>
                 <th>Payment</th>
@@ -140,12 +269,15 @@ export default async function AdminOverviewPage() {
               </tr>
             </thead>
             <tbody>
-              {recentOrders.map((o) => (
+              {visibleOrders.map((o) => (
                 <tr key={o.id}>
                   <td>
                     <Link href={`/order/${o.orderNo}`} className="link">
                       {o.orderNo}
                     </Link>
+                  </td>
+                  <td style={{ whiteSpace: "nowrap", fontSize: "0.85rem" }}>
+                    {formatPktDate(o.createdAt)}
                   </td>
                   <td>
                     <strong>{o.name}</strong>
