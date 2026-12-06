@@ -79,6 +79,7 @@ model Product {
   variants     String       @default("[]") // JSON array of { label, size, finish, price, comparePrice?, stock }
   customizable Boolean      @default(false)
   customPrompt String?
+  allowCod     Boolean      @default(false)
   featured     Boolean      @default(false)
   active       Boolean      @default(true)
   categoryId   Int

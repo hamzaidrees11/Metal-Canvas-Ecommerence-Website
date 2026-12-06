@@ -3313,9 +3313,16 @@ p {
   color: hsl(212 65% 32%);
 }
 
-.badge-IN_PRODUCTION {
+.badge-IN_PRODUCTION,
+.badge-ADVANCE_PAID {
   background: hsl(37 44% 50% / 0.18);
   color: var(--brass-dark);
+}
+
+.badge-READY_FOR_BALANCE,
+.badge-BALANCE_PENDING_VERIFICATION {
+  background: var(--warn-bg);
+  color: var(--warn);
 }
 
 .badge-COMPLETED {

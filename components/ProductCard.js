@@ -85,6 +85,7 @@ export default function ProductCard({ product, priority = false }) {
                 price: product.price,
                 image: product.image,
                 stock: product.stock,
+                allowCod: Boolean(product.allowCod),
               }}
               compact
             />

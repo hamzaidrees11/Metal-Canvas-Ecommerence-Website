@@ -2,9 +2,19 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { COURIERS, CUSTOM_STATUSES, formatPKR, parseJsonArray, paymentLabel } from "@/lib/store";
-
-const PAYMENT_STATUSES = ["UNPAID", "PENDING_VERIFICATION", "PAID"];
+import {
+  COURIERS,
+  CUSTOM_PAYMENT_STATUSES,
+  CUSTOM_STATUSES,
+  computeCustomPaymentSplit,
+  customPaymentStatusLabel,
+  customStatusLabel,
+  formatPKR,
+  optimizeImageUrl,
+  parseJsonArray,
+  paymentLabel,
+} from "@/lib/store";
+import { fetchJson } from "@/lib/fetch-safe";
 
 function CustomRequestCard({ req }) {
   const router = useRouter();
@@ -12,10 +22,11 @@ function CustomRequestCard({ req }) {
   const [quotedPrice, setQuotedPrice] = useState(req.quotedPrice ?? "");
   const [adminNotes, setAdminNotes] = useState(req.adminNotes || "");
   const [proofImage, setProofImage] = useState(req.proofImage || "");
+  const [readyImage, setReadyImage] = useState(req.readyImage || "");
   const [paymentStatus, setPaymentStatus] = useState(req.paymentStatus || "UNPAID");
   const [courier, setCourier] = useState(req.courier || "");
   const [trackingNo, setTrackingNo] = useState(req.trackingNo || "");
-  const [uploadingProof, setUploadingProof] = useState(false);
+  const [uploadingKey, setUploadingKey] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
@@ -25,21 +36,27 @@ function CustomRequestCard({ req }) {
   const [sendingMsg, setSendingMsg] = useState(false);
 
   const refImgs = parseJsonArray(req.referenceImgs);
+  const liveQuoteNum = quotedPrice === "" ? 0 : Math.max(0, Math.round(Number(quotedPrice) || 0));
+  const split = computeCustomPaymentSplit(liveQuoteNum);
 
-  async function uploadProof(e) {
+  async function uploadAsset(e, kind) {
     const file = e.target.files?.[0];
     if (!file) return;
-    setUploadingProof(true);
+    setUploadingKey(kind);
     setError("");
     try {
       const fd = new FormData();
       fd.append("file", file);
-      const res = await fetch("/api/upload", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) setError(data.error || "Proof upload failed.");
-      else setProofImage(data.url);
+      const { ok, data, error: reqErr } = await fetchJson("/api/upload", {
+        method: "POST",
+        body: fd,
+        timeoutMs: 30_000,
+      });
+      if (!ok) setError(reqErr || "Upload failed.");
+      else if (kind === "proof") setProofImage(data.url);
+      else setReadyImage(data.url);
     } finally {
-      setUploadingProof(false);
+      setUploadingKey("");
       e.target.value = "";
     }
   }
@@ -49,22 +66,21 @@ function CustomRequestCard({ req }) {
     setSaving(true);
     setSaved(false);
     setError("");
-    const res = await fetch(`/api/custom-requests/${req.id}`, {
+    const { ok, error: reqErr } = await fetchJson(`/api/custom-requests/${req.id}`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         status,
         quotedPrice: quotedPrice === "" ? null : Number(quotedPrice),
         adminNotes,
         proofImage,
+        readyImage,
         paymentStatus,
         courier,
         trackingNo,
       }),
     });
-    const data = await res.json();
     setSaving(false);
-    if (!res.ok) return setError(data.error || "Could not update.");
+    if (!ok) return setError(reqErr || "Could not update.");
     setSaved(true);
     router.refresh();
   }
@@ -75,14 +91,12 @@ function CustomRequestCard({ req }) {
     setSendingMsg(true);
     setError("");
     try {
-      const res = await fetch(`/api/custom-requests/${req.id}`, {
+      const { ok, data, error: reqErr } = await fetchJson(`/api/custom-requests/${req.id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ newMessage: msgText }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || "Could not send message.");
+      if (!ok) {
+        setError(reqErr || "Could not send message.");
         return;
       }
       setMessages((prev) => [...prev, data.message]);
@@ -94,17 +108,24 @@ function CustomRequestCard({ req }) {
 
   async function remove() {
     if (!confirm(`Delete custom request ${req.requestNo}?`)) return;
-    await fetch(`/api/custom-requests/${req.id}`, { method: "DELETE" });
+    await fetchJson(`/api/custom-requests/${req.id}`, { method: "DELETE" });
     router.refresh();
   }
 
+  const needsAdminAttention =
+    req.status === "NEW" ||
+    req.paymentStatus === "PENDING_VERIFICATION" ||
+    req.paymentStatus === "BALANCE_PENDING_VERIFICATION";
+
   return (
-    <article className="order-card" style={{ borderLeft: req.status === "NEW" || req.paymentStatus === "PENDING_VERIFICATION" ? "4px solid var(--brass)" : undefined }}>
+    <article className="order-card" style={{ borderLeft: needsAdminAttention ? "4px solid var(--brass)" : undefined }}>
       <div className="order-card-head">
         <div>
           <strong>{req.requestNo}</strong> · {req.itemType}{" "}
-          <span className={`badge badge-${req.status}`}>{req.status.replace("_", " ")}</span>{" "}
-          <span className={`badge badge-${req.paymentStatus || "UNPAID"}`}>{(req.paymentStatus || "UNPAID").replace("_", " ")}</span>
+          <span className={`badge badge-${req.status}`}>{customStatusLabel(req.status)}</span>{" "}
+          <span className={`badge badge-${req.paymentStatus || "UNPAID"}`}>
+            {customPaymentStatusLabel(req.paymentStatus)}
+          </span>
           <div className="muted" style={{ fontSize: "0.82rem", marginTop: "0.2rem" }}>
             {new Date(req.createdAt).toLocaleString("en-PK", {
               day: "numeric",
@@ -113,7 +134,9 @@ function CustomRequestCard({ req }) {
               hour: "2-digit",
               minute: "2-digit",
             })}
-            {req.quotedPrice ? ` · Quote: ${formatPKR(req.quotedPrice)}` : ""}
+            {req.quotedPrice
+              ? ` · Quote: ${formatPKR(req.quotedPrice)} (60% Adv: ${formatPKR(computeCustomPaymentSplit(req.quotedPrice).advanceAmount)} · 40% Ready: ${formatPKR(computeCustomPaymentSplit(req.quotedPrice).balanceAmount)})`
+              : ""}
           </div>
         </div>
         <div className="row-actions">
@@ -143,14 +166,28 @@ function CustomRequestCard({ req }) {
               <div><strong>Qty:</strong> {req.quantity}{req.budget ? ` · Budget: ${req.budget}` : ""}</div>
             </dd>
           </div>
-          {req.paymentMethod && (
+          {(req.advancePaymentMethod || req.paymentMethod) && (
             <div>
-              <dt>Online Payment</dt>
+              <dt>Stage 1 · 60% Advance</dt>
               <dd>
-                <strong>{paymentLabel(req.paymentMethod)}</strong>
-                {req.cardLast4 ? ` (${req.cardBrand || "Card"} •••• ${req.cardLast4})` : ""}
-                {req.paymentRef ? <div className="muted">Ref / TID: {req.paymentRef}</div> : null}
-                {req.paidAmount ? <div className="muted">Amount: {formatPKR(req.paidAmount)}</div> : null}
+                <strong>{paymentLabel(req.advancePaymentMethod || req.paymentMethod)}</strong>
+                {req.cardLast4 && (req.advancePaymentMethod || req.paymentMethod) === "CARD"
+                  ? ` (${req.cardBrand || "Card"} •••• ${req.cardLast4})`
+                  : ""}
+                {(req.advancePaymentRef || req.paymentRef) ? (
+                  <div className="muted">Ref / TID: {req.advancePaymentRef || req.paymentRef}</div>
+                ) : null}
+                {req.advanceAmount ? <div className="muted">60% Amount: {formatPKR(req.advanceAmount)}</div> : null}
+              </dd>
+            </div>
+          )}
+          {req.balancePaymentMethod && (
+            <div>
+              <dt>Stage 2 · 40% Balance</dt>
+              <dd>
+                <strong>{paymentLabel(req.balancePaymentMethod)}</strong>
+                {req.balancePaymentRef ? <div className="muted">Ref / TID: {req.balancePaymentRef}</div> : null}
+                {req.balanceAmount ? <div className="muted">40% Amount: {formatPKR(req.balanceAmount)}</div> : null}
               </dd>
             </div>
           )}
@@ -169,8 +206,10 @@ function CustomRequestCard({ req }) {
               {refImgs.map((url) => (
                 <a key={url} href={url} target="_blank" rel="noreferrer">
                   <img
-                    src={url}
+                    src={optimizeImageUrl(url, 180)}
                     alt="Customer reference"
+                    loading="lazy"
+                    decoding="async"
                     style={{ width: 84, height: 84, objectFit: "cover", borderRadius: 8, border: "1px solid var(--line)" }}
                   />
                 </a>
@@ -184,14 +223,14 @@ function CustomRequestCard({ req }) {
             <select className="select inline-select" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
               {CUSTOM_STATUSES.map((s) => (
                 <option key={s} value={s}>
-                  {s.replace("_", " ")}
+                  {customStatusLabel(s)}
                 </option>
               ))}
             </select>
             <select className="select inline-select" value={paymentStatus} onChange={(e) => setPaymentStatus(e.target.value)} aria-label="Payment status">
-              {PAYMENT_STATUSES.map((s) => (
+              {CUSTOM_PAYMENT_STATUSES.map((s) => (
                 <option key={s} value={s}>
-                  Pay: {s.replace("_", " ")}
+                  Pay: {customPaymentStatusLabel(s)}
                 </option>
               ))}
             </select>
@@ -200,7 +239,7 @@ function CustomRequestCard({ req }) {
               min="0"
               className="input"
               style={{ width: 155, padding: "0.4rem 0.65rem" }}
-              placeholder="Quoted PKR"
+              placeholder="Total Quote PKR"
               value={quotedPrice}
               onChange={(e) => setQuotedPrice(e.target.value)}
             />
@@ -214,14 +253,29 @@ function CustomRequestCard({ req }) {
             />
           </div>
 
+          {split.total > 0 && (
+            <div className="muted" style={{ fontSize: "0.82rem" }}>
+              <strong>Auto 60/40 Split:</strong> Mandatory 60% Advance = <strong>{formatPKR(split.advanceAmount)}</strong> (required before In Production) · Remaining 40% Balance = <strong>{formatPKR(split.balanceAmount)}</strong> (set status <em>Ready · 40% Due</em> when finished, verify <em>100% Paid</em> before Completed).
+            </div>
+          )}
+
           <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap", alignItems: "center" }}>
             <label className="btn btn-ghost btn-sm" style={{ cursor: "pointer" }}>
-              {uploadingProof ? "Uploading proof…" : proofImage ? "Replace Proof Photo" : "+ Upload Digital Proof"}
-              <input type="file" accept="image/jpeg,image/png,image/webp" onChange={uploadProof} style={{ display: "none" }} disabled={uploadingProof} />
+              {uploadingKey === "proof" ? "Uploading proof…" : proofImage ? "Replace Proof Photo" : "+ Upload Digital Proof"}
+              <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => uploadAsset(e, "proof")} style={{ display: "none" }} disabled={Boolean(uploadingKey)} />
             </label>
             {proofImage && (
               <a href={proofImage} target="_blank" rel="noreferrer" className="link" style={{ fontSize: "0.84rem" }}>
-                View proof ✓ ↗
+                Proof ✓ ↗
+              </a>
+            )}
+            <label className="btn btn-ghost btn-sm" style={{ cursor: "pointer" }}>
+              {uploadingKey === "ready" ? "Uploading photo…" : readyImage ? "Replace Finished Photo" : "+ Upload Finished Photo"}
+              <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => uploadAsset(e, "ready")} style={{ display: "none" }} disabled={Boolean(uploadingKey)} />
+            </label>
+            {readyImage && (
+              <a href={readyImage} target="_blank" rel="noreferrer" className="link" style={{ fontSize: "0.84rem" }}>
+                Finished ✓ ↗
               </a>
             )}
             <select className="select inline-select" value={courier} onChange={(e) => setCourier(e.target.value)} aria-label="Courier">
@@ -238,7 +292,7 @@ function CustomRequestCard({ req }) {
               value={trackingNo}
               onChange={(e) => setTrackingNo(e.target.value)}
             />
-            <button type="submit" className="btn btn-brass btn-sm" disabled={saving || uploadingProof}>
+            <button type="submit" className="btn btn-brass btn-sm" disabled={saving || Boolean(uploadingKey)}>
               {saving ? "Saving…" : "Save & Email Customer"}
             </button>
             {saved && <span style={{ color: "var(--success)", fontSize: "0.82rem" }}>Saved &amp; emailed ✓</span>}
@@ -286,7 +340,7 @@ export default function AdminCustomOrdersClient({ requests }) {
     return (
       <div className="empty">
         <h3>No custom design requests yet</h3>
-        <p className="muted">When customers submit custom shelves, stands, partitions, or art briefs, they appear here for online quoting &amp; payment.</p>
+        <p className="muted">When customers submit custom shelves, stands, partitions, or art briefs, they appear here for quoting, 60% advance approval, and 40% balance collection.</p>
       </div>
     );
   }

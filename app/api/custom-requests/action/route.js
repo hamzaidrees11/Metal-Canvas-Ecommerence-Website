@@ -1,14 +1,98 @@
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { ok, fail, readJson } from "@/lib/api";
-import { isAllowedUploadUrl, normalizePakPhone } from "@/lib/store";
+import {
+  computeCustomPaymentSplit,
+  formatPKR,
+  getCustomPaymentState,
+  isAllowedUploadUrl,
+  normalizePakPhone,
+} from "@/lib/store";
 import { makeCardFingerprint, validateCardInput } from "@/lib/card-utils";
 import { authorizeCardPayment } from "@/lib/card-charge";
 import { getStoreSettings } from "@/lib/settings";
 import { sendCustomMessageEmail, sendCustomPaidEmail } from "@/lib/email";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
-// POST /api/custom-requests/action -> Customer online approval, 1-click payment, decline, or workshop messaging
+async function saveCardIfRequested(user, validatedNewCard) {
+  if (!user || !validatedNewCard) return;
+  const fp = makeCardFingerprint(
+    user.id,
+    validatedNewCard.brand,
+    validatedNewCard.last4,
+    validatedNewCard.expMonth,
+    validatedNewCard.expYear
+  );
+  const count = await prisma.savedCard.count({ where: { userId: user.id } });
+  if (count >= 6) return;
+  await prisma
+    .$transaction(async (tx) => {
+      await tx.savedCard.updateMany({ where: { userId: user.id }, data: { isDefault: false } });
+      await tx.savedCard.upsert({
+        where: { userId_fingerprint: { userId: user.id, fingerprint: fp } },
+        update: { holderName: validatedNewCard.holderName, isDefault: true },
+        create: { userId: user.id, ...validatedNewCard, fingerprint: fp, isDefault: true },
+      });
+    })
+    .catch(() => null);
+}
+
+async function authorizeCustomMilestone({ body, user, cr, amountPkr, stageLabel }) {
+  const paymentMethod = String(body.paymentMethod || "").toUpperCase();
+  if (!["CARD", "EASYPAISA", "BANK"].includes(paymentMethod)) {
+    return { error: "Choose Card, Easypaisa, or Bank Transfer to pay online.", status: 400 };
+  }
+
+  let paymentRef = String(body.paymentRef || "").trim();
+  let cardBrand = null;
+  let cardLast4 = null;
+  let validatedNewCard = null;
+  let savedCard = null;
+
+  if (paymentMethod === "CARD") {
+    if (body.savedCardId) {
+      if (!user) return { error: "Please log in to use a saved card.", status: 401 };
+      const cid = parseInt(body.savedCardId, 10);
+      savedCard = await prisma.savedCard.findFirst({ where: { id: cid, userId: user.id } });
+      if (!savedCard) return { error: "Selected saved card not found.", status: 400 };
+    } else if (body.card) {
+      const check = validateCardInput(body.card);
+      if (check.error) return { error: check.error, status: 400 };
+      validatedNewCard = check.card;
+    } else {
+      return { error: "Select a saved card or enter your card details.", status: 400 };
+    }
+
+    const charge = await authorizeCardPayment({
+      amountPkr,
+      description: `Custom Design ${cr.requestNo} (${stageLabel})`,
+      savedCard,
+      newCard: savedCard ? null : body.card,
+      customerEmail: cr.email,
+    });
+    if (!charge.ok) return { error: charge.error || "Card payment failed.", status: 400 };
+
+    paymentRef = charge.paymentRef;
+    cardBrand = charge.cardBrand;
+    cardLast4 = charge.cardLast4;
+  } else if (paymentRef.length < 4) {
+    return {
+      error: `Please enter your ${paymentMethod === "EASYPAISA" ? "Easypaisa" : "Bank Transfer"} transaction ID.`,
+      status: 400,
+    };
+  }
+
+  return {
+    paymentMethod,
+    paymentRef,
+    cardBrand,
+    cardLast4,
+    validatedNewCard,
+    savedCard,
+  };
+}
+
+// POST /api/custom-requests/action -> Customer online approval, 60% advance payment, 40% balance payment, decline, or workshop messaging
 export async function POST(request) {
   const ip = getClientIp(request);
   const rl = checkRateLimit(`cr-action:${ip}`, { limit: 25, windowMs: 15 * 60_000 });
@@ -58,6 +142,9 @@ export async function POST(request) {
 
   // Action 2: Decline quote online
   if (action === "decline") {
+    if (["ADVANCE_PAID", "BALANCE_PENDING_VERIFICATION", "PAID"].includes(cr.paymentStatus)) {
+      return fail("Cannot decline after payment has been confirmed. Please message our workshop below.", 409);
+    }
     const reason = String(body.reason || "").trim();
     const updated = await prisma.customRequest.update({
       where: { id: cr.id },
@@ -78,59 +165,32 @@ export async function POST(request) {
     return ok({ customRequest: updated });
   }
 
-  // Action 3: Approve Quote & Pay Online (1-Click Card, New Card, Easypaisa, or Bank Transfer)
+  // Action 3: Stage 1 — Approve Quote & Pay Mandatory 60% Advance Online
   if (action === "approve_pay") {
     if (!cr.quotedPrice || cr.quotedPrice <= 0) {
       return fail("A quote price has not been set by our workshop yet.");
     }
-    if (cr.paymentStatus === "PAID") {
-      return fail("This custom design quote is already paid.", 409);
+    if (cr.paymentStatus === "PENDING_VERIFICATION") {
+      return fail("Your 60% advance payment is already submitted and awaiting verification.", 409);
+    }
+    if (["ADVANCE_PAID", "BALANCE_PENDING_VERIFICATION", "PAID"].includes(cr.paymentStatus)) {
+      return fail("The mandatory 60% advance for this custom design is already paid.", 409);
     }
 
-    const paymentMethod = String(body.paymentMethod || "").toUpperCase();
-    if (!["CARD", "EASYPAISA", "BANK"].includes(paymentMethod)) {
-      return fail("Choose Card, Easypaisa, or Bank Transfer to pay your custom quote online.");
-    }
+    // Strictly compute the mandatory 60% advance and 40% balance on the server
+    const { advanceAmount, balanceAmount } = computeCustomPaymentSplit(cr.quotedPrice);
+    const auth = await authorizeCustomMilestone({
+      body,
+      user,
+      cr,
+      amountPkr: advanceAmount,
+      stageLabel: "60% Mandatory Advance",
+    });
+    if (auth.error) return fail(auth.error, auth.status);
 
-    let paymentRef = String(body.paymentRef || "").trim();
-    let paymentStatus = "PENDING_VERIFICATION";
-    let cardBrand = null;
-    let cardLast4 = null;
-    let paidAt = null;
-    let validatedNewCard = null;
-    let savedCard = null;
-
-    if (paymentMethod === "CARD") {
-      if (body.savedCardId) {
-        if (!user) return fail("Please log in to use a saved card.", 401);
-        const cid = parseInt(body.savedCardId, 10);
-        savedCard = await prisma.savedCard.findFirst({ where: { id: cid, userId: user.id } });
-        if (!savedCard) return fail("Selected saved card not found.");
-      } else if (body.card) {
-        const check = validateCardInput(body.card);
-        if (check.error) return fail(check.error);
-        validatedNewCard = check.card;
-      } else {
-        return fail("Select a saved card or enter your card details.");
-      }
-
-      const charge = await authorizeCardPayment({
-        amountPkr: cr.quotedPrice,
-        description: `Custom Design ${cr.requestNo}`,
-        savedCard,
-        newCard: savedCard ? null : body.card,
-        customerEmail: cr.email,
-      });
-      if (!charge.ok) return fail(charge.error || "Card payment failed.");
-
-      paymentRef = charge.paymentRef;
-      paymentStatus = "PAID";
-      cardBrand = charge.cardBrand;
-      cardLast4 = charge.cardLast4;
-      paidAt = new Date();
-    } else if (paymentRef.length < 4) {
-      return fail(`Please enter your ${paymentMethod === "EASYPAISA" ? "Easypaisa" : "Bank Transfer"} transaction ID.`);
-    }
+    const isCard = auth.paymentMethod === "CARD";
+    const now = new Date();
+    const nextPaymentStatus = isCard ? "ADVANCE_PAID" : "PENDING_VERIFICATION";
 
     const updated = await prisma.$transaction(async (tx) => {
       await tx.customRequestMessage.create({
@@ -138,52 +198,109 @@ export async function POST(request) {
           customRequestId: cr.id,
           senderRole: "CUSTOMER",
           senderName: user?.name || cr.name,
-          body:
-            paymentMethod === "CARD"
-              ? `Quote approved & paid instantly (${cardBrand} •••• ${cardLast4}, Ref: ${paymentRef}).`
-              : `Quote approved & ${paymentMethod} payment submitted (TID: ${paymentRef}).`,
+          body: isCard
+            ? `Quote approved & 60% mandatory advance (${formatPKR(advanceAmount)}) paid instantly (${auth.cardBrand} •••• ${auth.cardLast4}, Ref: ${auth.paymentRef}). Remaining 40% balance (${formatPKR(balanceAmount)}) due when product is ready.`
+            : `Quote approved & 60% mandatory advance (${formatPKR(advanceAmount)}) submitted via ${auth.paymentMethod} (TID: ${auth.paymentRef}). Remaining 40% balance (${formatPKR(balanceAmount)}) due when product is ready.`,
         },
       });
       return tx.customRequest.update({
         where: { id: cr.id },
         data: {
           status: "APPROVED",
-          approvedAt: new Date(),
-          paymentMethod,
-          paymentRef,
-          paymentStatus,
-          cardBrand,
-          cardLast4,
-          paidAmount: cr.quotedPrice,
-          paidAt,
+          approvedAt: now,
+          paymentMethod: auth.paymentMethod,
+          paymentRef: auth.paymentRef,
+          paymentStatus: nextPaymentStatus,
+          cardBrand: auth.cardBrand,
+          cardLast4: auth.cardLast4,
+          advanceAmount,
+          advancePaymentMethod: auth.paymentMethod,
+          advancePaymentRef: auth.paymentRef,
+          advancePaidAt: isCard ? now : null,
+          balanceAmount,
+          paidAmount: isCard ? advanceAmount : 0,
         },
         include: { messages: { orderBy: { createdAt: "asc" } } },
       });
     });
 
-    if (user && paymentMethod === "CARD" && !savedCard && validatedNewCard && body.saveCard) {
-      const fp = makeCardFingerprint(
-        user.id,
-        validatedNewCard.brand,
-        validatedNewCard.last4,
-        validatedNewCard.expMonth,
-        validatedNewCard.expYear
-      );
-      const count = await prisma.savedCard.count({ where: { userId: user.id } });
-      if (count < 6) {
-        await prisma.$transaction(async (tx) => {
-          await tx.savedCard.updateMany({ where: { userId: user.id }, data: { isDefault: false } });
-          await tx.savedCard.upsert({
-            where: { userId_fingerprint: { userId: user.id, fingerprint: fp } },
-            update: { holderName: validatedNewCard.holderName, isDefault: true },
-            create: { userId: user.id, ...validatedNewCard, fingerprint: fp, isDefault: true },
-          });
-        }).catch(() => null);
-      }
+    if (user && isCard && !auth.savedCard && auth.validatedNewCard && body.saveCard) {
+      await saveCardIfRequested(user, auth.validatedNewCard);
     }
 
-    sendCustomPaidEmail(updated, settings).catch(() => null);
-    return ok({ customRequest: updated });
+    sendCustomPaidEmail(updated, settings, { stage: "ADVANCE" }).catch(() => null);
+    return ok({ customRequest: updated, stage: "ADVANCE", chargedAmount: advanceAmount });
+  }
+
+  // Action 4: Stage 2 — Pay Remaining 40% Final Balance When Product Is Ready
+  if (action === "pay_balance") {
+    if (!cr.quotedPrice || cr.quotedPrice <= 0) {
+      return fail("A quote price has not been set by our workshop yet.");
+    }
+    const payState = getCustomPaymentState(cr);
+    if (!payState.isAdvancePaid) {
+      return fail("The mandatory 60% advance payment must be completed and verified before paying the remaining 40% balance.", 400);
+    }
+    if (payState.isBalancePending) {
+      return fail("Your remaining 40% balance payment is already submitted and awaiting verification.", 409);
+    }
+    if (payState.isBalancePaid) {
+      return fail("This custom design order is already 100% paid.", 409);
+    }
+
+    const { advanceAmount, balanceAmount } = payState;
+    const auth = await authorizeCustomMilestone({
+      body,
+      user,
+      cr,
+      amountPkr: balanceAmount,
+      stageLabel: "40% Final Balance",
+    });
+    if (auth.error) return fail(auth.error, auth.status);
+
+    const isCard = auth.paymentMethod === "CARD";
+    const now = new Date();
+    const nextPaymentStatus = isCard ? "PAID" : "BALANCE_PENDING_VERIFICATION";
+
+    const updated = await prisma.$transaction(async (tx) => {
+      await tx.customRequestMessage.create({
+        data: {
+          customRequestId: cr.id,
+          senderRole: "CUSTOMER",
+          senderName: user?.name || cr.name,
+          body: isCard
+            ? `Remaining 40% final balance (${formatPKR(balanceAmount)}) paid instantly (${auth.cardBrand} •••• ${auth.cardLast4}, Ref: ${auth.paymentRef}). Total 100% (${formatPKR(cr.quotedPrice)}) paid — ready for dispatch!`
+            : `Remaining 40% final balance (${formatPKR(balanceAmount)}) submitted via ${auth.paymentMethod} (TID: ${auth.paymentRef}) for verification prior to dispatch.`,
+        },
+      });
+      return tx.customRequest.update({
+        where: { id: cr.id },
+        data: {
+          paymentStatus: nextPaymentStatus,
+          advanceAmount,
+          balanceAmount,
+          balancePaymentMethod: auth.paymentMethod,
+          balancePaymentRef: auth.paymentRef,
+          balancePaidAt: isCard ? now : null,
+          ...(isCard
+            ? {
+                paidAmount: cr.quotedPrice,
+                paidAt: now,
+                cardBrand: auth.cardBrand || cr.cardBrand,
+                cardLast4: auth.cardLast4 || cr.cardLast4,
+              }
+            : {}),
+        },
+        include: { messages: { orderBy: { createdAt: "asc" } } },
+      });
+    });
+
+    if (user && isCard && !auth.savedCard && auth.validatedNewCard && body.saveCard) {
+      await saveCardIfRequested(user, auth.validatedNewCard);
+    }
+
+    sendCustomPaidEmail(updated, settings, { stage: "BALANCE" }).catch(() => null);
+    return ok({ customRequest: updated, stage: "BALANCE", chargedAmount: balanceAmount });
   }
 
   return fail("Unknown action.");

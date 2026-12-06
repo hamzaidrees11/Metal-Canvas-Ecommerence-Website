@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { ok, readJson } from "@/lib/api";
-import { buildProductColorOptions, parseProductImages, parseProductVariants } from "@/lib/store";
+import { buildProductColorOptions, evaluateCartCodEligibility, parseProductImages, parseProductVariants } from "@/lib/store";
 import { getStoreSettings } from "@/lib/settings";
 
 // POST /api/cart/sync -> syncs localStorage cart items with live DB prices, stock, variants & colour/photo options
@@ -15,6 +15,8 @@ export async function POST(request) {
       productOptions: {},
       changed: false,
       removed: [],
+      codAllowed: true,
+      advanceOnlyItems: [],
       shippingConfig: {
         freeShippingThreshold: settings.freeShippingThreshold,
         shippingFee: settings.shippingFee,
@@ -92,7 +94,15 @@ export async function POST(request) {
     }
 
     const quantity = Math.min(Math.max(1, parseInt(item.quantity, 10) || 1), stock, 20);
-    if (price !== item.price || stock !== item.stock || quantity !== item.quantity || p.name !== item.name || resolvedImage !== item.image) {
+    const allowCod = Boolean(p.allowCod);
+    if (
+      price !== item.price ||
+      stock !== item.stock ||
+      quantity !== item.quantity ||
+      p.name !== item.name ||
+      resolvedImage !== item.image ||
+      allowCod !== Boolean(item.allowCod)
+    ) {
       changed = true;
     }
 
@@ -104,6 +114,7 @@ export async function POST(request) {
       price,
       image: resolvedImage,
       stock,
+      allowCod,
       quantity,
       variantLabel,
       customText: item.customText || "",
@@ -111,11 +122,15 @@ export async function POST(request) {
     });
   }
 
+  const { codAllowed, advanceOnlyItems } = evaluateCartCodEligibility(synced);
+
   return ok({
     items: synced,
     productOptions,
     changed,
     removed,
+    codAllowed,
+    advanceOnlyItems,
     shippingConfig: {
       freeShippingThreshold: settings.freeShippingThreshold,
       shippingFee: settings.shippingFee,

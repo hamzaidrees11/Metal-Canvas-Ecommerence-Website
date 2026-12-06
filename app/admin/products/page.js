@@ -16,6 +16,7 @@ export default async function AdminProductsPage() {
       comparePrice: true,
       stock: true,
       active: true,
+      allowCod: true,
       featured: true,
       category: { select: { name: true } },
     },
@@ -81,6 +82,12 @@ export default async function AdminProductsPage() {
                 <td>
                   <span className={`badge ${p.active ? "badge-DELIVERED" : "badge-CANCELLED"}`}>
                     {p.active ? "Active" : "Archived"}
+                  </span>
+                  <span
+                    className={`badge ${p.allowCod ? "badge-CONFIRMED" : "badge-IN_PRODUCTION"}`}
+                    style={{ marginLeft: "0.35rem" }}
+                  >
+                    {p.allowCod ? "COD" : "Advance Only"}
                   </span>
                   {p.featured && (
                     <span className="badge" style={{ marginLeft: "0.35rem" }}>

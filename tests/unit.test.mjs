@@ -18,6 +18,11 @@ import {
   CUSTOM_ITEM_TYPES,
   CUSTOM_FINISHES,
   CUSTOM_STATUSES,
+  CUSTOM_PAYMENT_STATUSES,
+  computeCustomPaymentSplit,
+  evaluateCartCodEligibility,
+  getCustomPaymentState,
+  validateCustomTransition,
   courierTrackingUrl,
   shippingFor,
   formatPKR,
@@ -177,7 +182,15 @@ describe("Unit 4: Slugs, Constants, Couriers & Payment Methods (No JazzCash)", (
     assert.deepEqual(ORDER_STATUSES, ["PENDING", "CONFIRMED", "SHIPPED", "DELIVERED", "CANCELLED"]);
     assert.ok(CUSTOM_ITEM_TYPES.includes("Decorative Shelf / Wall Rack"));
     assert.ok(CUSTOM_FINISHES.includes("Steel + Solid Walnut Wood"));
-    assert.deepEqual(CUSTOM_STATUSES, ["NEW", "QUOTED", "APPROVED", "IN_PRODUCTION", "COMPLETED", "DECLINED"]);
+    assert.deepEqual(CUSTOM_STATUSES, [
+      "NEW",
+      "QUOTED",
+      "APPROVED",
+      "IN_PRODUCTION",
+      "READY_FOR_BALANCE",
+      "COMPLETED",
+      "DECLINED",
+    ]);
     assert.ok(DEFAULT_STORE.storeName);
     assert.equal(DEFAULT_STORE.whatsapp, undefined);
     assert.equal(DEFAULT_STORE.jazzcashNote, undefined);
@@ -1566,6 +1579,129 @@ describe("Unit 36: Hero Auto-Slide Reliability, Permanent Product Delete & Admin
         salesResetBtn.includes("fetchJson") &&
         salesResetBtn.includes("deleteArchivedProducts"),
       "AdminSalesResetButton must provide safe typed confirmation and optional archived-product deletion"
+    );
+  });
+});
+
+describe("Unit 37: Custom Order Mandatory 60% Advance & 40% Ready Balance Engine", () => {
+  it("computes exact 60% advance and 40% balance splits with zero rounding drift", () => {
+    const s1 = computeCustomPaymentSplit(20000);
+    assert.equal(s1.advanceAmount, 12000);
+    assert.equal(s1.balanceAmount, 8000);
+    assert.equal(s1.advanceAmount + s1.balanceAmount, 20000);
+
+    const s2 = computeCustomPaymentSplit(12500);
+    assert.equal(s2.advanceAmount, 7500);
+    assert.equal(s2.balanceAmount, 5000);
+
+    const odd = computeCustomPaymentSplit(10001);
+    assert.equal(odd.advanceAmount + odd.balanceAmount, 10001);
+    assert.equal(odd.advanceAmount, 6001);
+    assert.equal(odd.balanceAmount, 4000);
+
+    assert.ok(CUSTOM_PAYMENT_STATUSES.includes("ADVANCE_PAID"));
+    assert.ok(CUSTOM_PAYMENT_STATUSES.includes("BALANCE_PENDING_VERIFICATION"));
+  });
+
+  it("tracks 2-stage payment state and blocks workshop processing / dispatch unless milestones are met", () => {
+    // Stage 1: Unpaid quote -> 60% advance due, cannot start production or complete
+    const unpaid = getCustomPaymentState({ quotedPrice: 15000, status: "QUOTED", paymentStatus: "UNPAID" });
+    assert.equal(unpaid.canPayAdvance, true);
+    assert.equal(unpaid.canPayBalance, false);
+    assert.equal(unpaid.advanceAmount, 9000);
+    assert.equal(unpaid.balanceAmount, 6000);
+    assert.equal(unpaid.paidSoFar, 0);
+
+    assert.ok(validateCustomTransition({ nextStatus: "IN_PRODUCTION", nextPaymentStatus: "UNPAID" }));
+    assert.ok(validateCustomTransition({ nextStatus: "IN_PRODUCTION", nextPaymentStatus: "PENDING_VERIFICATION" }));
+    assert.ok(validateCustomTransition({ nextStatus: "READY_FOR_BALANCE", nextPaymentStatus: "UNPAID" }));
+    assert.ok(validateCustomTransition({ nextStatus: "COMPLETED", nextPaymentStatus: "UNPAID" }));
+
+    // Stage 2: 60% Advance verified -> Production & Ready-for-Balance allowed, but COMPLETED still blocked until 40% paid
+    assert.equal(validateCustomTransition({ nextStatus: "IN_PRODUCTION", nextPaymentStatus: "ADVANCE_PAID" }), null);
+    assert.equal(validateCustomTransition({ nextStatus: "READY_FOR_BALANCE", nextPaymentStatus: "ADVANCE_PAID" }), null);
+    assert.ok(validateCustomTransition({ nextStatus: "COMPLETED", nextPaymentStatus: "ADVANCE_PAID" }));
+    assert.ok(validateCustomTransition({ nextStatus: "COMPLETED", nextPaymentStatus: "BALANCE_PENDING_VERIFICATION" }));
+
+    const ready = getCustomPaymentState({ quotedPrice: 15000, status: "READY_FOR_BALANCE", paymentStatus: "ADVANCE_PAID" });
+    assert.equal(ready.canPayAdvance, false);
+    assert.equal(ready.canPayBalance, true);
+    assert.equal(ready.requiresBalanceNow, true);
+    assert.equal(ready.paidSoFar, 9000);
+    assert.equal(ready.remainingDue, 6000);
+
+    // Stage 3: 100% Paid -> COMPLETED / Dispatch allowed
+    assert.equal(validateCustomTransition({ nextStatus: "COMPLETED", nextPaymentStatus: "PAID" }), null);
+    const paid = getCustomPaymentState({ quotedPrice: 15000, status: "COMPLETED", paymentStatus: "PAID" });
+    assert.equal(paid.isAdvancePaid, true);
+    assert.equal(paid.isBalancePaid, true);
+    assert.equal(paid.remainingDue, 0);
+
+    // Server APIs enforce 60/40 logic directly
+    const actionApi = fs.readFileSync(path.resolve(process.cwd(), "app/api/custom-requests/action/route.js"), "utf8");
+    const adminApi = fs.readFileSync(path.resolve(process.cwd(), "app/api/custom-requests/[id]/route.js"), "utf8");
+    assert.ok(
+      actionApi.includes("computeCustomPaymentSplit") && actionApi.includes('action === "pay_balance"'),
+      "Customer custom-request action API must enforce 60% advance and 40% pay_balance server-side"
+    );
+    assert.ok(
+      adminApi.includes("validateCustomTransition") && adminApi.includes("readyImage"),
+      "Admin custom-request API must enforce 60/40 transition gates and support finished product photo"
+    );
+  });
+});
+
+describe("Unit 38: Per-Product Cash on Delivery (COD) & Advance Payment Guard", () => {
+  it("defaults new products to advance-only (allowCod: false) unless admin explicitly enables COD", () => {
+    const base = {
+      name: "Walnut Floating Metal Shelf",
+      description: "Heavy gauge mild steel shelf with solid walnut planks.",
+      image: "/images/metal_shelf.jpg",
+      price: 11500,
+      stock: 5,
+      categoryId: 1,
+    };
+    const defaultParsed = parseProductInput(base);
+    assert.equal(defaultParsed.data.allowCod, false);
+
+    const codEnabled = parseProductInput({ ...base, allowCod: true });
+    assert.equal(codEnabled.data.allowCod, true);
+  });
+
+  it("allows COD only when every cart item has allowCod enabled and blocks mixed or advance-only carts", () => {
+    const allCod = evaluateCartCodEligibility([
+      { id: 1, name: "Shelf A", allowCod: true },
+      { id: 2, name: "Clock B", allowCod: true },
+    ]);
+    assert.equal(allCod.codAllowed, true);
+    assert.deepEqual(allCod.advanceOnlyItems, []);
+
+    const mixed = evaluateCartCodEligibility([
+      { id: 1, name: "Shelf A", allowCod: true },
+      { id: 2, name: "Custom Partition", allowCod: false },
+    ]);
+    assert.equal(mixed.codAllowed, false);
+    assert.deepEqual(mixed.advanceOnlyItems, ["Custom Partition"]);
+
+    const missingFlag = evaluateCartCodEligibility([{ id: 3, name: "Sculpture C" }]);
+    assert.equal(missingFlag.codAllowed, false);
+    assert.deepEqual(missingFlag.advanceOnlyItems, ["Sculpture C"]);
+
+    const orderServiceSrc = fs.readFileSync(path.resolve(process.cwd(), "lib/order-service.js"), "utf8");
+    const productFormSrc = fs.readFileSync(path.resolve(process.cwd(), "components/ProductForm.js"), "utf8");
+    const checkoutSrc = fs.readFileSync(path.resolve(process.cwd(), "app/checkout/CheckoutForm.js"), "utf8");
+
+    assert.ok(
+      orderServiceSrc.includes('method.id === "COD"') && orderServiceSrc.includes("evaluateCartCodEligibility"),
+      "lib/order-service.js must strictly block COD orders server-side when any product does not allow COD"
+    );
+    assert.ok(
+      productFormSrc.includes('id="pf-allow-cod"'),
+      "ProductForm must expose the per-product Allow Cash on Delivery (COD) checkbox"
+    );
+    assert.ok(
+      checkoutSrc.includes("evaluateCartCodEligibility") && checkoutSrc.includes('id="cod-advance-only-notice"'),
+      "CheckoutForm must hide COD and show advance-payment-required notice when cart has advance-only products"
     );
   });
 });

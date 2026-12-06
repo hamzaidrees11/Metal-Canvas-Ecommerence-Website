@@ -207,6 +207,7 @@ export default function ProductDetailClient({
       price: activePrice,
       image: selectedVariantImage,
       stock: activeStock,
+      allowCod: Boolean(product.allowCod),
       variantLabel: selectedOptionLabel,
       customText: product.customizable ? customText.trim() : "",
       customImage: product.customizable ? customImage : "",
@@ -688,7 +689,10 @@ export default function ProductDetailClient({
             <TruckIcon /> Free delivery across Pakistan on orders over {formatPKR(freeShippingThreshold)}
           </div>
           <div>
-            <CashIcon /> 1-Click Card, Cash on Delivery, Easypaisa or Bank Transfer
+            <CashIcon />{" "}
+            {product.allowCod
+              ? "1-Click Card, Cash on Delivery (COD), Easypaisa or Bank Transfer"
+              : "Advance payment required (1-Click Card, Easypaisa or Bank Transfer)"}
           </div>
           <div>
             <ShieldIcon /> Rust-proof finish with 1-year warranty

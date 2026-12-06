@@ -110,6 +110,7 @@ export function CartProvider({ children, shippingThreshold = FREE_SHIPPING_THRES
       price: product.price,
       image: product.image,
       stock: product.stock ?? 20,
+      allowCod: Boolean(product.allowCod),
       variantLabel: product.variantLabel || null,
       customText: product.customText || "",
       customImage: product.customImage || "",

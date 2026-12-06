@@ -4,7 +4,15 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCart } from "./CartProvider";
-import { courierTrackingUrl, formatPKR, optimizeImageUrl, paymentLabel } from "@/lib/store";
+import {
+  courierTrackingUrl,
+  customPaymentStatusLabel,
+  customStatusLabel,
+  formatPKR,
+  getCustomPaymentState,
+  optimizeImageUrl,
+  paymentLabel,
+} from "@/lib/store";
 import CustomRequestOnlinePanel from "./CustomRequestOnlinePanel";
 
 export default function AccountOrdersClient({ orders = [], customRequests = [], savedCards = [], settings = {}, userEmail = "" }) {
@@ -12,8 +20,11 @@ export default function AccountOrdersClient({ orders = [], customRequests = [], 
   const { add } = useCart();
   const [busyOrderNo, setBusyOrderNo] = useState("");
   const [openCustomId, setOpenCustomId] = useState(() => {
-    const quoted = customRequests.find((c) => c.status === "QUOTED" && c.paymentStatus === "UNPAID");
-    return quoted ? quoted.id : null;
+    const actionable = customRequests.find((c) => {
+      const p = getCustomPaymentState(c);
+      return p.canPayAdvance || p.requiresBalanceNow;
+    });
+    return actionable ? actionable.id : null;
   });
   const [err, setErr] = useState("");
 
@@ -186,7 +197,15 @@ export default function AccountOrdersClient({ orders = [], customRequests = [], 
           <div style={{ display: "grid", gap: "1rem" }}>
             {customRequests.map((cr) => {
               const isOpen = openCustomId === cr.id;
-              const needsAction = cr.quotedPrice > 0 && cr.paymentStatus === "UNPAID" && cr.status !== "DECLINED";
+              const pay = getCustomPaymentState(cr);
+              const needsAction = pay.canPayAdvance || pay.requiresBalanceNow;
+              const ctaLabel = isOpen
+                ? "Hide details"
+                : pay.canPayAdvance
+                ? `Pay 60% Advance (${formatPKR(pay.advanceAmount)})`
+                : pay.requiresBalanceNow
+                ? `Pay 40% Balance (${formatPKR(pay.balanceAmount)})`
+                : "Open proof & chat";
               return (
                 <div key={cr.id} style={{ display: "grid", gap: "0.5rem" }}>
                   <article className="order-card" style={{ margin: 0, borderLeft: needsAction ? "4px solid var(--brass)" : undefined }}>
@@ -201,9 +220,11 @@ export default function AccountOrdersClient({ orders = [], customRequests = [], 
                         </div>
                       </div>
                       <div style={{ display: "flex", alignItems: "center", gap: "0.55rem", flexWrap: "wrap" }}>
-                        <span className={`badge badge-${cr.status}`}>{cr.status.replace("_", " ")}</span>
+                        <span className={`badge badge-${cr.status}`}>{customStatusLabel(cr.status)}</span>
                         {cr.paymentStatus && cr.paymentStatus !== "UNPAID" && (
-                          <span className={`badge badge-${cr.paymentStatus}`}>{cr.paymentStatus.replace("_", " ")}</span>
+                          <span className={`badge badge-${cr.paymentStatus}`}>
+                            {customPaymentStatusLabel(cr.paymentStatus)}
+                          </span>
                         )}
                         {cr.quotedPrice ? <strong className="price">{formatPKR(cr.quotedPrice)}</strong> : null}
                         <button
@@ -211,7 +232,7 @@ export default function AccountOrdersClient({ orders = [], customRequests = [], 
                           className={`btn btn-sm ${needsAction ? "btn-brass" : "btn-ghost"}`}
                           onClick={() => setOpenCustomId(isOpen ? null : cr.id)}
                         >
-                          {isOpen ? "Hide details" : needsAction ? "Approve & Pay Online" : "Open proof & chat"}
+                          {ctaLabel}
                         </button>
                       </div>
                     </div>

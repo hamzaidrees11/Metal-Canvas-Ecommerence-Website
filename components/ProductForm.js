@@ -22,6 +22,7 @@ export default function ProductForm({ categories, product = null }) {
     categoryId: product?.categoryId ?? categories[0]?.id ?? "",
     customizable: product?.customizable ?? false,
     customPrompt: product?.customPrompt || "",
+    allowCod: product?.allowCod ?? false,
     featured: product?.featured ?? false,
     active: product?.active ?? true,
   });
@@ -208,6 +209,17 @@ export default function ProductForm({ categories, product = null }) {
                 <input type="checkbox" checked={form.customizable} onChange={set("customizable")} id="pf-customizable" />
                 Allow customer text / photo customisation
               </label>
+              <label className="checkbox">
+                <input type="checkbox" checked={form.allowCod} onChange={set("allowCod")} id="pf-allow-cod" />
+                Allow Cash on Delivery (COD)
+              </label>
+            </div>
+            <div className="field full" style={{ marginTop: "-0.35rem" }}>
+              <span className="hint" style={{ margin: 0 }}>
+                {form.allowCod
+                  ? "✓ Cash on Delivery (COD) is enabled for this product alongside Card, Easypaisa, and Bank Transfer."
+                  : "Advance payment only: Cash on Delivery is disabled for this product — orders will only process after advance payment via Card, Easypaisa, or Bank Transfer."}
+              </span>
             </div>
             {form.customizable && (
               <div className="field full">

@@ -2,15 +2,25 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { courierTrackingUrl, formatPKR, paymentLabel } from "@/lib/store";
+import {
+  courierTrackingUrl,
+  customPaymentStatusLabel,
+  customStatusLabel,
+  formatPKR,
+  getCustomPaymentState,
+  optimizeImageUrl,
+  paymentLabel,
+} from "@/lib/store";
 import { detectCardBrand, formatCardLabel, formatCardNumber } from "@/lib/card-utils";
+import { fetchJson } from "@/lib/fetch-safe";
 
 const CUSTOM_STEPS = [
   { key: "NEW", label: "Brief Received", desc: "Reviewing specs" },
-  { key: "QUOTED", label: "Quote & Proof", desc: "Ready to review" },
-  { key: "APPROVED", label: "Approved & Paid", desc: "Queued to craft" },
+  { key: "QUOTED", label: "Quote & Proof", desc: "60% advance due" },
+  { key: "APPROVED", label: "60% Advance", desc: "Order confirmed" },
   { key: "IN_PRODUCTION", label: "In Workshop", desc: "Cutting & welding" },
-  { key: "COMPLETED", label: "Completed", desc: "Dispatched" },
+  { key: "READY_FOR_BALANCE", label: "Product Ready", desc: "40% balance due" },
+  { key: "COMPLETED", label: "Dispatched", desc: "100% paid" },
 ];
 
 export default function CustomRequestOnlinePanel({
@@ -39,7 +49,9 @@ export default function CustomRequestOnlinePanel({
   const [msgErr, setMsgErr] = useState("");
 
   const currentIdx = CUSTOM_STEPS.findIndex((s) => s.key === req.status);
-  const canPayOnline = Boolean(req.quotedPrice > 0 && req.paymentStatus === "UNPAID" && !["DECLINED", "COMPLETED"].includes(req.status));
+  const pay = getCustomPaymentState(req);
+  const activeStage = pay.canPayAdvance ? "ADVANCE" : pay.canPayBalance ? "BALANCE" : null;
+  const activeAmount = activeStage === "ADVANCE" ? pay.advanceAmount : activeStage === "BALANCE" ? pay.balanceAmount : 0;
   const trackUrl = courierTrackingUrl(req.courier, req.trackingNo);
 
   function syncUpdate(nextReq) {
@@ -48,18 +60,19 @@ export default function CustomRequestOnlinePanel({
     router.refresh();
   }
 
-  async function submitApprovePay(e) {
+  async function submitMilestonePayment(e) {
     e.preventDefault();
+    if (!activeStage || payBusy) return;
     setPayErr("");
     setPaySuccess("");
     setPayBusy(true);
     try {
       const useSaved = payMethod === "CARD" && selectedCardId !== "new";
-      const res = await fetch("/api/custom-requests/action", {
+      const action = activeStage === "ADVANCE" ? "approve_pay" : "pay_balance";
+      const { ok, data, error } = await fetchJson("/api/custom-requests/action", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          action: "approve_pay",
+          action,
           requestNo: req.requestNo,
           contact,
           paymentMethod: payMethod,
@@ -69,17 +82,25 @@ export default function CustomRequestOnlinePanel({
           saveCard: Boolean(loggedIn && payMethod === "CARD" && !useSaved && saveCard),
         }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setPayErr(data.error || "Could not process approval & payment.");
+      if (!ok) {
+        setPayErr(error || "Could not process payment.");
         return;
       }
+      setPaymentRef("");
       syncUpdate(data.customRequest);
-      setPaySuccess(
-        payMethod === "CARD"
-          ? "Quote approved & paid instantly! Our workshop has been notified automatically."
-          : "Quote approved & payment TID submitted! We will verify and update you by email."
-      );
+      if (activeStage === "ADVANCE") {
+        setPaySuccess(
+          payMethod === "CARD"
+            ? `60% advance (${formatPKR(pay.advanceAmount)}) paid instantly! Our workshop can now start crafting your custom piece. Remaining 40% (${formatPKR(pay.balanceAmount)}) will be payable when ready.`
+            : `60% advance TID (${formatPKR(pay.advanceAmount)}) submitted! Workshop fabrication will begin as soon as our team verifies your transfer.`
+        );
+      } else {
+        setPaySuccess(
+          payMethod === "CARD"
+            ? `Remaining 40% balance (${formatPKR(pay.balanceAmount)}) paid instantly! Your custom order is now 100% paid and queued for dispatch.`
+            : `Remaining 40% balance TID (${formatPKR(pay.balanceAmount)}) submitted! Once verified, your order will be dispatched with live courier tracking.`
+        );
+      }
     } finally {
       setPayBusy(false);
     }
@@ -90,9 +111,8 @@ export default function CustomRequestOnlinePanel({
     if (reason === null) return;
     setPayBusy(true);
     try {
-      const res = await fetch("/api/custom-requests/action", {
+      const { ok, data } = await fetchJson("/api/custom-requests/action", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "decline",
           requestNo: req.requestNo,
@@ -100,8 +120,7 @@ export default function CustomRequestOnlinePanel({
           reason,
         }),
       });
-      const data = await res.json();
-      if (res.ok && data.customRequest) syncUpdate(data.customRequest);
+      if (ok && data?.customRequest) syncUpdate(data.customRequest);
     } finally {
       setPayBusy(false);
     }
@@ -113,9 +132,8 @@ export default function CustomRequestOnlinePanel({
     setMsgBusy(true);
     setMsgErr("");
     try {
-      const res = await fetch("/api/custom-requests/action", {
+      const { ok, data, error } = await fetchJson("/api/custom-requests/action", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "message",
           requestNo: req.requestNo,
@@ -123,9 +141,8 @@ export default function CustomRequestOnlinePanel({
           message: msgText,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setMsgErr(data.error || "Could not send message.");
+      if (!ok) {
+        setMsgErr(error || "Could not send message.");
         return;
       }
       setMsgText("");
@@ -147,10 +164,10 @@ export default function CustomRequestOnlinePanel({
           </div>
         </div>
         <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
-          <span className={`badge badge-${req.status}`}>{req.status.replace("_", " ")}</span>
-          {req.paymentStatus && req.paymentStatus !== "UNPAID" && (
-            <span className={`badge badge-${req.paymentStatus}`}>{req.paymentStatus.replace("_", " ")}</span>
-          )}
+          <span className={`badge badge-${req.status}`}>{customStatusLabel(req.status)}</span>
+          <span className={`badge badge-${req.paymentStatus || "UNPAID"}`}>
+            {customPaymentStatusLabel(req.paymentStatus)}
+          </span>
           {req.quotedPrice ? <strong className="price">Quote: {formatPKR(req.quotedPrice)}</strong> : null}
         </div>
       </div>
@@ -160,13 +177,84 @@ export default function CustomRequestOnlinePanel({
           This custom design request was declined or closed. You can message our workshop below to revise specs or submit a new brief.
         </div>
       ) : (
-        <div className="timeline" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))" }}>
+        <div className="timeline" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))" }}>
           {CUSTOM_STEPS.map((step, idx) => (
             <div key={step.key} className={`timeline-step ${idx <= currentIdx ? "done" : ""}`}>
               <strong>{step.label}</strong>
               <span>{step.desc}</span>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* 60% Mandatory Advance / 40% On-Readiness Milestone Payment Summary */}
+      {pay.total > 0 && (
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(185px, 1fr))",
+            gap: "0.75rem",
+            padding: "0.95rem 1.05rem",
+            borderRadius: "var(--radius)",
+            background: "var(--bg)",
+            border: "1px solid var(--line)",
+          }}
+        >
+          <div>
+            <span className="muted" style={{ fontSize: "0.76rem", textTransform: "uppercase", letterSpacing: "0.08em" }}>
+              Total Quote
+            </span>
+            <div className="price" style={{ fontSize: "1.12rem", marginTop: "0.15rem" }}>
+              {formatPKR(pay.total)}
+            </div>
+            <span className="muted" style={{ fontSize: "0.78rem" }}>
+              Paid so far: {formatPKR(pay.paidSoFar)}
+            </span>
+          </div>
+          <div>
+            <span className="muted" style={{ fontSize: "0.76rem", textTransform: "uppercase", letterSpacing: "0.08em" }}>
+              Stage 1 · 60% Advance (Mandatory)
+            </span>
+            <div className="price" style={{ fontSize: "1.12rem", marginTop: "0.15rem" }}>
+              {formatPKR(pay.advanceAmount)}
+            </div>
+            <span
+              style={{
+                fontSize: "0.78rem",
+                fontWeight: 600,
+                color: pay.isAdvancePaid ? "var(--success)" : "var(--brass-dark)",
+              }}
+            >
+              {pay.isAdvancePaid
+                ? "✓ Paid & verified"
+                : pay.isAdvancePending
+                ? "⏳ Pending verification"
+                : "Required before crafting starts"}
+            </span>
+          </div>
+          <div>
+            <span className="muted" style={{ fontSize: "0.76rem", textTransform: "uppercase", letterSpacing: "0.08em" }}>
+              Stage 2 · 40% Final Balance
+            </span>
+            <div className="price" style={{ fontSize: "1.12rem", marginTop: "0.15rem" }}>
+              {formatPKR(pay.balanceAmount)}
+            </div>
+            <span
+              style={{
+                fontSize: "0.78rem",
+                fontWeight: 600,
+                color: pay.isBalancePaid ? "var(--success)" : pay.requiresBalanceNow ? "var(--danger)" : "var(--muted)",
+              }}
+            >
+              {pay.isBalancePaid
+                ? "✓ Paid & verified"
+                : pay.isBalancePending
+                ? "⏳ Pending verification"
+                : pay.requiresBalanceNow
+                ? "⚡ Product ready — due now"
+                : "Payable when product is ready"}
+            </span>
+          </div>
         </div>
       )}
 
@@ -183,13 +271,32 @@ export default function CustomRequestOnlinePanel({
           <dt>Quantity</dt>
           <dd>{req.quantity}</dd>
         </div>
-        {req.paymentMethod && (
+        {(req.advancePaymentMethod || req.paymentMethod) && (
           <div>
-            <dt>Payment</dt>
+            <dt>60% Advance Payment</dt>
             <dd>
-              {paymentLabel(req.paymentMethod)}
-              {req.cardLast4 ? ` (${req.cardBrand || "Card"} •••• ${req.cardLast4})` : ""}
-              {req.paymentRef ? <div className="muted" style={{ fontSize: "0.8rem" }}>Ref: {req.paymentRef}</div> : null}
+              {paymentLabel(req.advancePaymentMethod || req.paymentMethod)}
+              {req.cardLast4 && (req.advancePaymentMethod || req.paymentMethod) === "CARD"
+                ? ` (${req.cardBrand || "Card"} •••• ${req.cardLast4})`
+                : ""}
+              {(req.advancePaymentRef || req.paymentRef) ? (
+                <div className="muted" style={{ fontSize: "0.8rem" }}>
+                  Ref: {req.advancePaymentRef || req.paymentRef}
+                </div>
+              ) : null}
+            </dd>
+          </div>
+        )}
+        {req.balancePaymentMethod && (
+          <div>
+            <dt>40% Balance Payment</dt>
+            <dd>
+              {paymentLabel(req.balancePaymentMethod)}
+              {req.balancePaymentRef ? (
+                <div className="muted" style={{ fontSize: "0.8rem" }}>
+                  Ref: {req.balancePaymentRef}
+                </div>
+              ) : null}
             </dd>
           </div>
         )}
@@ -218,9 +325,28 @@ export default function CustomRequestOnlinePanel({
           <strong style={{ fontSize: "0.95rem" }}>Digital Workshop Proof / Drawing</strong>
           <a href={req.proofImage} target="_blank" rel="noreferrer" style={{ maxWidth: 420 }}>
             <img
-              src={req.proofImage}
+              src={optimizeImageUrl(req.proofImage, 800)}
               alt="Digital workshop proof"
+              loading="lazy"
+              decoding="async"
               style={{ width: "100%", borderRadius: "var(--radius-sm)", border: "1px solid var(--line)" }}
+            />
+          </a>
+        </div>
+      )}
+
+      {req.readyImage && (
+        <div style={{ display: "grid", gap: "0.5rem" }}>
+          <strong style={{ fontSize: "0.95rem", color: "var(--success)" }}>
+            ✓ Finished Custom Piece — Ready for Final 40% Payment &amp; Dispatch
+          </strong>
+          <a href={req.readyImage} target="_blank" rel="noreferrer" style={{ maxWidth: 420 }}>
+            <img
+              src={optimizeImageUrl(req.readyImage, 800)}
+              alt="Finished custom metalwork ready for dispatch"
+              loading="lazy"
+              decoding="async"
+              style={{ width: "100%", borderRadius: "var(--radius-sm)", border: "1.5px solid var(--brass)" }}
             />
           </a>
         </div>
@@ -232,11 +358,25 @@ export default function CustomRequestOnlinePanel({
         </div>
       )}
 
+      {pay.isAdvancePending && (
+        <div className="demo-box">
+          <strong>⏳ 60% Advance Verification Pending:</strong> We have received your advance payment reference (
+          {req.advancePaymentRef || req.paymentRef}). Our team will verify it shortly and begin workshop production.
+        </div>
+      )}
+
+      {pay.isBalancePending && (
+        <div className="demo-box">
+          <strong>⏳ 40% Final Balance Verification Pending:</strong> We have received your balance payment reference (
+          {req.balancePaymentRef}). Once verified, we will dispatch your piece immediately.
+        </div>
+      )}
+
       {paySuccess && <div className="alert alert-success">{paySuccess}</div>}
 
-      {canPayOnline && (
+      {activeStage && (
         <form
-          onSubmit={submitApprovePay}
+          onSubmit={submitMilestonePayment}
           style={{
             display: "grid",
             gap: "0.9rem",
@@ -247,12 +387,22 @@ export default function CustomRequestOnlinePanel({
           }}
         >
           <div>
-            <span className="eyebrow">Approve Quote &amp; Pay Online</span>
+            <span className="eyebrow">
+              {activeStage === "ADVANCE"
+                ? "Step 1 of 2 · Mandatory 60% Advance"
+                : pay.requiresBalanceNow
+                ? "Step 2 of 2 · Your Custom Piece Is Ready!"
+                : "Step 2 of 2 · Pay Remaining 40% Balance"}
+            </span>
             <h3 style={{ margin: "0.2rem 0 0", fontSize: "1.2rem" }}>
-              Total Quote: {formatPKR(req.quotedPrice)}
+              {activeStage === "ADVANCE"
+                ? `Pay 60% Advance Now: ${formatPKR(pay.advanceAmount)}`
+                : `Pay Remaining 40% Balance: ${formatPKR(pay.balanceAmount)}`}
             </h3>
-            <p className="muted" style={{ margin: "0.2rem 0 0", fontSize: "0.86rem" }}>
-              Approve your custom proof and pay directly online to start crafting in our Lahore workshop.
+            <p className="muted" style={{ margin: "0.25rem 0 0", fontSize: "0.86rem" }}>
+              {activeStage === "ADVANCE"
+                ? `Total quote is ${formatPKR(pay.total)}. A mandatory 60% advance (${formatPKR(pay.advanceAmount)}) starts fabrication in our workshop. The remaining 40% (${formatPKR(pay.balanceAmount)}) is payable once your product is ready before dispatch.`
+                : `Your 60% advance (${formatPKR(pay.advanceAmount)}) is confirmed. Pay the remaining 40% balance (${formatPKR(pay.balanceAmount)}) online to complete your ${formatPKR(pay.total)} order for immediate dispatch.`}
             </p>
           </div>
 
@@ -346,7 +496,10 @@ export default function CustomRequestOnlinePanel({
 
           {payMethod === "EASYPAISA" && (
             <div className="field">
-              <p className="hint" style={{ marginTop: 0 }}>{settings.easypaisaNote || "Transfer the quoted amount via Easypaisa and enter your TID below."}</p>
+              <p className="hint" style={{ marginTop: 0 }}>
+                Transfer <strong>{formatPKR(activeAmount)}</strong> ({activeStage === "ADVANCE" ? "60% Advance" : "40% Balance"}) —{" "}
+                {settings.easypaisaNote || "Send via Easypaisa and enter your TID below."}
+              </p>
               <label>Easypaisa Transaction ID (TID) *</label>
               <input className="input" required placeholder="e.g. 0123456789" value={paymentRef} onChange={(e) => setPaymentRef(e.target.value)} />
             </div>
@@ -354,7 +507,10 @@ export default function CustomRequestOnlinePanel({
 
           {payMethod === "BANK" && (
             <div className="field">
-              <p className="hint" style={{ marginTop: 0 }}>{settings.bankNote || "Transfer the quoted amount to our bank account and enter the reference below."}</p>
+              <p className="hint" style={{ marginTop: 0 }}>
+                Transfer <strong>{formatPKR(activeAmount)}</strong> ({activeStage === "ADVANCE" ? "60% Advance" : "40% Balance"}) —{" "}
+                {settings.bankNote || "Send via Bank Transfer and enter the reference below."}
+              </p>
               <label>Bank Transfer Reference *</label>
               <input className="input" required placeholder="e.g. IBFT-987654" value={paymentRef} onChange={(e) => setPaymentRef(e.target.value)} />
             </div>
@@ -364,11 +520,17 @@ export default function CustomRequestOnlinePanel({
 
           <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
             <button type="submit" className="btn btn-brass btn-sm" disabled={payBusy}>
-              {payBusy ? "Processing…" : `Approve & Pay ${formatPKR(req.quotedPrice)}`}
+              {payBusy
+                ? "Processing…"
+                : activeStage === "ADVANCE"
+                ? `Approve & Pay 60% Advance (${formatPKR(pay.advanceAmount)})`
+                : `Pay Remaining 40% Balance (${formatPKR(pay.balanceAmount)})`}
             </button>
-            <button type="button" className="btn btn-ghost btn-sm" disabled={payBusy} onClick={declineQuote}>
-              Decline / Request Revision
-            </button>
+            {activeStage === "ADVANCE" && (
+              <button type="button" className="btn btn-ghost btn-sm" disabled={payBusy} onClick={declineQuote}>
+                Decline / Request Revision
+              </button>
+            )}
           </div>
         </form>
       )}

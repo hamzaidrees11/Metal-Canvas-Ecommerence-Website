@@ -74,7 +74,7 @@ export default function CustomDesignForm({ user, initialType = "" }) {
         <span className="eyebrow">Request {created.requestNo} received</span>
         <h2 style={{ margin: 0, fontSize: "2rem" }}>Shukriya, {created.name.split(" ")[0]}!</h2>
         <p className="lead" style={{ margin: 0 }}>
-          Our Lahore workshop has received your custom <strong>{created.itemType}</strong> brief. We&apos;ll upload your digital mockup &amp; PKR quote directly on the website and notify you by email (<strong>{created.email}</strong>) within 24 hours — so you can review, approve, message us, and pay online in 1 click.
+          Our workshop has received your custom <strong>{created.itemType}</strong> brief. We&apos;ll upload your digital mockup &amp; PKR quote directly on the website and email you (<strong>{created.email}</strong>) within 24 hours. To start crafting, a <strong>mandatory 60% advance</strong> is paid online, and the remaining <strong>40% balance</strong> is paid once your product is ready before dispatch.
         </p>
         <div style={{ display: "flex", gap: "0.75rem", justifyContent: "center", flexWrap: "wrap", marginTop: "0.5rem" }}>
           <Link href={`/track?orderNo=${encodeURIComponent(created.requestNo)}`} className="btn btn-brass">
@@ -238,13 +238,16 @@ export default function CustomDesignForm({ user, initialType = "" }) {
             decoding="async"
             style={{ width: "100%", borderRadius: "var(--radius-sm)", aspectRatio: "4 / 3", objectFit: "cover" }}
           />
-          <h3 style={{ margin: 0, fontSize: "1.2rem" }}>100% Online Custom Process</h3>
+          <h3 style={{ margin: 0, fontSize: "1.2rem" }}>100% Online Custom Process (60% / 40%)</h3>
           <ol style={{ margin: 0, paddingLeft: "1.2rem", display: "grid", gap: "0.5rem", color: "var(--ink-2)", fontSize: "0.92rem" }}>
             <li><strong>Share your idea:</strong> Pick item type, enter dimensions, and upload up to 3 photos or sketches.</li>
-            <li><strong>Online proof &amp; quote:</strong> Within 24 hours we upload a digital proof &amp; transparent PKR quote to your request page and email you.</li>
-            <li><strong>1-Click approve &amp; pay:</strong> Review the proof, chat with our workshop online, and pay via 1-Click Card, Easypaisa, or Bank Transfer.</li>
-            <li><strong>Craft &amp; tracked delivery:</strong> Cut, welded, powder-coated, and dispatched nationwide with live courier tracking.</li>
+            <li><strong>Online proof &amp; quote:</strong> Within 24 hours we upload a digital proof &amp; transparent PKR quote and notify you by email.</li>
+            <li><strong>60% mandatory advance:</strong> Approve your proof and pay <strong>60% advance online</strong> (Card, Easypaisa, or Bank Transfer) to begin workshop fabrication.</li>
+            <li><strong>40% when ready &amp; dispatch:</strong> Once crafted, inspect your finished piece photo and pay the remaining <strong>40% balance online</strong> for tracked nationwide delivery.</li>
           </ol>
+          <div className="demo-box" style={{ padding: "0.7rem 0.85rem", fontSize: "0.84rem" }}>
+            <strong>Custom Payment Policy:</strong> Custom-made orders start processing only after the <strong>60% advance</strong> is confirmed. The final <strong>40%</strong> is paid when your product is ready prior to dispatch.
+          </div>
         </div>
 
         <div className="panel" style={{ display: "grid", gap: "0.6rem" }}>

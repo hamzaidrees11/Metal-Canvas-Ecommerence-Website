@@ -80,6 +80,8 @@ export default async function AccountPage() {
             createdAt: cr.createdAt.toISOString(),
             updatedAt: cr.updatedAt.toISOString(),
             paidAt: cr.paidAt ? cr.paidAt.toISOString() : null,
+            advancePaidAt: cr.advancePaidAt ? cr.advancePaidAt.toISOString() : null,
+            balancePaidAt: cr.balancePaidAt ? cr.balancePaidAt.toISOString() : null,
             approvedAt: cr.approvedAt ? cr.approvedAt.toISOString() : null,
             messages: cr.messages.map((m) => ({ ...m, createdAt: m.createdAt.toISOString() })),
           }))}

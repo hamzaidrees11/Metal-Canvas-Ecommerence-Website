@@ -1,11 +1,15 @@
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { ok, fail, readJson } from "@/lib/api";
-import { CUSTOM_STATUSES, isSafeMediaUrl } from "@/lib/store";
+import {
+  CUSTOM_PAYMENT_STATUSES,
+  CUSTOM_STATUSES,
+  computeCustomPaymentSplit,
+  isSafeMediaUrl,
+  validateCustomTransition,
+} from "@/lib/store";
 import { getStoreSettings } from "@/lib/settings";
 import { sendCustomMessageEmail, sendCustomQuoteEmail } from "@/lib/email";
-
-const PAYMENT_STATUSES = ["UNPAID", "PENDING_VERIFICATION", "PAID"];
 
 async function getId(ctx) {
   const n = parseInt((await ctx.params).id, 10);
@@ -50,6 +54,14 @@ export async function PATCH(request, ctx) {
     const q = body.quotedPrice === "" || body.quotedPrice === null ? null : parseInt(body.quotedPrice, 10);
     if (q !== null && (!Number.isFinite(q) || q < 0)) return fail("Quoted price must be a valid PKR amount.");
     data.quotedPrice = q;
+    if (q && q > 0) {
+      const split = computeCustomPaymentSplit(q);
+      data.advanceAmount = split.advanceAmount;
+      data.balanceAmount = split.balanceAmount;
+    } else {
+      data.advanceAmount = null;
+      data.balanceAmount = null;
+    }
   }
   if (body.adminNotes !== undefined) {
     data.adminNotes = String(body.adminNotes || "").trim() || null;
@@ -59,21 +71,50 @@ export async function PATCH(request, ctx) {
     if (p && !isSafeMediaUrl(p)) return fail("Proof image URL must be a valid upload or HTTPS URL.");
     data.proofImage = p || null;
   }
+  if (body.readyImage !== undefined) {
+    const r = String(body.readyImage || "").trim();
+    if (r && !isSafeMediaUrl(r)) return fail("Finished product image URL must be a valid upload or HTTPS URL.");
+    data.readyImage = r || null;
+  }
   if (body.paymentStatus !== undefined) {
-    if (!PAYMENT_STATUSES.includes(body.paymentStatus)) return fail("Invalid payment status.");
+    if (!CUSTOM_PAYMENT_STATUSES.includes(body.paymentStatus)) return fail("Invalid payment status.");
     data.paymentStatus = body.paymentStatus;
-    if (body.paymentStatus === "PAID" && !existing.paidAt) {
-      data.paidAt = new Date();
-      if (!existing.paidAmount && (data.quotedPrice || existing.quotedPrice)) {
-        data.paidAmount = data.quotedPrice || existing.quotedPrice;
-      }
-    }
   }
   if (body.courier !== undefined) {
     data.courier = String(body.courier || "").trim() || null;
   }
   if (body.trackingNo !== undefined) {
     data.trackingNo = String(body.trackingNo || "").trim() || null;
+  }
+
+  const nextStatus = data.status ?? existing.status;
+  const nextPaymentStatus = data.paymentStatus ?? existing.paymentStatus;
+  const effectiveQuote = data.quotedPrice !== undefined ? data.quotedPrice : existing.quotedPrice;
+
+  // Enforce mandatory 60% advance before production & mandatory 40% balance before dispatch/completion
+  const gateError = validateCustomTransition({ nextStatus, nextPaymentStatus });
+  if (gateError) {
+    return fail(gateError, 400);
+  }
+
+  // Keep milestone amounts and paid timestamps consistent whenever paymentStatus is verified by Admin
+  if (body.paymentStatus !== undefined && effectiveQuote && effectiveQuote > 0) {
+    const split = computeCustomPaymentSplit(effectiveQuote);
+    data.advanceAmount = data.advanceAmount ?? existing.advanceAmount ?? split.advanceAmount;
+    data.balanceAmount = data.balanceAmount ?? existing.balanceAmount ?? split.balanceAmount;
+
+    if (body.paymentStatus === "ADVANCE_PAID") {
+      if (!existing.advancePaidAt) data.advancePaidAt = new Date();
+      data.paidAmount = data.advanceAmount;
+    } else if (body.paymentStatus === "PAID") {
+      const now = new Date();
+      if (!existing.advancePaidAt) data.advancePaidAt = now;
+      if (!existing.balancePaidAt) data.balancePaidAt = now;
+      if (!existing.paidAt) data.paidAt = now;
+      data.paidAmount = effectiveQuote;
+    } else if (body.paymentStatus === "UNPAID" || body.paymentStatus === "PENDING_VERIFICATION") {
+      data.paidAmount = 0;
+    }
   }
 
   const updated = await prisma.customRequest.update({
@@ -84,8 +125,10 @@ export async function PATCH(request, ctx) {
 
   if (
     (data.status && data.status !== existing.status) ||
+    (data.paymentStatus && data.paymentStatus !== existing.paymentStatus && ["ADVANCE_PAID", "PAID"].includes(data.paymentStatus)) ||
     (data.quotedPrice !== undefined && data.quotedPrice !== existing.quotedPrice) ||
     (data.proofImage !== undefined && data.proofImage !== existing.proofImage) ||
+    (data.readyImage !== undefined && data.readyImage !== existing.readyImage) ||
     (data.trackingNo !== undefined && data.trackingNo !== existing.trackingNo)
   ) {
     sendCustomQuoteEmail(updated, settings).catch(() => null);

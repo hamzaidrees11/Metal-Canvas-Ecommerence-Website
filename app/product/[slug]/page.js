@@ -115,6 +115,7 @@ export default async function ProductPage({ params }) {
           stock: product.stock,
           customizable: product.customizable,
           customPrompt: product.customPrompt,
+          allowCod: Boolean(product.allowCod),
           category: {
             name: product.category.name,
             slug: product.category.slug,

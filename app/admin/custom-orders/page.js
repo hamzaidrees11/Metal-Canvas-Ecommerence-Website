@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
-import { CUSTOM_STATUSES } from "@/lib/store";
+import { CUSTOM_STATUSES, customStatusLabel } from "@/lib/store";
 import AdminCustomOrdersClient from "@/components/AdminCustomOrdersClient";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +33,7 @@ export default async function AdminCustomOrdersPage({ searchParams }) {
           <option value="">All statuses</option>
           {CUSTOM_STATUSES.map((s) => (
             <option key={s} value={s}>
-              {s.replace("_", " ")}
+              {customStatusLabel(s)}
             </option>
           ))}
         </select>
@@ -53,6 +53,8 @@ export default async function AdminCustomOrdersPage({ searchParams }) {
           createdAt: r.createdAt.toISOString(),
           updatedAt: r.updatedAt.toISOString(),
           paidAt: r.paidAt ? r.paidAt.toISOString() : null,
+          advancePaidAt: r.advancePaidAt ? r.advancePaidAt.toISOString() : null,
+          balancePaidAt: r.balancePaidAt ? r.balancePaidAt.toISOString() : null,
           approvedAt: r.approvedAt ? r.approvedAt.toISOString() : null,
           messages: r.messages.map((m) => ({ ...m, createdAt: m.createdAt.toISOString() })),
         }))}

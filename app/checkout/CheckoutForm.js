@@ -7,6 +7,7 @@ import { useCart } from "@/components/CartProvider";
 import {
   PROVINCES,
   buildPaymentMethods,
+  evaluateCartCodEligibility,
   formatCouponLabel,
   formatPKR,
   isValidPakPhone,
@@ -85,9 +86,13 @@ export default function CheckoutForm({
       : null;
   const isAutoApplied = couponMode === "auto" && Boolean(autoOffer);
 
+  const { codAllowed, advanceOnlyItems } = evaluateCartCodEligibility(items);
+  const availablePaymentMethods = codAllowed ? paymentMethods : paymentMethods.filter((m) => m.id !== "COD");
+  const effectiveMethod = !codAllowed && method === "COD" ? "CARD" : method;
+
   useEffect(() => {
     idemKeyRef.current = makeIdempotencyKey("order");
-  }, [cartFingerprint, method, appliedCoupon?.code]);
+  }, [cartFingerprint, effectiveMethod, appliedCoupon?.code]);
 
   useEffect(() => {
     if (ready) syncWithServer();
@@ -132,7 +137,7 @@ export default function CheckoutForm({
   }, [autoCoupons.length, subtotal, form.email, form.phone, form.address, form.city, form.province]);
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
-  const selected = paymentMethods.find((m) => m.id === method);
+  const selected = availablePaymentMethods.find((m) => m.id === effectiveMethod);
   const cardBrand = detectCardBrand(newCard.number);
 
   const discount = appliedCoupon ? appliedCoupon.discount || 0 : 0;
@@ -232,8 +237,8 @@ export default function CheckoutForm({
       return setError(`Please enter your ${selected.label} transaction ID.`);
     }
 
-    const usingSavedCard = method === "CARD" && selectedCardId !== "new";
-    if (method === "CARD" && !usingSavedCard) {
+    const usingSavedCard = effectiveMethod === "CARD" && selectedCardId !== "new";
+    if (effectiveMethod === "CARD" && !usingSavedCard) {
       if (!newCard.holderName.trim() || newCard.number.replace(/\D/g, "").length < 13 || !newCard.expMonth || !newCard.expYear || newCard.cvv.length < 3) {
         return setError("Please enter complete Visa, Mastercard, or PayPak card details.");
       }
@@ -246,11 +251,11 @@ export default function CheckoutForm({
       headers: { "Idempotency-Key": idemKeyRef.current },
       body: JSON.stringify({
         ...form,
-        paymentMethod: method,
+        paymentMethod: effectiveMethod,
         paymentRef,
         savedCardId: usingSavedCard ? Number(selectedCardId) : null,
-        card: method === "CARD" && !usingSavedCard ? newCard : null,
-        saveCard: Boolean(user && method === "CARD" && !usingSavedCard && saveCard),
+        card: effectiveMethod === "CARD" && !usingSavedCard ? newCard : null,
+        saveCard: Boolean(user && effectiveMethod === "CARD" && !usingSavedCard && saveCard),
         couponCode: appliedCoupon?.code || "",
         items: items.map((i) => ({
           productId: i.id,
@@ -412,16 +417,23 @@ export default function CheckoutForm({
 
             <section className="panel">
               <h2 style={{ fontSize: "1.4rem" }}>2. Payment method</h2>
+              {!codAllowed && (
+                <div className="demo-box" id="cod-advance-only-notice" style={{ marginBottom: "0.9rem", fontSize: "0.88rem" }}>
+                  <strong>Advance Payment Required:</strong> Cash on Delivery (COD) is not enabled for{" "}
+                  <strong>{advanceOnlyItems.join(", ")}</strong>. Please complete advance payment via{" "}
+                  <strong>Card (1-Click)</strong>, <strong>Easypaisa</strong>, or <strong>Bank Transfer</strong> to process your order.
+                </div>
+              )}
               <div className="pay-options" role="radiogroup">
-                {paymentMethods.map((m) => (
-                  <div key={m.id} className={`pay-option ${method === m.id ? "selected" : ""}`}>
+                {availablePaymentMethods.map((m) => (
+                  <div key={m.id} className={`pay-option ${effectiveMethod === m.id ? "selected" : ""}`}>
                     <label className="pay-option-head" htmlFor={`pay-${m.id}`}>
                       <input
                         type="radio"
                         id={`pay-${m.id}`}
                         name="payment"
                         value={m.id}
-                        checked={method === m.id}
+                        checked={effectiveMethod === m.id}
                         onChange={() => {
                           setMethod(m.id);
                           setError("");
@@ -433,7 +445,7 @@ export default function CheckoutForm({
                       </div>
                     </label>
 
-                    {method === "CARD" && m.id === "CARD" && (
+                    {effectiveMethod === "CARD" && m.id === "CARD" && (
                       <div className="pay-option-body">
                         {savedCards.length > 0 && (
                           <div style={{ display: "grid", gap: "0.45rem" }}>
@@ -562,7 +574,7 @@ export default function CheckoutForm({
                       </div>
                     )}
 
-                    {method === m.id && m.needsRef && (
+                    {effectiveMethod === m.id && m.needsRef && (
                       <div className="pay-option-body">
                         <div className="pay-transfer-box">
                           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
@@ -802,7 +814,7 @@ export default function CheckoutForm({
           >
             {loading
               ? "Processing…"
-              : method === "CARD"
+              : effectiveMethod === "CARD"
               ? `Pay instantly · ${formatPKR(total)}`
               : `Place order · ${formatPKR(total)}`}
           </button>
@@ -819,9 +831,9 @@ export default function CheckoutForm({
           </button>
         )}
         <p className="hint" style={{ marginTop: "0.75rem", textAlign: "center" }}>
-          {method === "CARD"
+          {effectiveMethod === "CARD"
             ? "Instant card payment — order auto-confirms & email receipt sent immediately."
-            : method === "COD"
+            : effectiveMethod === "COD"
             ? "Pay in cash when your order arrives."
             : "Your order is verified & confirmed online with email updates."}
         </p>

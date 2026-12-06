@@ -17,7 +17,7 @@ export default async function FaqPage() {
   const faqs = [
     {
       q: "Can I order a completely custom shelf, stand, partition, or art piece?",
-      a: "Yes! Visit our Custom Design Studio (/custom-design), choose the item type, enter your exact dimensions and preferred finish, and upload up to 3 reference photos or rough sketches. We upload a free PKR quote and digital proof directly on the website and notify you by email within 24 hours so you can approve & pay online.",
+      a: "Yes! Visit our Custom Design Studio (/custom-design), choose the item type, enter your exact dimensions and preferred finish, and upload up to 3 reference photos or rough sketches. We upload a free PKR quote and digital proof directly on the website and notify you by email within 24 hours. Custom fabrication starts after a mandatory 60% online advance, and the remaining 40% balance is paid once your piece is ready before dispatch.",
     },
     {
       q: "How much weight can your decorative steel & wood wall shelves hold?",
