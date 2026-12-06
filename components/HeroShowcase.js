@@ -1,54 +1,81 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { isSafeMediaUrl, isVideoMediaUrl, optimizeImageUrl, optimizeVideoUrl } from "@/lib/store";
 import { ArrowIcon } from "./Icons";
 
+const subscribeHydrated = () => () => {};
+
 export default function HeroShowcase({ hero, storeName = "Metal Canvas" }) {
-  const rawSlides = [hero?.image, ...(Array.isArray(hero?.images) ? hero.images : [])].filter(
-    (u) => typeof u === "string" && u.trim() && isSafeMediaUrl(u)
-  );
+  const rawSlides = [hero?.image, ...(Array.isArray(hero?.images) ? hero.images : [])]
+    .map((u) => (typeof u === "string" ? u.trim() : ""))
+    .filter((u) => u && isSafeMediaUrl(u));
   const slides = rawSlides.length > 0 ? [...new Set(rawSlides)] : ["/images/metal_shelf.jpg"];
+  const slidesKey = slides.join("|");
 
   const [activeIdx, setActiveIdx] = useState(0);
   const [userPaused, setUserPaused] = useState(false);
+  const hydrated = useSyncExternalStore(subscribeHydrated, () => true, () => false);
+  const videoRefs = useRef(new Map());
 
   const safeIdx = activeIdx < slides.length ? activeIdx : 0;
-  const nextIdx = slides.length > 1 ? (safeIdx + 1) % slides.length : 0;
-  const intervalMs = Math.max(2, Math.min(15, Number(hero?.intervalSeconds) || 5)) * 1000;
-  const shouldAutoRotate = slides.length > 1 && hero?.autoRotate !== false && !userPaused;
+  const parsedInterval = Number(hero?.intervalSeconds);
+  const intervalSeconds = Number.isFinite(parsedInterval) && parsedInterval > 0 ? parsedInterval : 5;
+  const intervalMs = Math.max(2, Math.min(15, intervalSeconds)) * 1000;
+  const autoRotateEnabled = hero?.autoRotate !== false && hero?.autoRotate !== "false";
+  const shouldAutoRotate = slides.length > 1 && autoRotateEnabled && !userPaused;
 
-  // Chained setTimeout resets cleanly on manual dot click and never stalls on mouse hover or Windows reduced-motion
+  // Chained setTimeout resets cleanly on manual dot click and never stalls on mouse hover or OS reduced-motion
   useEffect(() => {
     if (!shouldAutoRotate) return;
     const timer = window.setTimeout(() => {
-      setActiveIdx((prev) => (prev + 1) % slides.length);
+      setActiveIdx((prev) => {
+        const current = prev < slides.length ? prev : 0;
+        return (current + 1) % slides.length;
+      });
     }, intervalMs);
     return () => window.clearTimeout(timer);
-  }, [safeIdx, shouldAutoRotate, slides.length, intervalMs]);
+  }, [safeIdx, shouldAutoRotate, slides.length, slidesKey, intervalMs]);
+
+  // Keep video playback synced with whichever slide is currently active
+  useEffect(() => {
+    for (const [idx, el] of videoRefs.current.entries()) {
+      if (!el) continue;
+      if (idx === safeIdx) {
+        el.play?.().catch(() => {});
+      } else {
+        el.pause?.();
+      }
+    }
+  }, [safeIdx, hydrated]);
 
   return (
     <section className="hero">
       <div className="hero-slides" aria-hidden="true">
         {slides.map((src, idx) => {
           const isActive = idx === safeIdx;
-          const shouldLoadMedia = idx === 0 || isActive || idx === nextIdx;
+          const shouldRenderMedia = idx === 0 || isActive || hydrated;
           const isVid = isVideoMediaUrl(src);
           return (
             <div
               key={`${src}-${idx}`}
               className={`hero-slide ${isActive ? "active" : ""}`}
+              style={{ opacity: isActive ? 1 : 0, zIndex: isActive ? 1 : 0 }}
             >
-              {!shouldLoadMedia ? null : isVid ? (
+              {!shouldRenderMedia ? null : isVid ? (
                 <video
+                  ref={(el) => {
+                    if (el) videoRefs.current.set(idx, el);
+                    else videoRefs.current.delete(idx);
+                  }}
                   className="hero-img hero-slide-media"
                   src={optimizeVideoUrl(src)}
                   autoPlay={isActive}
                   muted
                   loop
                   playsInline
-                  preload={isActive ? "metadata" : "none"}
+                  preload={isActive ? "auto" : "metadata"}
                 />
               ) : (
                 <img
@@ -56,7 +83,7 @@ export default function HeroShowcase({ hero, storeName = "Metal Canvas" }) {
                   src={optimizeImageUrl(src, 1400)}
                   alt={idx === 0 ? storeName : ""}
                   fetchPriority={idx === 0 ? "high" : "low"}
-                  loading={idx === 0 || isActive ? "eager" : "lazy"}
+                  loading="eager"
                   decoding="async"
                 />
               )}

@@ -59,23 +59,39 @@ export async function PUT(request, ctx) {
   }
 }
 
-export async function DELETE(_request, ctx) {
+export async function DELETE(request, ctx) {
   if (!(await requireAdmin())) return fail("Admin access required.", 403);
   const id = await getId(ctx);
   if (!id) return fail("Product not found.", 404);
 
-  // Products that appear in past orders are archived instead of deleted to keep order history intact.
+  const existing = await prisma.product.findUnique({ where: { id }, select: { id: true, slug: true, active: true } });
+  if (!existing) return fail("Product not found.", 404);
+
+  const force = request?.nextUrl?.searchParams?.get("force") === "1";
+
+  // Active products that appear in past orders are archived first to preserve order history,
+  // unless admin explicitly requests permanent deletion (?force=1) or deletes an already-archived product.
   const used = await prisma.orderItem.count({ where: { productId: id } });
-  if (used > 0) {
+  if (used > 0 && !force && existing.active) {
     await prisma.product.update({ where: { id }, data: { active: false } });
     invalidateCacheTags(CACHE_TAGS.PRODUCTS, CACHE_TAGS.CATEGORIES);
     safeRevalidatePath("/");
     safeRevalidatePath("/shop");
-    return ok({ archived: true });
+    safeRevalidatePath("/admin/products");
+    return ok({ archived: true, orderItemCount: used });
   }
-  await prisma.product.delete({ where: { id } }).catch(() => null);
-  invalidateCacheTags(CACHE_TAGS.PRODUCTS, CACHE_TAGS.CATEGORIES);
-  safeRevalidatePath("/");
+
+  await prisma.$transaction(async (tx) => {
+    if (used > 0) {
+      await tx.orderItem.deleteMany({ where: { productId: id } });
+    }
+    await tx.product.delete({ where: { id } });
+  });
+
+  invalidateCacheTags(CACHE_TAGS.PRODUCTS, CACHE_TAGS.CATEGORIES, CACHE_TAGS.REVIEWS);
+  safeRevalidatePath("/", "layout");
   safeRevalidatePath("/shop");
-  return ok({ deleted: true });
+  safeRevalidatePath("/admin/products");
+  safeRevalidatePath("/admin");
+  return ok({ deleted: true, removedOrderItems: used });
 }

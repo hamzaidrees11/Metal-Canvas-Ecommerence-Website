@@ -274,19 +274,28 @@ model CustomRequest {
   quantity       Int                    @default(1)
   budget         String?
   description    String
-  referenceImgs  String                 @default("[]") // JSON array of uploaded image URLs
-  proofImage     String? // Digital CAD/mockup proof uploaded by Admin
-  status         String                 @default("NEW") // NEW | QUOTED | APPROVED | IN_PRODUCTION | COMPLETED | DECLINED
-  quotedPrice    Int?
-  adminNotes     String?
-  paymentMethod  String? // CARD | EASYPAISA | BANK
-  paymentRef     String?
-  paymentStatus  String                 @default("UNPAID") // UNPAID | PENDING_VERIFICATION | PAID
-  cardBrand      String?
-  cardLast4      String?
-  paidAmount     Int?
-  paidAt         DateTime?
-  approvedAt     DateTime?
+  referenceImgs        String                 @default("[]") // JSON array of uploaded image URLs
+  proofImage           String? // Digital CAD/mockup proof uploaded by Admin
+  readyImage           String? // Finished product photo uploaded by Admin when ready for 40% balance
+  status               String                 @default("NEW") // NEW | QUOTED | APPROVED | IN_PRODUCTION | READY_FOR_BALANCE | COMPLETED | DECLINED
+  quotedPrice          Int?
+  adminNotes           String?
+  paymentMethod        String? // CARD | EASYPAISA | BANK
+  paymentRef           String?
+  paymentStatus        String                 @default("UNPAID") // UNPAID | PENDING_VERIFICATION | ADVANCE_PAID | BALANCE_PENDING_VERIFICATION | PAID
+  cardBrand            String?
+  cardLast4            String?
+  paidAmount           Int?
+  paidAt               DateTime?
+  advanceAmount        Int? // Mandatory 60% advance amount in PKR
+  advancePaymentMethod String? // CARD | EASYPAISA | BANK
+  advancePaymentRef    String? // Card auth ref or Easypaisa / Bank TID for 60% advance
+  advancePaidAt        DateTime?
+  balanceAmount        Int? // Remaining 40% balance payable when custom piece is ready
+  balancePaymentMethod String? // CARD | EASYPAISA | BANK
+  balancePaymentRef    String? // Card auth ref or Easypaisa / Bank TID for 40% balance
+  balancePaidAt        DateTime?
+  approvedAt           DateTime?
   courier        String?
   trackingNo     String?
   messages       CustomRequestMessage[]

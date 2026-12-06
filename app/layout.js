@@ -1,4 +1,5 @@
 import { Fraunces, Manrope } from "next/font/google";
+import { preconnect, prefetchDNS } from "react-dom";
 import "./globals.css";
 import { getStoreSettings } from "@/lib/settings";
 import { getSiteContent, themeStyleFor } from "@/lib/site-content";
@@ -111,6 +112,8 @@ export async function generateMetadata() {
 }
 
 export default async function RootLayout({ children }) {
+  preconnect("https://res.cloudinary.com", { crossOrigin: "anonymous" });
+  prefetchDNS("https://res.cloudinary.com");
   const [settings, content] = await Promise.all([getStoreSettings(), getSiteContent()]);
   const themeVars = themeStyleFor(content);
   const base = getCanonicalBase(process.env);
@@ -118,10 +121,6 @@ export default async function RootLayout({ children }) {
 
   return (
     <html lang="en-PK" className={`${fraunces.variable} ${manrope.variable}`} style={themeVars} suppressHydrationWarning>
-      <head>
-        <link rel="preconnect" href="https://res.cloudinary.com" crossOrigin="anonymous" />
-        <link rel="dns-prefetch" href="https://res.cloudinary.com" />
-      </head>
       <body suppressHydrationWarning>
         {globalSchemas.map((schema, i) => (
           <JsonLd key={i} data={schema} />

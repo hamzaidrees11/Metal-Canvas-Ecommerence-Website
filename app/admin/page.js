@@ -9,6 +9,7 @@ import {
   summarizeSalesOrders,
 } from "@/lib/sales-report";
 import AdminSalesFilter from "@/components/AdminSalesFilter";
+import AdminSalesResetButton from "@/components/AdminSalesResetButton";
 import { DownloadIcon } from "@/components/Icons";
 
 export const dynamic = "force-dynamic";
@@ -36,6 +37,7 @@ export default async function AdminOverviewPage({ searchParams }) {
   const [
     filteredOrders,
     productCount,
+    archivedProductCount,
     lowStockCount,
     totalCustomerCount,
     periodCustomerCount,
@@ -45,6 +47,7 @@ export default async function AdminOverviewPage({ searchParams }) {
     approvedCustomCount,
     unreadMessages,
     waitingStockAlerts,
+    allTimeOrderCount,
   ] = await Promise.all([
     prisma.order.findMany({
       where: orderWhere,
@@ -78,6 +81,7 @@ export default async function AdminOverviewPage({ searchParams }) {
       orderBy: { createdAt: "desc" },
     }),
     prisma.product.count({ where: { active: true } }),
+    prisma.product.count({ where: { active: false } }),
     prisma.product.count({ where: { active: true, stock: { lte: 5 } } }),
     prisma.user.count({ where: { role: "USER" } }),
     prisma.user.count({ where: customerWhere }),
@@ -87,6 +91,7 @@ export default async function AdminOverviewPage({ searchParams }) {
     prisma.customRequest.count({ where: { status: "APPROVED" } }),
     prisma.contactMessage.count({ where: { read: false } }),
     prisma.stockAlert.count({ where: { notified: false } }),
+    prisma.order.count(),
   ]);
 
   const smtpStatus = getSmtpStatus(process.env);
@@ -119,6 +124,10 @@ export default async function AdminOverviewPage({ searchParams }) {
           <Link href="/admin/products/new" className="btn btn-brass btn-sm" id="admin-add-product">
             + Add product
           </Link>
+          <AdminSalesResetButton
+            totalOrders={allTimeOrderCount}
+            archivedProductCount={archivedProductCount}
+          />
         </div>
       </div>
 

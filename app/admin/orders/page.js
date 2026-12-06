@@ -4,6 +4,7 @@ import { ORDER_STATUSES, formatPKR, optimizeImageUrl, paymentLabel } from "@/lib
 import { buildOrderFilterWhere, summarizeSalesOrders } from "@/lib/sales-report";
 import OrderStatusControls from "@/components/OrderStatusControls";
 import AdminSalesFilter from "@/components/AdminSalesFilter";
+import AdminSalesResetButton from "@/components/AdminSalesResetButton";
 import { PrinterIcon } from "@/components/Icons";
 
 export const dynamic = "force-dynamic";
@@ -28,11 +29,15 @@ export default async function AdminOrdersPage({ searchParams }) {
     paymentMethod,
   });
 
-  const orders = await prisma.order.findMany({
-    where,
-    include: { items: true },
-    orderBy: { createdAt: "desc" },
-  });
+  const [orders, allTimeOrderCount, archivedProductCount] = await Promise.all([
+    prisma.order.findMany({
+      where,
+      include: { items: true },
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.order.count(),
+    prisma.product.count({ where: { active: false } }),
+  ]);
 
   const summary = summarizeSalesOrders(orders);
   const hasAnyFilter = Boolean(
@@ -45,6 +50,12 @@ export default async function AdminOrdersPage({ searchParams }) {
         <div>
           <span className="eyebrow">Fulfilment &amp; Sales Ledger</span>
           <h1 style={{ marginTop: "0.25rem" }}>Orders ({orders.length})</h1>
+        </div>
+        <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "center" }}>
+          <AdminSalesResetButton
+            totalOrders={allTimeOrderCount}
+            archivedProductCount={archivedProductCount}
+          />
         </div>
       </div>
 

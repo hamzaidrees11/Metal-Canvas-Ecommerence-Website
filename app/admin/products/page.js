@@ -89,7 +89,7 @@ export default async function AdminProductsPage() {
                   )}
                 </td>
                 <td>
-                  <AdminProductActions id={p.id} name={p.name} />
+                  <AdminProductActions id={p.id} name={p.name} active={p.active} />
                 </td>
               </tr>
             ))}

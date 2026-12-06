@@ -1509,8 +1509,8 @@ describe("Unit 35: Performance, Server Caching, Image Budgets & GPU Paint Guard"
     );
     assert.ok(authSrc.includes("cache(async"), "lib/auth.js must deduplicate getCurrentUser per request via React.cache");
     assert.ok(
-      layoutSrc.includes('display: "swap"') && layoutSrc.includes('href="https://res.cloudinary.com"'),
-      "app/layout.js must configure font display: swap and Cloudinary preconnect"
+      layoutSrc.includes('display: "swap"') && layoutSrc.includes('preconnect("https://res.cloudinary.com"'),
+      "app/layout.js must configure font display: swap and React 19 Cloudinary preconnect"
     );
     assert.ok(!cssSrc.includes("feTurbulence"), "globals.css must not paint full-screen SVG feTurbulence filters");
     assert.ok(!cssSrc.includes("mix-blend-mode: multiply"), "globals.css must not apply full-viewport mix-blend-mode overlays");
@@ -1521,6 +1521,51 @@ describe("Unit 35: Performance, Server Caching, Image Budgets & GPU Paint Guard"
     assert.ok(
       cardMediaSrc.includes("onPointerEnter") && cardMediaSrc.includes("revealSecondary"),
       "ProductCardMedia must defer loading secondary hover photos until pointer hover/focus"
+    );
+  });
+});
+
+describe("Unit 36: Hero Auto-Slide Reliability, Permanent Product Delete & Admin Sales Reset", () => {
+  it("keeps Hero slides mounted post-hydration with explicit opacity/zIndex and clean RootLayout without manual <head>", () => {
+    const heroSrc = fs.readFileSync(path.resolve(process.cwd(), "components/HeroShowcase.js"), "utf8");
+    const layoutSrc = fs.readFileSync(path.resolve(process.cwd(), "app/layout.js"), "utf8");
+
+    assert.ok(!layoutSrc.includes("<head>"), "RootLayout must use react-dom preconnect instead of a manual <head> tag");
+    assert.ok(
+      heroSrc.includes("useSyncExternalStore") &&
+        heroSrc.includes("zIndex: isActive ? 1 : 0") &&
+        heroSrc.includes('loading="eager"') &&
+        heroSrc.includes("window.setTimeout"),
+      "HeroShowcase must eagerly preload slides post-hydration and switch active slides cleanly on timer"
+    );
+  });
+
+  it("supports permanent deletion of archived products (?force=1) and admin-only sales history reset", () => {
+    const prodDeleteApi = fs.readFileSync(path.resolve(process.cwd(), "app/api/products/[id]/route.js"), "utf8");
+    const prodActions = fs.readFileSync(path.resolve(process.cwd(), "components/AdminProductActions.js"), "utf8");
+    const salesResetApi = fs.readFileSync(path.resolve(process.cwd(), "app/api/admin/sales-reset/route.js"), "utf8");
+    const salesResetBtn = fs.readFileSync(path.resolve(process.cwd(), "components/AdminSalesResetButton.js"), "utf8");
+
+    assert.ok(
+      prodDeleteApi.includes('get("force") === "1"') && prodDeleteApi.includes("tx.orderItem.deleteMany"),
+      "DELETE /api/products/[id] must support ?force=1 permanent deletion inside an atomic transaction"
+    );
+    assert.ok(
+      prodActions.includes("Delete Permanently") && prodActions.includes("?force=1") && prodActions.includes("fetchJson"),
+      "AdminProductActions must expose Delete Permanently for archived products using fetchJson"
+    );
+    assert.ok(
+      salesResetApi.includes("requireAdmin()") &&
+        salesResetApi.includes('"RESET SALES"') &&
+        salesResetApi.includes("tx.order.deleteMany") &&
+        salesResetApi.includes("usedCount: 0"),
+      "POST /api/admin/sales-reset must enforce admin auth, typed confirmation, and atomic reset of orders & coupon usage"
+    );
+    assert.ok(
+      salesResetBtn.includes('id="admin-reset-sales-btn"') &&
+        salesResetBtn.includes("fetchJson") &&
+        salesResetBtn.includes("deleteArchivedProducts"),
+      "AdminSalesResetButton must provide safe typed confirmation and optional archived-product deletion"
     );
   });
 });
