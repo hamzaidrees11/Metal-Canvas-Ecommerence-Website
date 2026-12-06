@@ -2211,3 +2211,46 @@ describe("Unit 43: Pakistan Province -> City Cross-Check Validation & Location O
     assert.ok(orderServiceSrc.includes("validateCityInProvince"), "lib/order-service.js must enforce city-province cross-check server-side");
   });
 });
+
+describe("Unit 44: Clean Minimal Header (Cart + Menu Only), Collapsible Mobile Menu & Zero Extra Screen Icons", () => {
+  it("keeps header free of extra icons, deduplicates Custom/Wishlist, makes Shop by Category collapsible on mobile, and removes heart icons from cards and PDP", () => {
+    const headerSrc = fs.readFileSync(path.resolve(process.cwd(), "components/Header.js"), "utf8");
+    const actionsSrc = fs.readFileSync(path.resolve(process.cwd(), "components/HeaderActions.js"), "utf8");
+    const cardSrc = fs.readFileSync(path.resolve(process.cwd(), "components/ProductCard.js"), "utf8");
+    const pdpSrc = fs.readFileSync(path.resolve(process.cwd(), "components/ProductDetailClient.js"), "utf8");
+    const css = fs.readFileSync(path.resolve(process.cwd(), "app/globals.css"), "utf8");
+
+    // Header bar keeps essential Cart + Menu icons only (no Heart/Wishlist or User icon buttons)
+    assert.ok(!actionsSrc.includes("HeartIcon") && !actionsSrc.includes("nav-wishlist"), "Header must not render extra Wishlist heart icon");
+    assert.ok(!actionsSrc.includes("UserIcon"), "Header must not render extra User icon button");
+    assert.ok(!actionsSrc.includes("Wishlist ("), "Mobile menu must not render duplicate Wishlist link");
+    assert.ok(actionsSrc.includes('id="nav-cart"') && actionsSrc.includes("BagIcon"), "Header must retain essential Cart button");
+    assert.ok(actionsSrc.includes('id="nav-menu-toggle"') && actionsSrc.includes("MenuIcon"), "Header must retain essential Menu toggle");
+
+    // Collapsible Shop by Category in mobile menu + auto-close on link click
+    assert.ok(
+      actionsSrc.includes('id="mobile-cat-toggle"') &&
+        actionsSrc.includes("aria-expanded={isExpanded}") &&
+        actionsSrc.includes("onClick={closeMenu}"),
+      "Mobile menu must collapse Shop by Category by default and close cleanly on link clicks"
+    );
+
+    // No duplicate Custom Fabrication link inside Shop by Category when Custom Order is already a primary nav item
+    assert.ok(
+      !headerSrc.includes("Custom Fabrication (Upload Design)"),
+      "Shop by Category must not duplicate the Custom Order primary link"
+    );
+
+    // No extra floating Wishlist heart icons on Product Cards or Product Detail Page
+    assert.ok(!cardSrc.includes("WishlistButton"), "ProductCard must not render floating heart icon");
+    assert.ok(!pdpSrc.includes("WishlistButton"), "ProductDetailClient must not render extra Wishlist heart button");
+
+    // Mobile CSS prevents brand logo/name truncation and styles collapsible mobile categories
+    assert.ok(
+      css.includes(".header .brand-logo-box") &&
+        css.includes(".mobile-nav-accordion-btn") &&
+        css.includes(".mobile-nav-sublist"),
+      "CSS must cap mobile header logo size cleanly and style collapsible mobile category drawer"
+    );
+  });
+});

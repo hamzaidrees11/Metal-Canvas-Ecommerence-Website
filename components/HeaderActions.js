@@ -1,21 +1,47 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCart } from "./CartProvider";
-import { useWishlist } from "./WishlistProvider";
-import { BagIcon, CloseIcon, HeartIcon, MenuIcon, UserIcon } from "./Icons";
+import { BagIcon, CloseIcon, MenuIcon } from "./Icons";
 
 export default function HeaderActions({ user, nav, secondaryNav = [] }) {
   const { count, ready, openDrawer } = useCart();
-  const { count: wishCount, ready: wishReady } = useWishlist();
   const pathname = usePathname();
   const router = useRouter();
   const [openPath, setOpenPath] = useState(null);
+  const [openGroups, setOpenGroups] = useState({});
   const open = openPath === pathname;
 
+  function closeMenu() {
+    setOpenPath(null);
+    setOpenGroups({});
+  }
+
+  function toggleMenu() {
+    setOpenPath((prev) => {
+      const nextOpen = prev !== pathname;
+      if (!nextOpen) setOpenGroups({});
+      return nextOpen ? pathname : null;
+    });
+  }
+
+  function toggleGroup(label) {
+    setOpenGroups((prev) => ({ ...prev, [label]: !prev[label] }));
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (ev) => {
+      if (ev.key === "Escape") closeMenu();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
   async function logout() {
+    closeMenu();
     try {
       await fetch("/api/auth/logout", { method: "POST", cache: "no-store" });
     } catch {}
@@ -44,18 +70,10 @@ export default function HeaderActions({ user, nav, secondaryNav = [] }) {
             {user.name.split(" ")[0]}
           </Link>
         ) : (
-          <Link href="/login" className="icon-btn hide-mobile" id="nav-login" aria-label="Log in">
-            <UserIcon />
+          <Link href="/login" className="btn btn-ghost btn-sm hide-mobile" id="nav-login">
+            Log in
           </Link>
         )}
-        <Link href="/wishlist" className="icon-btn" id="nav-wishlist" aria-label={`Wishlist, ${wishCount} items`}>
-          <HeartIcon />
-          {wishReady && wishCount > 0 && (
-            <span className="cart-count" key={wishCount}>
-              {wishCount}
-            </span>
-          )}
-        </Link>
         <button type="button" className="icon-btn" id="nav-cart" onClick={openDrawer} aria-label={`Cart, ${count} items`}>
           <BagIcon />
           {ready && count > 0 && (
@@ -65,65 +83,99 @@ export default function HeaderActions({ user, nav, secondaryNav = [] }) {
           )}
         </button>
         <button
+          type="button"
           className="icon-btn menu-toggle"
           id="nav-menu-toggle"
-          aria-label="Menu"
+          aria-label={open ? "Close menu" : "Menu"}
           aria-expanded={open}
-          onClick={() => setOpenPath((p) => (p === pathname ? null : pathname))}
+          onClick={toggleMenu}
         >
           {open ? <CloseIcon /> : <MenuIcon />}
         </button>
       </div>
       {open && (
         <nav className="mobile-nav" aria-label="Mobile" style={{ position: "absolute", top: "100%", left: 0, right: 0 }}>
-          {nav.map((n) => (
-            <div key={n.label} style={{ display: "grid", gap: "0.25rem" }}>
-              <Link href={n.href} style={{ fontWeight: 700 }}>
-                {n.label}
-              </Link>
-              {n.children?.length > 0 && (
-                <div style={{ display: "grid", gap: "0.15rem", paddingLeft: "0.9rem", borderLeft: "2px solid var(--line)" }}>
-                  {n.children.map((sub) => (
-                    <Link
-                      key={`${sub.href}-${sub.label}`}
-                      href={sub.href}
-                      style={{
-                        fontSize: sub.isGroupHeader ? "0.92rem" : "0.86rem",
-                        fontWeight: sub.isGroupHeader || sub.highlight ? 700 : 400,
-                        padding: "0.22rem 0",
-                        paddingLeft: sub.isSubItem ? "0.65rem" : 0,
-                      }}
-                    >
-                      {sub.label}
-                      {typeof sub.count === "number" ? ` (${sub.count})` : ""}
-                    </Link>
-                  ))}
+          <div className="mobile-nav-group">
+            {nav.map((n) => {
+              const hasChildren = Array.isArray(n.children) && n.children.length > 0;
+              const isExpanded = Boolean(openGroups[n.label]);
+
+              if (!hasChildren) {
+                return (
+                  <Link key={n.label} href={n.href} className="mobile-nav-link" onClick={closeMenu}>
+                    {n.label}
+                  </Link>
+                );
+              }
+
+              return (
+                <div key={n.label} className="mobile-nav-accordion">
+                  <button
+                    type="button"
+                    id="mobile-cat-toggle"
+                    className={`mobile-nav-accordion-btn ${isExpanded ? "is-open" : ""}`}
+                    aria-expanded={isExpanded}
+                    onClick={() => toggleGroup(n.label)}
+                  >
+                    <span>{n.label}</span>
+                    <span className="mobile-nav-caret" aria-hidden="true">▾</span>
+                  </button>
+                  {isExpanded && (
+                    <div className="mobile-nav-sublist">
+                      {n.children.map((sub) => (
+                        <Link
+                          key={`${sub.href}-${sub.label}`}
+                          href={sub.href}
+                          className={sub.isGroupHeader ? "mobile-nav-group-link" : "mobile-nav-sub-link"}
+                          onClick={closeMenu}
+                        >
+                          <span>{sub.label}</span>
+                          {typeof sub.count === "number" && (
+                            <span className="mobile-nav-count">{sub.count}</span>
+                          )}
+                        </Link>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-          ))}
-          {secondaryNav.length > 0 && (
-            <div style={{ borderTop: "1px solid var(--line)", paddingTop: "0.55rem", marginTop: "0.35rem", display: "grid", gap: "0.25rem" }}>
-              {secondaryNav.map((s) => (
-                <Link key={s.href} href={s.href}>
-                  {s.label}
+              );
+            })}
+          </div>
+
+          <div className="mobile-nav-section">
+            <span className="mobile-nav-section-label">Support &amp; Info</span>
+            {secondaryNav.map((s) => (
+              <Link key={s.href} href={s.href} className="mobile-nav-secondary-link" onClick={closeMenu}>
+                {s.label}
+              </Link>
+            ))}
+            <Link href="/faq" className="mobile-nav-secondary-link" onClick={closeMenu}>
+              FAQs
+            </Link>
+          </div>
+
+          <div className="mobile-nav-section">
+            <span className="mobile-nav-section-label">Account</span>
+            {user ? (
+              <>
+                <Link href="/account" className="mobile-nav-secondary-link" onClick={closeMenu}>
+                  My account
                 </Link>
-              ))}
-            </div>
-          )}
-          <Link href="/wishlist">Wishlist ({wishCount})</Link>
-          <Link href="/faq">FAQs</Link>
-          {user ? (
-            <>
-              <Link href="/account">My account</Link>
-              {user.role === "ADMIN" && <Link href="/admin">Admin panel</Link>}
-              <button className="text-btn" style={{ justifySelf: "start", marginTop: "0.75rem" }} onClick={logout}>
-                Log out
-              </button>
-            </>
-          ) : (
-            <Link href="/login">Log in / Sign up</Link>
-          )}
+                {user.role === "ADMIN" && (
+                  <Link href="/admin" className="mobile-nav-secondary-link" onClick={closeMenu}>
+                    Admin panel
+                  </Link>
+                )}
+                <button type="button" className="text-btn mobile-nav-logout" onClick={logout}>
+                  Log out
+                </button>
+              </>
+            ) : (
+              <Link href="/login" className="mobile-nav-secondary-link" onClick={closeMenu}>
+                Log in / Sign up
+              </Link>
+            )}
+          </div>
         </nav>
       )}
     </>

@@ -34,11 +34,6 @@ export default async function Header() {
       });
     }
   }
-  categoryMenuItems.push({
-    href: "/custom-design",
-    label: "Custom Fabrication (Upload Design) →",
-    highlight: true,
-  });
 
   // Clean 4-item primary navigation bar: All Products, Ready-Made, Shop by Category, Custom Order
   const primaryNav = [
