@@ -19,6 +19,7 @@ import {
   videoPosterUrl,
 } from "@/lib/store";
 import { formatCardLabel } from "@/lib/card-utils";
+import { getCitiesForProvince, validateCityInProvince } from "@/lib/pakistan-locations";
 import { fetchJson, makeIdempotencyKey } from "@/lib/fetch-safe";
 import {
   extractProductFacets,
@@ -231,10 +232,15 @@ export default function ProductDetailClient({
     name: expressProfile?.name || "",
     email: expressProfile?.email || "",
     phone: expressProfile?.phone || "",
-    address: expressProfile?.address || "",
+    province: expressProfile?.province || "",
     city: expressProfile?.city || "",
-    province: expressProfile?.province || "Punjab",
+    address: expressProfile?.address || "",
   });
+  const quickProvinceCities = quickForm.province ? getCitiesForProvince(quickForm.province) : [];
+  const quickCityCheck =
+    quickForm.province && quickForm.city.trim().length >= 2
+      ? validateCityInProvince(quickForm.city, quickForm.province)
+      : null;
 
   // Back-in-stock alert state
   const [alertEmail, setAlertEmail] = useState(expressProfile?.email || "");
@@ -370,6 +376,13 @@ export default function ProductDetailClient({
     setOneClickErr("");
     if (!isValidPakPhone(quickForm.phone)) {
       return setOneClickErr("Enter a valid Pakistani mobile number, e.g. 03001234567.");
+    }
+    const locCheck = validateCityInProvince(quickForm.city, quickForm.province);
+    if (!locCheck.ok) {
+      return setOneClickErr(locCheck.error);
+    }
+    if (quickForm.address.trim().length < 5) {
+      return setOneClickErr("Please enter your complete delivery address.");
     }
     setOneClickBusy(true);
     if (!idemKeyRef.current) idemKeyRef.current = makeIdempotencyKey("buy");
@@ -912,21 +925,52 @@ export default function ProductDetailClient({
                   <label>Email *</label>
                   <input className="input" type="email" required value={quickForm.email} onChange={(e) => setQuickForm((f) => ({ ...f, email: e.target.value }))} />
                 </div>
-                <div className="field full">
-                  <label>Delivery address *</label>
-                  <input className="input" required placeholder="House #, street, area" value={quickForm.address} onChange={(e) => setQuickForm((f) => ({ ...f, address: e.target.value }))} />
-                </div>
-                <div className="field">
-                  <label>City *</label>
-                  <input className="input" required placeholder="Lahore" value={quickForm.city} onChange={(e) => setQuickForm((f) => ({ ...f, city: e.target.value }))} />
-                </div>
                 <div className="field">
                   <label>Province *</label>
-                  <select className="select" required value={quickForm.province} onChange={(e) => setQuickForm((f) => ({ ...f, province: e.target.value }))}>
+                  <select
+                    className="select"
+                    required
+                    value={quickForm.province}
+                    onChange={(e) => {
+                      const nextProv = e.target.value;
+                      setQuickForm((f) => ({
+                        ...f,
+                        province: nextProv,
+                        city: f.city && !validateCityInProvince(f.city, nextProv).ok ? "" : f.city,
+                      }));
+                    }}
+                  >
+                    <option value="">Select province first…</option>
                     {PROVINCES.map((p) => (
                       <option key={p} value={p}>{p}</option>
                     ))}
                   </select>
+                </div>
+                <div className="field">
+                  <label>City *</label>
+                  <input
+                    className="input"
+                    required
+                    disabled={!quickForm.province}
+                    placeholder={quickForm.province ? `City in ${quickForm.province}` : "Select province first"}
+                    value={quickForm.city}
+                    onChange={(e) => setQuickForm((f) => ({ ...f, city: e.target.value }))}
+                    list="pdp-province-cities"
+                  />
+                  <datalist id="pdp-province-cities">
+                    {quickProvinceCities.map((c) => (
+                      <option key={c} value={c} />
+                    ))}
+                  </datalist>
+                  {quickCityCheck && !quickCityCheck.ok && (
+                    <span className="hint" style={{ color: "var(--danger)", marginTop: "0.2rem" }}>
+                      {quickCityCheck.error}
+                    </span>
+                  )}
+                </div>
+                <div className="field full">
+                  <label>Delivery address *</label>
+                  <input className="input" required minLength={5} placeholder="House #, street, area" value={quickForm.address} onChange={(e) => setQuickForm((f) => ({ ...f, address: e.target.value }))} />
                 </div>
               </div>
 

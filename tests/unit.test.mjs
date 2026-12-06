@@ -2157,3 +2157,57 @@ describe("Unit 42: Compact Badges, Pure Click-to-Zoom + Photo Numbering & Mandat
     );
   });
 });
+
+describe("Unit 43: Pakistan Province -> City Cross-Check Validation & Location Order", () => {
+  it("verifies Pakistani cities against their selected province, resolves aliases, and catches wrong-province mismatches", async () => {
+    const {
+      getCitiesForProvince,
+      validateCityInProvince,
+    } = await import("../lib/pakistan-locations.js");
+
+    // Valid matches (including aliases & local towns)
+    assert.equal(validateCityInProvince("Lahore", "Punjab").ok, true);
+    assert.equal(validateCityInProvince("lhr", "Punjab").city, "Lahore");
+    assert.equal(validateCityInProvince("Haripur", "Khyber Pakhtunkhwa").ok, true);
+    assert.equal(validateCityInProvince("Bakka Purana", "Khyber Pakhtunkhwa").ok, true);
+    assert.equal(validateCityInProvince("Karachi", "Sindh").ok, true);
+    assert.equal(validateCityInProvince("Islamabad", "Islamabad Capital Territory").ok, true);
+    assert.equal(validateCityInProvince("Mirpur", "Azad Jammu & Kashmir").ok, true);
+    assert.equal(validateCityInProvince("Skardu", "Gilgit-Baltistan").ok, true);
+    assert.equal(validateCityInProvince("Gwadar", "Balochistan").ok, true);
+
+    // Wrong-province mismatches are strictly caught and identify the right province
+    const khiInPunjab = validateCityInProvince("Karachi", "Punjab");
+    assert.equal(khiInPunjab.ok, false);
+    assert.equal(khiInPunjab.mismatch, true);
+    assert.equal(khiInPunjab.expectedProvince, "Sindh");
+
+    const haripurInPunjab = validateCityInProvince("Haripur", "Punjab");
+    assert.equal(haripurInPunjab.ok, false);
+    assert.equal(haripurInPunjab.expectedProvince, "Khyber Pakhtunkhwa");
+
+    // Unknown/foreign city rejected cleanly with typo suggestion when close
+    const typo = validateCityInProvince("Lahor", "Punjab");
+    assert.equal(typo.ok, false);
+    assert.equal(typo.suggestedCity, "Lahore");
+
+    const foreign = validateCityInProvince("London", "Punjab");
+    assert.equal(foreign.ok, false);
+
+    // Every province has curated cities
+    assert.ok(getCitiesForProvince("Punjab").length >= 40);
+    assert.ok(getCitiesForProvince("Khyber Pakhtunkhwa").includes("Haripur"));
+  });
+
+  it("orders Province before City before Street Address on Checkout and enforces cross-check server-side", () => {
+    const checkoutSrc = fs.readFileSync(path.resolve(process.cwd(), "app/checkout/CheckoutForm.js"), "utf8");
+    const orderServiceSrc = fs.readFileSync(path.resolve(process.cwd(), "lib/order-service.js"), "utf8");
+
+    const provIdx = checkoutSrc.indexOf('id="co-province"');
+    const cityIdx = checkoutSrc.indexOf('id="co-city"');
+    const addrIdx = checkoutSrc.indexOf('id="co-address"');
+    assert.ok(provIdx > 0 && cityIdx > provIdx && addrIdx > cityIdx, "Checkout must place Province -> City -> Street Address in exact order");
+    assert.ok(checkoutSrc.includes("validateCityInProvince"), "CheckoutForm must cross-check city against selected province");
+    assert.ok(orderServiceSrc.includes("validateCityInProvince"), "lib/order-service.js must enforce city-province cross-check server-side");
+  });
+});

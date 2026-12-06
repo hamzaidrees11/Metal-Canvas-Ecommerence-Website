@@ -16,6 +16,7 @@ import {
   shippingFor,
 } from "@/lib/store";
 import { detectCardBrand, formatCardLabel, formatCardNumber } from "@/lib/card-utils";
+import { getCitiesForProvince, validateCityInProvince } from "@/lib/pakistan-locations";
 import { fetchJson, makeIdempotencyKey } from "@/lib/fetch-safe";
 
 export default function CheckoutForm({
@@ -37,9 +38,9 @@ export default function CheckoutForm({
     name: user?.name || "",
     email: user?.email || "",
     phone: user?.phone || "",
-    address: user?.address || "",
+    province: user?.province || "",
     city: user?.city || "",
-    province: user?.province || "Punjab",
+    address: user?.address || "",
     notes: "",
   });
 
@@ -136,6 +137,9 @@ export default function CheckoutForm({
   }, [autoCoupons.length, subtotal, form.email, form.phone, form.address, form.city, form.province]);
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const provinceCities = form.province ? getCitiesForProvince(form.province) : [];
+  const cityCheck =
+    form.province && form.city.trim().length >= 2 ? validateCityInProvince(form.city, form.province) : null;
   const selected = availablePaymentMethods.find((m) => m.id === effectiveMethod);
   const cardBrand = detectCardBrand(newCard.number);
 
@@ -234,9 +238,10 @@ export default function CheckoutForm({
     if (form.name.trim().length < 2) return setError("Please enter your full name.");
     if (!isValidPakPhone(form.phone)) return setError("Enter a valid Pakistani mobile number, e.g. 03001234567.");
     if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) return setError("Please enter a valid email address.");
+    if (!PROVINCES.includes(form.province)) return setError("Please select your province first.");
+    const locCheck = validateCityInProvince(form.city, form.province);
+    if (!locCheck.ok) return setError(locCheck.error);
     if (form.address.trim().length < 5) return setError("Please enter your complete delivery address (house #, street, block/area).");
-    if (form.city.trim().length < 2) return setError("Please enter your city.");
-    if (!PROVINCES.includes(form.province)) return setError("Please select your province.");
     if (form.notes.trim().length < 2) return setError("Please enter a nearby landmark or delivery instructions in Order notes.");
     if (selected?.needsRef && paymentRef.trim().length < 4) {
       return setError(`Please enter your ${selected.label} transaction ID.`);
@@ -377,6 +382,89 @@ export default function CheckoutForm({
                   <label htmlFor="co-email">Email (for order receipt &amp; tracking) *</label>
                   <input id="co-email" className="input" type="email" required value={form.email} onChange={set("email")} autoComplete="email" />
                 </div>
+                <div className="field">
+                  <label htmlFor="co-province">Province *</label>
+                  <select
+                    id="co-province"
+                    className="select"
+                    required
+                    value={form.province}
+                    onChange={(e) => {
+                      const nextProv = e.target.value;
+                      setForm((f) => ({
+                        ...f,
+                        province: nextProv,
+                        // Reset city if user switches province and old city doesn't belong to it
+                        city: f.city && !validateCityInProvince(f.city, nextProv).ok ? "" : f.city,
+                      }));
+                      if (error) setError("");
+                    }}
+                  >
+                    <option value="">Select province first…</option>
+                    {PROVINCES.map((p) => (
+                      <option key={p} value={p}>{p}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="co-city">City *</label>
+                  <input
+                    id="co-city"
+                    className="input"
+                    required
+                    minLength={2}
+                    disabled={!form.province}
+                    placeholder={form.province ? `Select or type city in ${form.province}` : "Select province first"}
+                    value={form.city}
+                    onChange={(e) => {
+                      setForm((f) => ({ ...f, city: e.target.value }));
+                      if (error) setError("");
+                    }}
+                    list="pk-province-cities"
+                    autoComplete="address-level2"
+                  />
+                  <datalist id="pk-province-cities">
+                    {provinceCities.map((c) => (
+                      <option key={c} value={c} />
+                    ))}
+                  </datalist>
+                  {cityCheck?.ok && (
+                    <span className="hint" style={{ color: "var(--success)", marginTop: "0.2rem" }}>
+                      ✓ Verified in {form.province}
+                    </span>
+                  )}
+                  {cityCheck && !cityCheck.ok && (
+                    <div className="hint" role="alert" style={{ color: "var(--danger)", marginTop: "0.25rem", display: "grid", gap: "0.25rem" }}>
+                      <span>{cityCheck.error}</span>
+                      {cityCheck.mismatch && cityCheck.expectedProvince && (
+                        <button
+                          type="button"
+                          className="text-btn"
+                          style={{ justifySelf: "start", fontSize: "0.8rem" }}
+                          onClick={() =>
+                            setForm((f) => ({
+                              ...f,
+                              province: cityCheck.expectedProvince,
+                              city: cityCheck.suggestedCity || f.city,
+                            }))
+                          }
+                        >
+                          Switch province to {cityCheck.expectedProvince} →
+                        </button>
+                      )}
+                      {!cityCheck.mismatch && cityCheck.suggestedCity && (
+                        <button
+                          type="button"
+                          className="text-btn"
+                          style={{ justifySelf: "start", fontSize: "0.8rem" }}
+                          onClick={() => setForm((f) => ({ ...f, city: cityCheck.suggestedCity }))}
+                        >
+                          Use “{cityCheck.suggestedCity}” →
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
                 <div className="field full">
                   <label htmlFor="co-address">Complete street address *</label>
                   <input
@@ -384,28 +472,11 @@ export default function CheckoutForm({
                     className="input"
                     required
                     minLength={5}
-                    placeholder="House #, street, block / sector, area"
+                    placeholder="House #, street, block / sector, mohalla / area"
                     value={form.address}
                     onChange={set("address")}
                     autoComplete="street-address"
                   />
-                </div>
-                <div className="field">
-                  <label htmlFor="co-city">City *</label>
-                  <input id="co-city" className="input" required minLength={2} placeholder="e.g. Lahore" value={form.city} onChange={set("city")} list="pk-cities" />
-                  <datalist id="pk-cities">
-                    {["Lahore", "Karachi", "Islamabad", "Rawalpindi", "Faisalabad", "Multan", "Peshawar", "Quetta", "Sialkot", "Gujranwala", "Hyderabad", "Abbottabad"].map((c) => (
-                      <option key={c} value={c} />
-                    ))}
-                  </datalist>
-                </div>
-                <div className="field">
-                  <label htmlFor="co-province">Province *</label>
-                  <select id="co-province" className="select" required value={form.province} onChange={set("province")}>
-                    {PROVINCES.map((p) => (
-                      <option key={p} value={p}>{p}</option>
-                    ))}
-                  </select>
                 </div>
                 <div className="field full">
                   <label htmlFor="co-notes">Nearby landmark &amp; delivery notes *</label>

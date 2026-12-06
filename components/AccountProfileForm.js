@@ -3,16 +3,16 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { PROVINCES } from "@/lib/store";
+import { getCitiesForProvince, validateCityInProvince } from "@/lib/pakistan-locations";
 
 export default function AccountProfileForm({ user }) {
   const router = useRouter();
   const [form, setForm] = useState({
     name: user.name || "",
     phone: user.phone || "",
-    address: user.address || "",
+    province: user.province || "",
     city: user.city || "",
-    province: user.province || "Punjab",
-    postalCode: user.postalCode || "",
+    address: user.address || "",
     currentPassword: "",
     newPassword: "",
   });
@@ -21,11 +21,18 @@ export default function AccountProfileForm({ user }) {
   const [saved, setSaved] = useState(false);
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const provinceCities = form.province ? getCitiesForProvince(form.province) : [];
+  const cityCheck =
+    form.province && form.city.trim().length >= 2 ? validateCityInProvince(form.city, form.province) : null;
 
   async function submit(e) {
     e.preventDefault();
     setError("");
     setSaved(false);
+    if (form.city.trim() || form.province) {
+      const check = validateCityInProvince(form.city, form.province);
+      if (!check.ok) return setError(check.error);
+    }
     setSaving(true);
     const res = await fetch("/api/account/profile", {
       method: "PATCH",
@@ -51,29 +58,56 @@ export default function AccountProfileForm({ user }) {
         <label htmlFor="prof-phone">Mobile number</label>
         <input id="prof-phone" className="input" placeholder="03XX XXXXXXX" value={form.phone} onChange={set("phone")} />
       </div>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.65rem" }}>
+        <div className="field">
+          <label htmlFor="prof-province">Province</label>
+          <select
+            id="prof-province"
+            className="select"
+            value={form.province}
+            onChange={(e) => {
+              const nextProv = e.target.value;
+              setForm((f) => ({
+                ...f,
+                province: nextProv,
+                city: f.city && !validateCityInProvince(f.city, nextProv).ok ? "" : f.city,
+              }));
+            }}
+          >
+            <option value="">Select province…</option>
+            {PROVINCES.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="prof-city">City</label>
+          <input
+            id="prof-city"
+            className="input"
+            disabled={!form.province}
+            placeholder={form.province ? `City in ${form.province}` : "Select province first"}
+            value={form.city}
+            onChange={set("city")}
+            list="prof-province-cities"
+          />
+          <datalist id="prof-province-cities">
+            {provinceCities.map((c) => (
+              <option key={c} value={c} />
+            ))}
+          </datalist>
+        </div>
+      </div>
+      {cityCheck && !cityCheck.ok && (
+        <div className="hint" style={{ color: "var(--danger)", marginTop: "-0.4rem" }}>
+          {cityCheck.error}
+        </div>
+      )}
       <div className="field">
         <label htmlFor="prof-address">Default address</label>
         <input id="prof-address" className="input" placeholder="House #, street, area" value={form.address} onChange={set("address")} />
-      </div>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.65rem" }}>
-        <div className="field">
-          <label htmlFor="prof-city">City</label>
-          <input id="prof-city" className="input" value={form.city} onChange={set("city")} />
-        </div>
-        <div className="field">
-          <label htmlFor="prof-postal">Postal code</label>
-          <input id="prof-postal" className="input" value={form.postalCode} onChange={set("postalCode")} />
-        </div>
-      </div>
-      <div className="field">
-        <label htmlFor="prof-province">Province</label>
-        <select id="prof-province" className="select" value={form.province} onChange={set("province")}>
-          {PROVINCES.map((p) => (
-            <option key={p} value={p}>
-              {p}
-            </option>
-          ))}
-        </select>
       </div>
 
       <details style={{ borderTop: "1px solid var(--line)", paddingTop: "0.75rem" }}>

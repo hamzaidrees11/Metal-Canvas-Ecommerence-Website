@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { ok, fail, readJson } from "@/lib/api";
 import { PROVINCES, isValidPakPhone } from "@/lib/store";
+import { validateCityInProvince } from "@/lib/pakistan-locations";
 
 export async function PATCH(request) {
   const current = await getCurrentUser();
@@ -28,6 +29,14 @@ export async function PATCH(request) {
     const province = String(body.province || "").trim();
     if (province && !PROVINCES.includes(province)) return fail("Please choose a valid province.");
     data.province = province || null;
+  }
+
+  const nextCity = data.city !== undefined ? data.city : current.city;
+  const nextProvince = data.province !== undefined ? data.province : current.province;
+  if (nextCity && nextProvince) {
+    const locCheck = validateCityInProvince(nextCity, nextProvince);
+    if (!locCheck.ok) return fail(locCheck.error, 400);
+    data.city = locCheck.city;
   }
 
   if (body.newPassword) {
