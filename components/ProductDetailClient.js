@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCart, cartKeyFor } from "./CartProvider";
 import WishlistButton from "./WishlistButton";
+import ProductDescription from "./ProductDescription";
 import { CashIcon, ShieldIcon, TruckIcon } from "./Icons";
 import { PROVINCES, formatPKR, isValidPakPhone, optimizeImageUrl, shippingFor } from "@/lib/store";
 import { formatCardLabel } from "@/lib/card-utils";
@@ -356,7 +357,7 @@ export default function ProductDetailClient({
           {formatPKR(activePrice)}
           {onSale && <s>{formatPKR(activeCompare)}</s>}
         </div>
-        <p className="pdp-desc">{product.description}</p>
+        <ProductDescription text={product.description} />
 
         {variants.length > 0 && (
           <div className="variant-group">

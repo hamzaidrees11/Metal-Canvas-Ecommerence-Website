@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { getStoreSettings } from "@/lib/settings";
 import { getReviewEligibility } from "@/lib/reviews";
 import { formatPKR, isValidPakPhone, parseProductImages, parseProductVariants } from "@/lib/store";
+import { stripDescriptionMarkdown } from "@/lib/description-format";
 import { absoluteMediaUrl, buildBreadcrumbLd, buildProductLd, getCanonicalBase } from "@/lib/seo";
 import ProductDetailClient from "@/components/ProductDetailClient";
 import ProductReviews from "@/components/ProductReviews";
@@ -28,7 +29,8 @@ export async function generateMetadata({ params }) {
   if (!product) return { title: "Product not found", robots: { index: false } };
   const base = getCanonicalBase(process.env);
   const canonical = `/product/${encodeURIComponent(product.slug)}`;
-  const desc = `${product.description.slice(0, 145)} — ${formatPKR(product.price)} · ${product.material}. Nationwide delivery across Pakistan.`;
+  const plainDesc = stripDescriptionMarkdown(product.description);
+  const desc = `${plainDesc.slice(0, 145)} — ${formatPKR(product.price)} · ${product.material}. Nationwide delivery across Pakistan.`;
   const img = absoluteMediaUrl(product.image, base);
   return {
     title: product.name,

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { optimizeImageUrl, parseJsonArray, parseProductVariants } from "@/lib/store";
 import { fetchJson } from "@/lib/fetch-safe";
+import DescriptionEditor from "./DescriptionEditor";
 
 export default function ProductForm({ categories, product = null }) {
   const router = useRouter();
@@ -149,8 +150,11 @@ export default function ProductForm({ categories, product = null }) {
               <input id="pf-name" className="input" required value={form.name} onChange={set("name")} />
             </div>
             <div className="field full">
-              <label htmlFor="pf-desc">Description *</label>
-              <textarea id="pf-desc" className="textarea" required value={form.description} onChange={set("description")} />
+              <DescriptionEditor
+                id="pf-desc"
+                value={form.description}
+                onChange={(val) => setForm((f) => ({ ...f, description: val }))}
+              />
             </div>
             <div className="field">
               <label htmlFor="pf-price">Base price (PKR) *</label>

@@ -1290,3 +1290,49 @@ describe("Unit 31: Admin Page Customizer — Login & Register Controls", () => {
     assert.ok(customizer.includes('label: "Login & Register"') && customizer.includes('tab === "auth"'));
   });
 });
+
+describe("Unit 32: Structured Product Description Editor & Safe AST Renderer", () => {
+  it("parses headings, checkmark lists, bullets, ordered lists, spec tables, callouts, and inline bold/italic safely", async () => {
+    const {
+      PRODUCT_DESCRIPTION_TEMPLATE,
+      autoFormatDescription,
+      parseInlineTokens,
+      parseProductDescription,
+      stripDescriptionMarkdown,
+    } = await import("../lib/description-format.js");
+
+    const blocks = parseProductDescription(PRODUCT_DESCRIPTION_TEMPLATE);
+    assert.ok(blocks.some((b) => b.type === "paragraph"));
+    assert.ok(blocks.some((b) => b.type === "heading" && b.text === "Key Features"));
+    assert.ok(blocks.some((b) => b.type === "checklist" && b.items.length >= 3));
+    assert.ok(blocks.some((b) => b.type === "specs" && b.rows.length >= 3));
+    assert.ok(blocks.some((b) => b.type === "bullets" && b.items.length >= 2));
+    assert.ok(blocks.some((b) => b.type === "callout"));
+
+    const tokens = parseInlineTokens("**Bold Steel** and *smooth finish* <script>alert(1)</script>");
+    assert.equal(tokens[0].type, "bold");
+    assert.equal(tokens[0].text, "Bold Steel");
+    assert.equal(tokens[2].type, "italic");
+    assert.equal(tokens[2].text, "smooth finish");
+
+    // Plain-text SEO stripper removes markdown symbols cleanly
+    const plain = stripDescriptionMarkdown("## Key Features\n✓ **Heavy-Duty:** Steel frame");
+    assert.equal(plain, "Key Features Heavy-Duty: Steel frame");
+
+    // 1-click Auto-Format converts wall-of-text paragraph into structured headings, features & specs
+    const rawWall =
+      "Crafted with an asymmetrical metal frame. Why You'll Love It: Unique Design: Precision-welded frame. Built to Last: Heavy-duty steel. Specifications: Frame Material: Mild Steel Dimensions: 10x10x18 inches Package Includes: 1 x Corner Shelf";
+    const formatted = autoFormatDescription(rawWall);
+    assert.ok(formatted.includes("## Why You'll Love It"));
+    assert.ok(formatted.includes("## Specifications"));
+    assert.ok(formatted.includes("## Package Includes"));
+    assert.ok(formatted.includes("✓ **Unique Design:**"));
+    const formattedBlocks = parseProductDescription(formatted);
+    assert.ok(formattedBlocks.some((b) => b.type === "checklist"));
+    assert.ok(formattedBlocks.some((b) => b.type === "specs"));
+
+    // Verify ProductDescription renderer uses zero dangerouslySetInnerHTML
+    const renderer = fs.readFileSync(path.resolve(process.cwd(), "components/ProductDescription.js"), "utf8");
+    assert.ok(!renderer.includes("dangerouslySetInnerHTML"), "ProductDescription must stay 100% XSS-safe without dangerouslySetInnerHTML");
+  });
+});

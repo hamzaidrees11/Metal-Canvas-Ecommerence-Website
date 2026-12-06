@@ -3951,6 +3951,269 @@ p {
   font-size: 0.88rem;
 }
 
+/* ==========================================================================
+   Structured Product Description (Customer PDP & Admin Rich Editor)
+   ========================================================================== */
+
+.pdp-desc-rich {
+  display: grid;
+  gap: 0.85rem;
+  margin: 1rem 0 1.45rem;
+  color: var(--ink-2);
+  font-size: 0.96rem;
+  line-height: 1.72;
+}
+
+.pdp-desc-para {
+  margin: 0;
+}
+
+.pdp-desc-rich strong {
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.pdp-desc-heading {
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--brass-dark);
+  margin: 0.55rem 0 -0.15rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.pdp-desc-checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.pdp-desc-checklist li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+}
+
+.pdp-desc-check {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 0.18rem;
+  border-radius: 999px;
+  background: hsl(37 44% 50% / 0.16);
+  color: var(--brass-dark);
+  font-size: 0.72rem;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.pdp-desc-bullets,
+.pdp-desc-ordered {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: grid;
+  gap: 0.42rem;
+}
+
+.pdp-desc-bullets li::marker,
+.pdp-desc-ordered li::marker {
+  color: var(--brass-dark);
+  font-weight: 700;
+}
+
+.pdp-desc-specs {
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.pdp-desc-spec-row {
+  display: grid;
+  grid-template-columns: minmax(110px, 38%) minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 0.55rem 0.85rem;
+  font-size: 0.9rem;
+  border-top: 1px solid var(--line);
+}
+
+.pdp-desc-spec-row:first-child {
+  border-top: 0;
+}
+
+.pdp-desc-spec-row:nth-child(even) {
+  background: var(--bg);
+}
+
+.pdp-desc-spec-row dt {
+  font-weight: 600;
+  color: var(--ink);
+  margin: 0;
+}
+
+.pdp-desc-spec-row dd {
+  margin: 0;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.pdp-desc-callout {
+  padding: 0.8rem 1rem;
+  border-radius: var(--radius-sm);
+  border-left: 3px solid var(--brass);
+  background: hsl(37 44% 50% / 0.1);
+  color: var(--ink);
+  font-size: 0.9rem;
+}
+
+.pdp-desc-divider {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 0.25rem 0;
+}
+
+.desc-editor {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.desc-editor-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.desc-mode-tabs {
+  display: inline-flex;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  padding: 2px;
+  background: var(--bg);
+}
+
+.desc-mode-btn {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.3rem 0.8rem;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.desc-mode-btn.active {
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.desc-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid var(--line-strong);
+  border-bottom: 0;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: var(--bg);
+}
+
+.desc-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+
+.desc-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.3rem 0.55rem;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.desc-tool-btn:hover {
+  border-color: var(--ink);
+}
+
+.desc-tool-accent {
+  border-color: var(--brass);
+  background: hsl(37 44% 50% / 0.14);
+  color: var(--ink);
+}
+
+.desc-textarea {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  margin-top: -0.55rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88rem;
+  line-height: 1.6;
+  min-height: 220px;
+}
+
+.desc-preview-pane {
+  margin-top: -0.55rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+  background: var(--surface);
+  padding: 1rem 1.15rem;
+  min-height: 220px;
+}
+
+.desc-preview-pane .pdp-desc-rich {
+  margin: 0;
+}
+
+.desc-editor-notice {
+  font-size: 0.82rem;
+  color: var(--success);
+  font-weight: 600;
+}
+
+.desc-editor-hint {
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.desc-editor-hint code {
+  padding: 0.1rem 0.32rem;
+  border-radius: 4px;
+  background: var(--surface-2);
+  font-size: 0.76rem;
+}
+
+@media (max-width: 640px) {
+  .pdp-desc-spec-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.15rem;
+  }
+  .desc-toolbar-right {
+    margin-left: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
