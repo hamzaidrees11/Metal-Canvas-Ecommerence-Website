@@ -150,13 +150,14 @@ try {
     console.log(`[release] Database already initialized (${count} categories found).`);
   }
 
-  // Always ensure the configured admin account matches Config Vars (renaming/demoting old admin emails)
+  // Always ensure the configured admin account matches Config Vars (renaming/removing old admin emails)
   const adminSync = await syncAdminAccount(prisma, process.env, { allowDefault: true });
   if (adminSync.synced) {
     console.log(
       `[release] Admin account synced (${adminSync.action}): ${adminSync.email}` +
         (adminSync.previousEmail ? ` (replaced ${adminSync.previousEmail})` : "") +
-        (adminSync.demotedCount ? ` · demoted ${adminSync.demotedCount} old admin(s)` : "")
+        (adminSync.deletedCount ? ` · removed ${adminSync.deletedCount} old admin(s)` : "") +
+        (adminSync.demotedCount ? ` · locked/demoted ${adminSync.demotedCount} old admin(s)` : "")
     );
   }
 } finally {

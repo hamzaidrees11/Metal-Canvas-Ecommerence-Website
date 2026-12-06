@@ -16,8 +16,10 @@ export default function HeaderActions({ user, nav }) {
   const open = openPath === pathname;
 
   async function logout() {
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/");
+    try {
+      await fetch("/api/auth/logout", { method: "POST", cache: "no-store" });
+    } catch {}
+    router.replace("/login");
     router.refresh();
   }
 
