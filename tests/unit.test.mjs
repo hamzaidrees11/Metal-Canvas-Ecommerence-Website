@@ -1171,3 +1171,88 @@ describe("Unit 28: Full Uncropped Product Image Framing Guard", () => {
     assert.ok(thumbImgBlock.includes("object-fit: contain"), ".pdp-thumb img must use object-fit: contain");
   });
 });
+
+describe("Unit 29: Email OTP Registration Verification & Post-Login Home Redirect", () => {
+  it("generates, hashes, and evaluates 6-digit registration OTPs with expiry, cooldown, and brute-force guards", async () => {
+    const {
+      OTP_MAX_ATTEMPTS,
+      OTP_TTL_MS,
+      evaluateOtpVerification,
+      generateOtpCode,
+      getResendCooldownSeconds,
+      hashRegistrationOtp,
+      verifyRegistrationOtpHash,
+    } = await import("../lib/registration-otp-core.js");
+
+    const secret = "unit-test-otp-secret";
+    const code = generateOtpCode();
+    assert.match(code, /^\d{6}$/, "OTP must be strictly 6 numeric digits");
+
+    const hash = hashRegistrationOtp("Ali@Example.com", code, secret);
+    assert.equal(verifyRegistrationOtpHash("ali@example.com", code, hash, secret), true);
+    assert.equal(verifyRegistrationOtpHash("other@example.com", code, hash, secret), false);
+    assert.equal(verifyRegistrationOtpHash("ali@example.com", "000000", hash, secret), false);
+
+    const now = new Date("2026-12-06T05:00:00.000Z");
+    const pending = {
+      email: "ali@example.com",
+      codeHash: hash,
+      attempts: 0,
+      expiresAt: new Date(now.getTime() + OTP_TTL_MS),
+      lastSentAt: now,
+    };
+
+    // Valid code passes
+    assert.equal(evaluateOtpVerification(pending, code, secret, now).ok, true);
+    // Formatting spaces allowed
+    assert.equal(evaluateOtpVerification(pending, `${code.slice(0, 3)} ${code.slice(3)}`, secret, now).ok, true);
+
+    // Non-6-digit code fails cleanly without incrementing attempts
+    const badFmt = evaluateOtpVerification(pending, "12a", secret, now);
+    assert.equal(badFmt.ok, false);
+    assert.equal(badFmt.status, 400);
+    assert.equal(badFmt.incrementAttempt, false);
+
+    // Wrong code increments attempt counter
+    const wrong = evaluateOtpVerification(pending, code === "111111" ? "222222" : "111111", secret, now);
+    assert.equal(wrong.ok, false);
+    assert.equal(wrong.status, 400);
+    assert.equal(wrong.incrementAttempt, true);
+    assert.equal(wrong.remainingAttempts, OTP_MAX_ATTEMPTS - 1);
+
+    // 5th wrong attempt invalidates pending OTP
+    const locked = evaluateOtpVerification(
+      { ...pending, attempts: OTP_MAX_ATTEMPTS - 1 },
+      code === "111111" ? "222222" : "111111",
+      secret,
+      now
+    );
+    assert.equal(locked.ok, false);
+    assert.equal(locked.status, 429);
+    assert.equal(locked.shouldInvalidate, true);
+
+    // Expired code returns 410 and invalidates
+    const expired = evaluateOtpVerification(pending, code, secret, new Date(now.getTime() + OTP_TTL_MS + 1000));
+    assert.equal(expired.ok, false);
+    assert.equal(expired.status, 410);
+    assert.equal(expired.shouldInvalidate, true);
+
+    // 45-second resend cooldown
+    assert.equal(getResendCooldownSeconds(now, new Date(now.getTime() + 10_000)), 35);
+    assert.equal(getResendCooldownSeconds(now, new Date(now.getTime() + 50_000)), 0);
+  });
+
+  it("never auto-logs in during registration/verification and redirects normal login to the main page (/)", () => {
+    const regRoute = fs.readFileSync(path.resolve(process.cwd(), "app/api/auth/register/route.js"), "utf8");
+    const verifyRoute = fs.readFileSync(path.resolve(process.cwd(), "app/api/auth/register/verify/route.js"), "utf8");
+    const loginPage = fs.readFileSync(path.resolve(process.cwd(), "app/login/page.js"), "utf8");
+    const authForm = fs.readFileSync(path.resolve(process.cwd(), "components/AuthForm.js"), "utf8");
+
+    assert.ok(!/\bcreateSession\b/.test(regRoute), "POST /api/auth/register must NOT auto-login");
+    assert.ok(!/\bcreateSession\b/.test(verifyRoute), "POST /api/auth/register/verify must NOT auto-login");
+    assert.ok(verifyRoute.includes("/login?verified=1"), "Verify endpoint must direct user to /login");
+    assert.ok(loginPage.includes(': "/"'), "Login page default redirect must be main page '/'");
+    assert.ok(!loginPage.includes(': "/account"'), "Login page must not default to /account");
+    assert.ok(authForm.includes('next = "/"') && authForm.includes('id="auth-otp"'), "AuthForm must include OTP step and default post-login redirect to '/'");
+  });
+});

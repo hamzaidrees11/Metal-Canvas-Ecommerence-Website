@@ -6,9 +6,10 @@ export const metadata = { title: "Create account" };
 
 export default async function RegisterPage({ searchParams }) {
   const user = await getCurrentUser();
-  const sp = await searchParams;
-  const next = typeof sp.next === "string" && sp.next.startsWith("/") ? sp.next : "/account";
-  if (user) redirect(next);
+  const sp = (await searchParams) || {};
+  const rawNext = typeof sp.next === "string" ? sp.next : "";
+  const next = rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "/";
+  if (user) redirect(user.role === "ADMIN" ? "/admin" : next);
 
   return (
     <div className="auth-wrap">

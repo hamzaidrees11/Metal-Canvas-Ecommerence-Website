@@ -3931,6 +3931,24 @@ p {
   }
 }
 
+.otp-input {
+  text-align: center;
+  font-size: 1.55rem !important;
+  font-weight: 700;
+  letter-spacing: 0.42em;
+  font-variant-numeric: tabular-nums;
+  padding: 0.85rem 1rem;
+}
+
+.otp-meta-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  font-size: 0.88rem;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

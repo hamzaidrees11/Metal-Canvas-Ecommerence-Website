@@ -206,4 +206,23 @@ describe("Automation 4: Security Headers, Image Caching, Health Check & Accessib
     });
     assert.equal(r.status, 401, `Anonymous review must be rejected with 401, got ${r.status}`);
   });
+
+  it("validates registration OTP verify/resend endpoints and renders verified notice on /login", async () => {
+    const badVerify = await api("/api/auth/register/verify", {
+      method: "POST",
+      body: JSON.stringify({ email: "not-an-email", code: "123" }),
+    });
+    assert.equal(badVerify.status, 400);
+
+    const badResend = await api("/api/auth/register/resend", {
+      method: "POST",
+      body: JSON.stringify({ email: "not-an-email" }),
+    });
+    assert.equal(badResend.status, 400);
+
+    const loginRes = await fetch(`${BASE}/login?verified=1&email=buyer@example.com`);
+    const loginHtml = await loginRes.text();
+    assert.equal(loginRes.status, 200);
+    assert.ok(loginHtml.includes("Email verified!"), "Verified notice banner missing on /login?verified=1");
+  });
 });
