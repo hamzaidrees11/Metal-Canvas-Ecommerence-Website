@@ -15,7 +15,6 @@ export default function HeroShowcase({ hero, storeName = "Metal Canvas" }) {
   const slidesKey = slides.join("|");
 
   const [activeIdx, setActiveIdx] = useState(0);
-  const [userPaused, setUserPaused] = useState(false);
   const hydrated = useSyncExternalStore(subscribeHydrated, () => true, () => false);
   const videoRefs = useRef(new Map());
 
@@ -24,7 +23,7 @@ export default function HeroShowcase({ hero, storeName = "Metal Canvas" }) {
   const intervalSeconds = Number.isFinite(parsedInterval) && parsedInterval > 0 ? parsedInterval : 5;
   const intervalMs = Math.max(2, Math.min(15, intervalSeconds)) * 1000;
   const autoRotateEnabled = hero?.autoRotate !== false && hero?.autoRotate !== "false";
-  const shouldAutoRotate = slides.length > 1 && autoRotateEnabled && !userPaused;
+  const shouldAutoRotate = slides.length > 1 && autoRotateEnabled;
 
   // Chained setTimeout resets cleanly on manual dot click and never stalls on mouse hover or OS reduced-motion
   useEffect(() => {
@@ -150,16 +149,6 @@ export default function HeroShowcase({ hero, storeName = "Metal Canvas" }) {
               />
             ))}
           </div>
-          <button
-            type="button"
-            className="hero-pause-btn"
-            id="hero-autoplay-toggle"
-            onClick={() => setUserPaused((p) => !p)}
-            aria-label={userPaused ? "Resume hero slideshow" : "Pause hero slideshow"}
-            title={userPaused ? "Resume slideshow" : "Pause slideshow"}
-          >
-            {userPaused ? "▶" : "⏸"}
-          </button>
         </div>
       )}
     </section>
