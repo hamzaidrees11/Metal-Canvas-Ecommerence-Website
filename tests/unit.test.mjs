@@ -2116,10 +2116,11 @@ describe("Unit 41: 3-Layer Product Catalog, Dynamic Visibility, Multi-Facet Filt
   });
 });
 
-describe("Unit 42: Compact Card Corner Badges & PDP Interactive Click-to-Zoom + Drag-Pan", () => {
-  it("keeps product card badges compact in the image corners and provides click-to-zoom, drag-pan, and zoom in/out controls on PDP", () => {
+describe("Unit 42: Compact Badges, Pure Click-to-Zoom + Photo Numbering & Mandatory Checkout Without Postal Code", () => {
+  it("keeps card badges compact, uses pure click-to-zoom without zoom buttons/hints, numbers photos, and removes postal code while enforcing all checkout fields", () => {
     const css = fs.readFileSync(path.resolve(process.cwd(), "app/globals.css"), "utf8");
     const pdpSrc = fs.readFileSync(path.resolve(process.cwd(), "components/ProductDetailClient.js"), "utf8");
+    const checkoutSrc = fs.readFileSync(path.resolve(process.cwd(), "app/checkout/CheckoutForm.js"), "utf8");
 
     assert.ok(
       css.includes(".product-media .tag") &&
@@ -2132,18 +2133,27 @@ describe("Unit 42: Compact Card Corner Badges & PDP Interactive Click-to-Zoom + 
         css.includes("cursor: zoom-in") &&
         css.includes("cursor: grab") &&
         css.includes("cursor: grabbing") &&
-        css.includes("touch-action: none"),
-      "PDP zoom CSS must support zoom-in, grab/grabbing cursors, and touch-action: none for smooth drag-pan"
+        css.includes("touch-action: none") &&
+        css.includes(".pdp-thumb-num"),
+      "PDP CSS must support pure click-to-zoom drag-pan and numbered thumbnails"
     );
     assert.ok(
-      pdpSrc.includes('id="pdp-zoom-in"') &&
-        pdpSrc.includes('id="pdp-zoom-out"') &&
-        pdpSrc.includes('id="pdp-zoom-toggle"') &&
+      !pdpSrc.includes("pdp-zoom-controls") &&
+        !pdpSrc.includes("pdp-zoom-hint") &&
+        !pdpSrc.includes("Click photo to zoom") &&
         pdpSrc.includes("handleZoomPointerDown") &&
         pdpSrc.includes("handleZoomPointerMove") &&
         pdpSrc.includes("handleZoomPointerUp") &&
-        pdpSrc.includes("resetZoom"),
-      "ProductDetailClient must implement click-to-zoom, drag-to-pan, click-to-zoom-out, and +/- zoom controls"
+        pdpSrc.includes("pdp-thumb-num"),
+      "ProductDetailClient must use pure click-to-zoom/drag-pan without separate zoom buttons or on-screen zoom hint text, and show photo numbers"
+    );
+    assert.ok(
+      !checkoutSrc.includes("co-postal") &&
+        !checkoutSrc.includes("Postal code") &&
+        checkoutSrc.includes('id="co-notes"') &&
+        /id="co-notes"[\s\S]{0,120}required/.test(checkoutSrc) &&
+        /id="co-province"[\s\S]{0,120}required/.test(checkoutSrc),
+      "CheckoutForm must remove Postal code and make all delivery details (including province and order notes/landmark) mandatory"
     );
   });
 });

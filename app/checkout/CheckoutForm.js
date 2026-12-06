@@ -40,7 +40,6 @@ export default function CheckoutForm({
     address: user?.address || "",
     city: user?.city || "",
     province: user?.province || "Punjab",
-    postalCode: user?.postalCode || "",
     notes: "",
   });
 
@@ -232,7 +231,13 @@ export default function CheckoutForm({
     e.preventDefault();
     if (loading || expressBusy) return;
     setError("");
+    if (form.name.trim().length < 2) return setError("Please enter your full name.");
     if (!isValidPakPhone(form.phone)) return setError("Enter a valid Pakistani mobile number, e.g. 03001234567.");
+    if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) return setError("Please enter a valid email address.");
+    if (form.address.trim().length < 5) return setError("Please enter your complete delivery address (house #, street, block/area).");
+    if (form.city.trim().length < 2) return setError("Please enter your city.");
+    if (!PROVINCES.includes(form.province)) return setError("Please select your province.");
+    if (form.notes.trim().length < 2) return setError("Please enter a nearby landmark or delivery instructions in Order notes.");
     if (selected?.needsRef && paymentRef.trim().length < 4) {
       return setError(`Please enter your ${selected.label} transaction ID.`);
     }
@@ -347,10 +352,13 @@ export default function CheckoutForm({
           <form id="checkout-full-form" onSubmit={submit} style={{ display: "grid", gap: "1.25rem" }}>
             <section className="panel">
               <h2 style={{ fontSize: "1.4rem" }}>1. Delivery details</h2>
+              <p className="muted" style={{ fontSize: "0.84rem", margin: "-0.35rem 0 0.85rem" }}>
+                All fields marked with * are required so our courier can deliver without delay.
+              </p>
               <div className="form-grid">
                 <div className="field full">
                   <label htmlFor="co-name">Full name *</label>
-                  <input id="co-name" className="input" required value={form.name} onChange={set("name")} autoComplete="name" />
+                  <input id="co-name" className="input" required minLength={2} value={form.name} onChange={set("name")} autoComplete="name" />
                 </div>
                 <div className="field">
                   <label htmlFor="co-phone">Mobile number *</label>
@@ -370,11 +378,12 @@ export default function CheckoutForm({
                   <input id="co-email" className="input" type="email" required value={form.email} onChange={set("email")} autoComplete="email" />
                 </div>
                 <div className="field full">
-                  <label htmlFor="co-address">Address *</label>
+                  <label htmlFor="co-address">Complete street address *</label>
                   <input
                     id="co-address"
                     className="input"
                     required
+                    minLength={5}
                     placeholder="House #, street, block / sector, area"
                     value={form.address}
                     onChange={set("address")}
@@ -383,7 +392,7 @@ export default function CheckoutForm({
                 </div>
                 <div className="field">
                   <label htmlFor="co-city">City *</label>
-                  <input id="co-city" className="input" required placeholder="e.g. Lahore" value={form.city} onChange={set("city")} list="pk-cities" />
+                  <input id="co-city" className="input" required minLength={2} placeholder="e.g. Lahore" value={form.city} onChange={set("city")} list="pk-cities" />
                   <datalist id="pk-cities">
                     {["Lahore", "Karachi", "Islamabad", "Rawalpindi", "Faisalabad", "Multan", "Peshawar", "Quetta", "Sialkot", "Gujranwala", "Hyderabad", "Abbottabad"].map((c) => (
                       <option key={c} value={c} />
@@ -392,22 +401,20 @@ export default function CheckoutForm({
                 </div>
                 <div className="field">
                   <label htmlFor="co-province">Province *</label>
-                  <select id="co-province" className="select" value={form.province} onChange={set("province")}>
+                  <select id="co-province" className="select" required value={form.province} onChange={set("province")}>
                     {PROVINCES.map((p) => (
-                      <option key={p}>{p}</option>
+                      <option key={p} value={p}>{p}</option>
                     ))}
                   </select>
                 </div>
-                <div className="field">
-                  <label htmlFor="co-postal">Postal code</label>
-                  <input id="co-postal" className="input" inputMode="numeric" value={form.postalCode} onChange={set("postalCode")} />
-                </div>
                 <div className="field full">
-                  <label htmlFor="co-notes">Order notes</label>
+                  <label htmlFor="co-notes">Nearby landmark &amp; delivery notes *</label>
                   <textarea
                     id="co-notes"
                     className="textarea"
-                    placeholder="Delivery instructions, landmark, gift note, etc."
+                    required
+                    minLength={2}
+                    placeholder="Nearby landmark, call timing, delivery instructions, or preferred photo #"
                     value={form.notes}
                     onChange={set("notes")}
                   />
@@ -502,6 +509,7 @@ export default function CheckoutForm({
                               <input
                                 id="co-cc-name"
                                 className="input"
+                                required
                                 placeholder="Name on card"
                                 value={newCard.holderName}
                                 onChange={(e) => setNewCard((c) => ({ ...c, holderName: e.target.value }))}
@@ -516,6 +524,7 @@ export default function CheckoutForm({
                               <input
                                 id="co-cc-num"
                                 className="input"
+                                required
                                 inputMode="numeric"
                                 placeholder="4242 4242 4242 4242"
                                 value={newCard.number}
@@ -528,6 +537,7 @@ export default function CheckoutForm({
                               <input
                                 id="co-cc-mm"
                                 className="input"
+                                required
                                 inputMode="numeric"
                                 maxLength={2}
                                 placeholder="08"
@@ -541,6 +551,7 @@ export default function CheckoutForm({
                               <input
                                 id="co-cc-yy"
                                 className="input"
+                                required
                                 inputMode="numeric"
                                 maxLength={4}
                                 placeholder="2028"
@@ -555,6 +566,7 @@ export default function CheckoutForm({
                                 id="co-cc-cvv"
                                 type="password"
                                 className="input"
+                                required
                                 inputMode="numeric"
                                 maxLength={4}
                                 placeholder="•••"
@@ -656,7 +668,7 @@ export default function CheckoutForm({
                       Choose colour / variant to deliver:
                     </span>
                     <div className="checkout-color-grid" role="radiogroup" aria-label={`Choose colour for ${i.name}`}>
-                      {choices.map((opt) => {
+                      {choices.map((opt, optIdx) => {
                         const isSelected =
                           optGroup.mode === "variants"
                             ? i.variantLabel === opt.label
@@ -682,7 +694,7 @@ export default function CheckoutForm({
                             {opt.image && (
                               <img src={optimizeImageUrl(opt.image, 100)} alt="" loading="lazy" decoding="async" />
                             )}
-                            <span>{opt.label}</span>
+                            <span>#{optIdx + 1} · {opt.label}</span>
                           </button>
                         );
                       })}

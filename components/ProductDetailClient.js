@@ -93,29 +93,6 @@ export default function ProductDetailClient({
     dragStateRef.current.active = false;
   }
 
-  function stepZoomIn() {
-    if (activeIsVideo) return;
-    setAutoPlay(false);
-    setZoom((prev) => {
-      const next = prev < 2 ? 2.5 : Math.min(4, Math.round(prev) + 1);
-      setPan((curPan) => clampPan(curPan.x, curPan.y, next));
-      return next;
-    });
-  }
-
-  function stepZoomOut() {
-    setZoom((prev) => {
-      const next = prev <= 2 ? 1 : Math.max(1, prev - 1);
-      if (next <= 1) {
-        setPan({ x: 0, y: 0 });
-        setIsDragging(false);
-      } else {
-        setPan((curPan) => clampPan(curPan.x, curPan.y, next));
-      }
-      return next;
-    });
-  }
-
   function handleZoomPointerDown(e) {
     if (activeIsVideo) return;
     if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
@@ -467,14 +444,6 @@ export default function ProductDetailClient({
               resetZoom();
               return;
             }
-            if ((e.key === "+" || e.key === "=") && !activeIsVideo) {
-              stepZoomIn();
-              return;
-            }
-            if (e.key === "-" && !activeIsVideo) {
-              stepZoomOut();
-              return;
-            }
             if (gallery.length <= 1) return;
             if (e.key === "ArrowLeft") goPrev();
             if (e.key === "ArrowRight") goNext();
@@ -483,7 +452,7 @@ export default function ProductDetailClient({
           aria-label={
             activeIsVideo
               ? `Product video ${activeIdx + 1} of ${gallery.length}`
-              : `${product.name}${gallery.length > 1 ? `, photo ${activeIdx + 1} of ${gallery.length}` : ""}. ${zoom > 1 ? `Zoomed ${zoom}x — drag to pan or click to zoom out` : "Click photo to zoom in"}`
+              : `${product.name}, photo ${activeIdx + 1} of ${gallery.length}`
           }
         >
           {activeIsVideo ? (
@@ -517,53 +486,10 @@ export default function ProductDetailClient({
             />
           )}
 
-          {!activeIsVideo && (
-            <div
-              className="pdp-zoom-controls"
-              aria-label="Image zoom controls"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <button
-                type="button"
-                id="pdp-zoom-out"
-                className="pdp-zoom-btn"
-                onClick={stepZoomOut}
-                disabled={zoom <= 1}
-                aria-label="Zoom out"
-                title="Zoom out"
-              >
-                −
-              </button>
-              <button
-                type="button"
-                id="pdp-zoom-toggle"
-                className="pdp-zoom-btn pdp-zoom-level"
-                onClick={() => (zoom > 1 ? resetZoom() : stepZoomIn())}
-                aria-label={zoom > 1 ? "Reset zoom to 100%" : "Zoom in to inspect details"}
-                title={zoom > 1 ? "Click to zoom out" : "Click to zoom in"}
-              >
-                {zoom > 1 ? `${Number(zoom.toFixed(1))}×` : "Zoom"}
-              </button>
-              <button
-                type="button"
-                id="pdp-zoom-in"
-                className="pdp-zoom-btn"
-                onClick={stepZoomIn}
-                disabled={zoom >= 4}
-                aria-label="Zoom in"
-                title="Zoom in"
-              >
-                +
-              </button>
-            </div>
-          )}
-
-          {!activeIsVideo && (
-            <span className="pdp-zoom-hint" aria-live="polite">
-              {zoom > 1 ? "Drag to pan · Click to zoom out" : "Click photo to zoom"}
-            </span>
-          )}
+          <span className="pdp-counter" aria-live="polite">
+            {activeIsVideo ? "▶ Video " : "#"}
+            {activeIdx + 1} / {gallery.length}
+          </span>
 
           {gallery.length > 1 && (
             <>
@@ -607,10 +533,6 @@ export default function ProductDetailClient({
                   {autoPlay ? "⏸" : "▶"}
                 </button>
               )}
-              <span className="pdp-counter" aria-live="polite">
-                {activeIsVideo ? "▶ Video · " : ""}
-                {activeIdx + 1} / {gallery.length}
-              </span>
             </>
           )}
         </div>
@@ -627,10 +549,13 @@ export default function ProductDetailClient({
                   type="button"
                   className={`pdp-thumb ${activeIdx === i ? "active" : ""} ${isVid ? "pdp-thumb-video" : ""}`}
                   onClick={() => selectGalleryIndex(i, { pauseAuto: isVid })}
-                  aria-label={isVid ? `Play product video ${i + 1}` : `View photo ${i + 1} of ${gallery.length}`}
+                  aria-label={isVid ? `Play product video ${i + 1}` : `View photo #${i + 1} of ${gallery.length}`}
                   aria-current={activeIdx === i ? "true" : undefined}
                 >
                   <img src={thumbPoster} alt="" loading="lazy" decoding="async" />
+                  <span className="pdp-thumb-num" aria-hidden="true">
+                    {i + 1}
+                  </span>
                   {isVid && (
                     <span className="pdp-thumb-video-badge" aria-hidden="true">
                       ▶
@@ -773,7 +698,7 @@ export default function ProductDetailClient({
                     }}
                   >
                     <img src={optimizeImageUrl(src, 100)} alt="" loading="lazy" decoding="async" />
-                    <span>{lbl}</span>
+                    <span>#{i + 1} · {lbl}</span>
                   </button>
                 );
               })}
@@ -997,7 +922,7 @@ export default function ProductDetailClient({
                 </div>
                 <div className="field">
                   <label>Province *</label>
-                  <select className="select" value={quickForm.province} onChange={(e) => setQuickForm((f) => ({ ...f, province: e.target.value }))}>
+                  <select className="select" required value={quickForm.province} onChange={(e) => setQuickForm((f) => ({ ...f, province: e.target.value }))}>
                     {PROVINCES.map((p) => (
                       <option key={p} value={p}>{p}</option>
                     ))}

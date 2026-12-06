@@ -507,7 +507,7 @@ export default function ProductForm({ categories, product = null }) {
           <h4 style={{ margin: 0, fontSize: "0.95rem" }}>Extra gallery photos &amp; videos ({gallery.length})</h4>
           {gallery.length > 0 && (
             <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }}>
-              {gallery.map((url) => {
+              {gallery.map((url, idx) => {
                 const isVid = isVideoMediaUrl(url);
                 return (
                   <div key={url} style={{ position: "relative" }}>
@@ -532,6 +532,21 @@ export default function ProductForm({ categories, product = null }) {
                         style={{ width: 56, height: 56, objectFit: "contain", background: "var(--surface)", borderRadius: 6, border: "1px solid var(--line)" }}
                       />
                     )}
+                    <span
+                      style={{
+                        position: "absolute",
+                        left: 3,
+                        top: 3,
+                        padding: "0 4px",
+                        borderRadius: 4,
+                        background: "rgba(15,13,11,0.8)",
+                        color: "#fff",
+                        fontSize: "0.62rem",
+                        fontWeight: 700,
+                      }}
+                    >
+                      #{idx + 2}
+                    </span>
                     {isVid && (
                       <span
                         style={{
