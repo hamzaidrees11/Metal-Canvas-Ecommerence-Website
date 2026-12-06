@@ -83,7 +83,6 @@ export default async function ShopPage({ searchParams }) {
     return s ? `/shop?${s}` : "/shop";
   };
 
-  const hasFilters = Boolean(category || q || Number.isFinite(minPrice) || Number.isFinite(maxPrice) || inStock);
   const base = getCanonicalBase(process.env);
   const collectionLd = buildCollectionItemListLd({
     title: active ? active.name : "All Metal Decor & Shelves",
@@ -98,6 +97,19 @@ export default async function ShopPage({ searchParams }) {
     ...(activeParent ? [{ name: activeParent.name, path: `/shop?category=${encodeURIComponent(activeParent.slug)}` }] : []),
     ...(active ? [{ name: active.name, path: `/shop?category=${encodeURIComponent(active.slug)}` }] : []),
   ];
+
+  const serializableCats = roots.map((r) => ({
+    id: r.id,
+    name: r.name,
+    slug: r.slug,
+    totalProducts: r.totalProducts,
+    children: r.children.map((ch) => ({
+      id: ch.id,
+      name: ch.name,
+      slug: ch.slug,
+      count: ch._count.products,
+    })),
+  }));
 
   return (
     <div className="container">
@@ -118,152 +130,97 @@ export default async function ShopPage({ searchParams }) {
         </Link>
       </header>
 
-      <div className="shop-layout">
-        <aside className="filters" aria-label="Filters">
-          <div className="filter-group">
-            <h3>Categories</h3>
-            <ul className="filter-list">
-              <li>
-                <Link href={hrefFor({ category: "" })} className={!category ? "active" : ""} id="filter-all">
-                  All products <span>{allCount}</span>
-                </Link>
-              </li>
-              {roots.map((root) => (
-                <li key={root.id} className="filter-tree-node">
-                  <Link
-                    href={hrefFor({ category: root.slug })}
-                    className={`filter-parent-link ${category === root.slug ? "active" : ""}`}
-                    id={`filter-${root.slug}`}
-                  >
-                    <strong>{root.name}</strong> <span>{root.totalProducts}</span>
-                  </Link>
-                  {root.children.length > 0 && (
-                    <ul className="filter-sublist">
-                      {root.children.map((ch) => (
-                        <li key={ch.id}>
-                          <Link
-                            href={hrefFor({ category: ch.slug })}
-                            className={category === ch.slug ? "active" : ""}
-                            id={`filter-${ch.slug}`}
-                          >
-                            {ch.name} <span>{ch._count.products}</span>
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </li>
-              ))}
-            </ul>
+      <nav className="shop-cat-bar" aria-label="Categories">
+        <Link href={hrefFor({ category: "" })} className={`shop-cat-pill ${!category ? "active" : ""}`} id="filter-all">
+          All <span>{allCount}</span>
+        </Link>
+        {roots.map((root) => (
+          <div key={root.id} style={{ display: "contents" }}>
+            <Link
+              href={hrefFor({ category: root.slug })}
+              className={`shop-cat-pill ${category === root.slug ? "active" : ""}`}
+              id={`filter-${root.slug}`}
+            >
+              {root.name} <span>{root.totalProducts}</span>
+            </Link>
+            {root.children.map((ch) => (
+              <Link
+                key={ch.id}
+                href={hrefFor({ category: ch.slug })}
+                className={`shop-cat-pill ${category === ch.slug ? "active" : ""}`}
+                id={`filter-${ch.slug}`}
+              >
+                {ch.name} <span>{ch._count.products}</span>
+              </Link>
+            ))}
           </div>
+        ))}
+      </nav>
 
-          <div className="filter-group">
-            <h3>Price (PKR)</h3>
-            <form action="/shop" method="get" style={{ display: "grid", gap: "0.55rem" }}>
-              {category && <input type="hidden" name="category" value={category} />}
-              {q && <input type="hidden" name="q" value={q} />}
-              {sort !== "newest" && <input type="hidden" name="sort" value={sort} />}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.5rem" }}>
-                <input
-                  name="minPrice"
-                  type="number"
-                  min="0"
-                  placeholder="Min"
-                  defaultValue={Number.isFinite(minPrice) ? minPrice : ""}
-                  className="input"
-                  aria-label="Minimum price"
-                />
-                <input
-                  name="maxPrice"
-                  type="number"
-                  min="0"
-                  placeholder="Max"
-                  defaultValue={Number.isFinite(maxPrice) ? maxPrice : ""}
-                  className="input"
-                  aria-label="Maximum price"
-                />
-              </div>
-              <label className="checkbox" style={{ fontSize: "0.88rem" }}>
-                <input type="checkbox" name="inStock" value="1" defaultChecked={inStock} />
-                In stock only
-              </label>
-              <div style={{ display: "flex", gap: "0.5rem" }}>
-                <button type="submit" className="btn btn-sm" style={{ flex: 1 }}>
-                  Apply
-                </button>
-                {hasFilters && (
-                  <Link href="/shop" className="btn btn-ghost btn-sm">
-                    Reset
+      <section style={{ paddingBottom: "3rem" }}>
+        {(category === "custom" || activeParent?.slug === "custom") && (
+          <div className="demo-box" style={{ marginBottom: "1.25rem", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "1rem", flexWrap: "wrap" }}>
+            <span>
+              <strong>Want something 100% custom-built from your own sketch or photo?</strong> Submit exact dimensions &amp; photos for a free 24-hour quote.
+            </span>
+            <Link href="/custom-design" className="btn btn-brass btn-sm">
+              Upload Custom Design
+            </Link>
+          </div>
+        )}
+
+        <ShopToolbar
+          key={`${q}-${sort}-${category}-${minPrice}-${maxPrice}-${inStock}`}
+          q={q}
+          sort={sort}
+          category={category}
+          minPrice={Number.isFinite(minPrice) ? minPrice : ""}
+          maxPrice={Number.isFinite(maxPrice) ? maxPrice : ""}
+          inStock={inStock}
+          count={total}
+          categories={serializableCats}
+          allCount={allCount}
+        />
+        {products.length ? (
+          <>
+            <div className="product-grid">
+              {products.map((p) => (
+                <ProductCard key={p.id} product={p} />
+              ))}
+            </div>
+            {totalPages > 1 && (
+              <nav className="pagination" aria-label="Pagination">
+                {page > 1 && (
+                  <Link href={hrefFor({ page: page - 1 })} className="btn btn-ghost btn-sm">
+                    ← Previous
                   </Link>
                 )}
-              </div>
-            </form>
-          </div>
-        </aside>
-
-        <section>
-          {(category === "custom" || activeParent?.slug === "custom") && (
-            <div className="demo-box" style={{ marginBottom: "1.25rem", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "1rem", flexWrap: "wrap" }}>
-              <span>
-                <strong>Want something 100% custom-built from your own sketch or photo?</strong> Submit exact dimensions &amp; photos for a free 24-hour quote.
-              </span>
+                <span className="muted" style={{ fontSize: "0.9rem" }}>
+                  Page {page} of {totalPages}
+                </span>
+                {page < totalPages && (
+                  <Link href={hrefFor({ page: page + 1 })} className="btn btn-ghost btn-sm">
+                    Next →
+                  </Link>
+                )}
+              </nav>
+            )}
+          </>
+        ) : (
+          <div className="empty">
+            <h3>No pieces matched</h3>
+            <p className="muted">Try another category or adjust filters — or let us custom-craft exactly what you have in mind.</p>
+            <div style={{ display: "flex", gap: "0.6rem", justifyContent: "center", flexWrap: "wrap" }}>
+              <Link href="/shop" className="btn btn-ghost btn-sm">
+                Clear filters
+              </Link>
               <Link href="/custom-design" className="btn btn-brass btn-sm">
-                Upload Custom Design
+                Order a custom design
               </Link>
             </div>
-          )}
-
-          <ShopToolbar
-            key={`${q}-${minPrice}-${maxPrice}-${inStock}`}
-            q={q}
-            sort={sort}
-            category={category}
-            minPrice={Number.isFinite(minPrice) ? minPrice : ""}
-            maxPrice={Number.isFinite(maxPrice) ? maxPrice : ""}
-            inStock={inStock}
-            count={total}
-          />
-          {products.length ? (
-            <>
-              <div className="product-grid">
-                {products.map((p) => (
-                  <ProductCard key={p.id} product={p} />
-                ))}
-              </div>
-              {totalPages > 1 && (
-                <nav className="pagination" aria-label="Pagination">
-                  {page > 1 && (
-                    <Link href={hrefFor({ page: page - 1 })} className="btn btn-ghost btn-sm">
-                      ← Previous
-                    </Link>
-                  )}
-                  <span className="muted" style={{ fontSize: "0.9rem" }}>
-                    Page {page} of {totalPages}
-                  </span>
-                  {page < totalPages && (
-                    <Link href={hrefFor({ page: page + 1 })} className="btn btn-ghost btn-sm">
-                      Next →
-                    </Link>
-                  )}
-                </nav>
-              )}
-            </>
-          ) : (
-            <div className="empty">
-              <h3>No pieces matched</h3>
-              <p className="muted">Try another category — or let us custom-craft exactly what you have in mind.</p>
-              <div style={{ display: "flex", gap: "0.6rem", justifyContent: "center", flexWrap: "wrap" }}>
-                <Link href="/shop" className="btn btn-ghost btn-sm">
-                  Clear filters
-                </Link>
-                <Link href="/custom-design" className="btn btn-brass btn-sm">
-                  Order a custom design
-                </Link>
-              </div>
-            </div>
-          )}
-        </section>
-      </div>
+          </div>
+        )}
+      </section>
     </div>
   );
 }

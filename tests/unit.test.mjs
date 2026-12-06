@@ -896,3 +896,22 @@ describe("Unit 25: Automatic Admin Email & Password Sync (lib/admin-sync-core.js
     assert.equal(resolveConfiguredAdmin({}).configured, false);
   });
 });
+
+describe("Unit 26: Shop On-Demand Filter & Sort Drawer Guard", () => {
+  it("keeps price and sort controls collapsed inside the Filter & Sort button/drawer instead of open on /shop", () => {
+    const shopPage = fs.readFileSync(path.resolve(process.cwd(), "app/shop/page.js"), "utf8");
+    assert.ok(
+      !shopPage.includes('name="minPrice"') && !shopPage.includes('id="shop-sort"'),
+      "app/shop/page.js must not render always-open price or sort forms on the main screen"
+    );
+
+    const toolbar = fs.readFileSync(path.resolve(process.cwd(), "components/ShopToolbar.js"), "utf8");
+    assert.ok(
+      toolbar.includes('id="shop-filter-btn"') &&
+        toolbar.includes('id="shop-filter-drawer"') &&
+        toolbar.includes('"oldest"') &&
+        toolbar.includes('name="minPrice"'),
+      "ShopToolbar must provide the on-demand Filter & Sort button/drawer containing Sort (newest/oldest/price), Price range, and In-stock filters"
+    );
+  });
+});
