@@ -4,9 +4,10 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { THEME_PRESETS } from "@/lib/site-content-defaults";
+import BrandLogo from "./BrandLogo";
 
 const TABS = [
-  { id: "theme", label: "Theme & Banner" },
+  { id: "theme", label: "Logo, Theme & Banner" },
   { id: "hero", label: "Hero Section" },
   { id: "dual", label: "Ready Made & Custom Cards" },
   { id: "workshop", label: "Trust Bar & Workshop" },
@@ -43,7 +44,7 @@ function ImageField({ label, value, onChange, uploading, onUpload }) {
   );
 }
 
-export default function AdminCustomizerClient({ initialContent }) {
+export default function AdminCustomizerClient({ initialContent, storeName = "Metal Canvas" }) {
   const router = useRouter();
   const [content, setContent] = useState(initialContent);
   const [tab, setTab] = useState("theme");
@@ -144,6 +145,85 @@ export default function AdminCustomizerClient({ initialContent }) {
 
       {tab === "theme" && (
         <section className="panel" style={{ display: "grid", gap: "1.25rem" }}>
+          <div style={{ display: "grid", gap: "0.95rem", paddingBottom: "1.15rem", borderBottom: "1px solid var(--line)" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+              <div>
+                <h2 style={{ fontSize: "1.25rem", margin: 0 }}>Website Logo &amp; Branding</h2>
+                <p className="muted" style={{ margin: "0.25rem 0 0", fontSize: "0.9rem" }}>
+                  Upload a PNG, WebP, or JPG logo — updates your Header, Footer, and Order Invoices automatically.
+                </p>
+              </div>
+              {content.brand?.logoUrl && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  id="cz-logo-reset"
+                  onClick={() => updateSection("brand", "logoUrl", "")}
+                >
+                  Use default M icon
+                </button>
+              )}
+            </div>
+
+            <div className="logo-preview-grid" aria-label="Live logo previews">
+              <div className="logo-preview-box">
+                <span className="muted" style={{ fontSize: "0.72rem", textTransform: "uppercase", letterSpacing: "0.1em" }}>
+                  Header preview
+                </span>
+                <div className="logo" style={{ marginTop: "0.35rem" }}>
+                  <BrandLogo brand={content.brand} storeName={storeName} />
+                </div>
+              </div>
+              <div className="logo-preview-box logo-preview-dark">
+                <span style={{ fontSize: "0.72rem", textTransform: "uppercase", letterSpacing: "0.1em", opacity: 0.7 }}>
+                  Footer preview
+                </span>
+                <div className="logo" style={{ marginTop: "0.35rem", color: "#fff" }}>
+                  <BrandLogo brand={content.brand} storeName={storeName} />
+                </div>
+              </div>
+            </div>
+
+            <ImageField
+              label="Website logo image (transparent PNG recommended)"
+              value={content.brand?.logoUrl}
+              onChange={(url) => updateSection("brand", "logoUrl", url)}
+              uploading={uploadingKey === "brand-logo"}
+              onUpload={(e) =>
+                uploadPhoto(e.target.files?.[0], (url) => updateSection("brand", "logoUrl", url), "brand-logo")
+              }
+            />
+
+            <div className="form-grid" style={{ alignItems: "center" }}>
+              <div className="field">
+                <label htmlFor="cz-logo-height">
+                  Logo height: <strong>{content.brand?.logoHeight || 36}px</strong>
+                </label>
+                <input
+                  id="cz-logo-height"
+                  type="range"
+                  min={24}
+                  max={64}
+                  step={2}
+                  value={content.brand?.logoHeight || 36}
+                  onChange={(e) => updateSection("brand", "logoHeight", Number(e.target.value))}
+                  style={{ accentColor: "var(--brass)", cursor: "pointer" }}
+                />
+              </div>
+              <div className="field" style={{ paddingTop: "0.6rem" }}>
+                <label className="checkbox">
+                  <input
+                    id="cz-logo-show-name"
+                    type="checkbox"
+                    checked={content.brand?.showNameWithLogo !== false}
+                    onChange={(e) => updateSection("brand", "showNameWithLogo", e.target.checked)}
+                  />
+                  Show store name text beside uploaded logo
+                </label>
+              </div>
+            </div>
+          </div>
+
           <div>
             <h2 style={{ fontSize: "1.25rem", margin: 0 }}>Website Color Theme</h2>
             <p className="muted" style={{ margin: "0.25rem 0 0", fontSize: "0.9rem" }}>

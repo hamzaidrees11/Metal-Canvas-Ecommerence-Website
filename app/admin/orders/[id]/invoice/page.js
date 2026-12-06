@@ -2,7 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getStoreSettings } from "@/lib/settings";
+import { getSiteContent } from "@/lib/site-content";
 import { formatPKR, optimizeImageUrl, paymentLabel } from "@/lib/store";
+import BrandLogo from "@/components/BrandLogo";
 import PrintButton from "@/components/PrintButton";
 
 export const dynamic = "force-dynamic";
@@ -11,9 +13,10 @@ export default async function AdminOrderInvoicePage({ params }) {
   const id = parseInt((await params).id, 10);
   if (!Number.isFinite(id)) notFound();
 
-  const [order, settings] = await Promise.all([
+  const [order, settings, content] = await Promise.all([
     prisma.order.findUnique({ where: { id }, include: { items: true } }),
     getStoreSettings(),
+    getSiteContent(),
   ]);
   if (!order) notFound();
 
@@ -35,8 +38,10 @@ export default async function AdminOrderInvoicePage({ params }) {
       <article className="invoice-sheet">
         <header className="invoice-head">
           <div>
-            <h2 style={{ margin: 0, fontSize: "1.8rem" }}>{settings.storeName}</h2>
-            <div style={{ fontSize: "0.9rem", color: "#555", marginTop: "0.25rem" }}>
+            <div className="logo" style={{ fontSize: "1.6rem" }}>
+              <BrandLogo brand={content.brand} storeName={settings.storeName} maxHeight={44} />
+            </div>
+            <div style={{ fontSize: "0.9rem", color: "#555", marginTop: "0.35rem" }}>
               {settings.city} · {settings.phone} · {settings.email}
             </div>
           </div>

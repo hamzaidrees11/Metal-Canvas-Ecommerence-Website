@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getStoreSettings } from "@/lib/settings";
 import { getSiteContent } from "@/lib/site-content";
 import { getCategoryTree } from "@/lib/catalog";
-import { LogoMark } from "./Icons";
+import BrandLogo from "./BrandLogo";
 
 export default async function Footer() {
   const [settings, content, { roots }] = await Promise.all([getStoreSettings(), getSiteContent(), getCategoryTree()]);
@@ -15,10 +15,7 @@ export default async function Footer() {
         <div className="footer-grid">
           <div>
             <Link href="/" className="logo">
-              <span className="logo-mark">
-                <LogoMark />
-              </span>
-              {settings.storeName}
+              <BrandLogo brand={content.brand} storeName={settings.storeName} />
             </Link>
             <p style={{ marginTop: "1rem", maxWidth: "36ch" }}>{content.footer.description}</p>
           </div>

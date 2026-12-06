@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getStoreSettings } from "@/lib/settings";
 import { getSmtpStatus } from "@/lib/email";
 import { getPaymentGatewayStatus } from "@/lib/card-charge";
@@ -25,6 +26,9 @@ export default async function AdminSettingsPage() {
           <span className="eyebrow">Configuration &amp; Automation</span>
           <h1 style={{ marginTop: "0.25rem" }}>Store settings &amp; Live Service Diagnostics</h1>
         </div>
+        <Link href="/admin/customize" className="btn btn-ghost btn-sm">
+          Edit Website Logo &amp; Theme →
+        </Link>
       </div>
       <AdminSettingsForm
         initial={settings}

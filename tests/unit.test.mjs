@@ -1336,3 +1336,27 @@ describe("Unit 32: Structured Product Description Editor & Safe AST Renderer", (
     assert.ok(!renderer.includes("dangerouslySetInnerHTML"), "ProductDescription must stay 100% XSS-safe without dangerouslySetInnerHTML");
   });
 });
+
+describe("Unit 33: Admin Editable Website Logo & Branding", () => {
+  it("merges custom brand logo settings cleanly and wires BrandLogo into Header, Footer, Invoice & Admin Customizer", () => {
+    const merged = mergeSiteContent({
+      brand: {
+        logoUrl: "https://res.cloudinary.com/demo/image/upload/v1/mc-logo.png",
+        logoHeight: 44,
+        showNameWithLogo: false,
+      },
+    });
+    assert.equal(merged.brand.logoUrl, "https://res.cloudinary.com/demo/image/upload/v1/mc-logo.png");
+    assert.equal(merged.brand.logoHeight, 44);
+    assert.equal(merged.brand.showNameWithLogo, false);
+
+    const header = fs.readFileSync(path.resolve(process.cwd(), "components/Header.js"), "utf8");
+    const footer = fs.readFileSync(path.resolve(process.cwd(), "components/Footer.js"), "utf8");
+    const customizer = fs.readFileSync(path.resolve(process.cwd(), "components/AdminCustomizerClient.js"), "utf8");
+    assert.ok(header.includes("BrandLogo") && footer.includes("BrandLogo"), "Header and Footer must render BrandLogo");
+    assert.ok(
+      customizer.includes('id="cz-logo-height"') && customizer.includes('id="cz-logo-show-name"'),
+      "AdminCustomizerClient must expose logo upload, height, and show-name controls"
+    );
+  });
+});

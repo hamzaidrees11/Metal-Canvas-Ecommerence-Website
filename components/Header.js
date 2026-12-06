@@ -3,7 +3,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { getStoreSettings } from "@/lib/settings";
 import { getSiteContent } from "@/lib/site-content";
 import { getCategoryTree } from "@/lib/catalog";
-import { LogoMark } from "./Icons";
+import BrandLogo from "./BrandLogo";
 import HeaderActions from "./HeaderActions";
 
 export default async function Header() {
@@ -46,10 +46,7 @@ export default async function Header() {
       <header className="header">
         <div className="container header-inner">
           <Link href="/" className="logo" id="nav-logo" aria-label={`${settings.storeName} home`}>
-            <span className="logo-mark">
-              <LogoMark />
-            </span>
-            {settings.storeName}
+            <BrandLogo brand={content.brand} storeName={settings.storeName} />
           </Link>
           <nav className="nav" aria-label="Main">
             {flatNav.map((item) =>
