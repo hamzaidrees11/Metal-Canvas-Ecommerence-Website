@@ -70,6 +70,7 @@ import {
   verifyDeviceCookie,
 } from "../lib/coupon-guard-core.js";
 import { VERIFIED_REVIEW_ORDER_STATUSES, classifyReviewEligibility } from "../lib/reviews-core.js";
+import { resolveConfiguredAdmin, syncAdminAccount } from "../lib/admin-sync-core.js";
 
 describe("Unit 1: Pricing, Currency & Shipping Module (lib/store.js)", () => {
   it("formats Pakistani Rupee amounts consistently", () => {
@@ -820,5 +821,78 @@ describe("Unit 24: Mobile Responsive Viewport & Zero Horizontal Overflow Guard",
       css.lastIndexOf(".pdp-gallery") > css.indexOf(".pdp-gallery {\n  position: sticky;"),
       "Mobile .pdp-gallery position: static reset must appear after sticky declaration"
     );
+  });
+});
+
+describe("Unit 25: Automatic Admin Email & Password Sync (lib/admin-sync-core.js)", () => {
+  function makeMockDb(seedUsers = []) {
+    const users = seedUsers.map((u) => ({ ...u }));
+    let nextId = Math.max(0, ...users.map((u) => u.id)) + 1;
+    return {
+      users,
+      user: {
+        async findUnique({ where }) {
+          return users.find((u) => (where.email ? u.email === where.email : u.id === where.id)) || null;
+        },
+        async findMany({ where }) {
+          return users.filter((u) => (!where?.role || u.role === where.role)).sort((a, b) => a.id - b.id);
+        },
+        async update({ where, data }) {
+          const u = users.find((x) => x.id === where.id);
+          Object.assign(u, data);
+          return u;
+        },
+        async updateMany({ where, data }) {
+          const ids = where?.id?.in || [];
+          let count = 0;
+          for (const u of users) {
+            if (ids.includes(u.id)) {
+              Object.assign(u, data);
+              count += 1;
+            }
+          }
+          return { count };
+        },
+        async create({ data }) {
+          const created = { id: nextId++, ...data };
+          users.push(created);
+          return created;
+        },
+      },
+    };
+  }
+
+  it("renames the existing admin email when ADMIN_EMAIL changes so the old email can no longer log in", async () => {
+    const db = makeMockDb([
+      { id: 1, name: "Metal Canvas Admin", email: "oldadmin@gmail.com", password: "oldhash", role: "ADMIN" },
+    ]);
+    const res = await syncAdminAccount(db, {
+      ADMIN_EMAIL: "  NewAdmin@gmail.com ",
+      ADMIN_PASSWORD: "NewStrongPassword123",
+    });
+    assert.equal(res.synced, true);
+    assert.equal(res.action, "renamed");
+    assert.equal(res.previousEmail, "oldadmin@gmail.com");
+    assert.equal(res.email, "newadmin@gmail.com");
+    assert.equal(await db.user.findUnique({ where: { email: "oldadmin@gmail.com" } }), null);
+    const updated = await db.user.findUnique({ where: { email: "newadmin@gmail.com" } });
+    assert.equal(updated.role, "ADMIN");
+  });
+
+  it("promotes an existing customer email to ADMIN and demotes old admin accounts to CUSTOMER", async () => {
+    const db = makeMockDb([
+      { id: 1, name: "Old Admin", email: "admin@metalcanvas.pk", password: "h1", role: "ADMIN" },
+      { id: 2, name: "Hamza", email: "hamza@gmail.com", password: "h2", role: "CUSTOMER" },
+    ]);
+    const res = await syncAdminAccount(db, {
+      ADMIN_EMAIL: "hamza@gmail.com",
+      ADMIN_PASSWORD: "MyNewPass!99",
+    });
+    assert.equal(res.synced, true);
+    assert.equal(res.action, "promoted_and_demoted_old");
+    assert.equal(res.demotedCount, 1);
+    assert.equal((await db.user.findUnique({ where: { email: "hamza@gmail.com" } })).role, "ADMIN");
+    assert.equal((await db.user.findUnique({ where: { email: "admin@metalcanvas.pk" } })).role, "CUSTOMER");
+    assert.equal(resolveConfiguredAdmin({}).configured, false);
   });
 });

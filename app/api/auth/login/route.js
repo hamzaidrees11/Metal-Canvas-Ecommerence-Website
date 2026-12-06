@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { createSession } from "@/lib/auth";
+import { ensureAdminSynced } from "@/lib/admin-sync";
 import { ok, fail, readJson } from "@/lib/api";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
@@ -13,6 +14,9 @@ export async function POST(request) {
     const { email, password } = await readJson(request);
     const cleanEmail = String(email || "").trim().toLowerCase();
     if (!cleanEmail || !password) return fail("Email and password are required.");
+
+    // Ensure any updated Heroku ADMIN_EMAIL / ADMIN_PASSWORD Config Vars are synced immediately
+    await ensureAdminSynced();
 
     const cleanPassword = String(password || "").trim();
     const user = await prisma.user.findUnique({ where: { email: cleanEmail } });

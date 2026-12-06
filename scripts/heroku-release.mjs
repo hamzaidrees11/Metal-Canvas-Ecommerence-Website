@@ -8,8 +8,8 @@ import dotenv from "dotenv";
 import pkg from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
-import bcrypt from "bcryptjs";
 import { resolveDirectMigrationUrl } from "../lib/db-url.js";
+import { syncAdminAccount } from "../lib/admin-sync-core.js";
 
 dotenv.config({ path: ".env.local" });
 dotenv.config();
@@ -150,17 +150,14 @@ try {
     console.log(`[release] Database already initialized (${count} categories found).`);
   }
 
-  // Always ensure the configured admin account matches Config Vars (trimmed safely)
-  const adminEmail = (process.env.ADMIN_EMAIL || "admin@metalcanvas.pk").trim().toLowerCase();
-  const adminPass = (process.env.ADMIN_PASSWORD || "admin123").trim();
-  if (adminEmail && adminPass) {
-    const hash = await bcrypt.hash(adminPass, 10);
-    await prisma.user.upsert({
-      where: { email: adminEmail },
-      update: { role: "ADMIN", password: hash },
-      create: { name: "Metal Canvas Admin", email: adminEmail, password: hash, role: "ADMIN" },
-    });
-    console.log(`[release] Admin account synced: ${adminEmail}`);
+  // Always ensure the configured admin account matches Config Vars (renaming/demoting old admin emails)
+  const adminSync = await syncAdminAccount(prisma, process.env, { allowDefault: true });
+  if (adminSync.synced) {
+    console.log(
+      `[release] Admin account synced (${adminSync.action}): ${adminSync.email}` +
+        (adminSync.previousEmail ? ` (replaced ${adminSync.previousEmail})` : "") +
+        (adminSync.demotedCount ? ` · demoted ${adminSync.demotedCount} old admin(s)` : "")
+    );
   }
 } finally {
   await prisma.$disconnect();
