@@ -3372,6 +3372,7 @@ p {
   .summary,
   .filters {
     position: static;
+    top: auto;
   }
 
   .split,
@@ -3423,6 +3424,10 @@ p {
 
   .hero {
     min-height: auto;
+  }
+
+  .hero::after {
+    background: linear-gradient(180deg, hsl(30 10% 6% / 0.72) 0%, hsl(30 10% 6% / 0.84) 100%);
   }
 
   .hero-content {
