@@ -563,15 +563,9 @@ export default function ProductDetailClient({
         <nav className="crumbs" aria-label="Breadcrumb">
           <Link href="/">Home</Link>
           <span aria-hidden="true">›</span>
-          {product.category.parent && (
-            <>
-              <Link href={`/shop?category=${encodeURIComponent(product.category.parent.slug)}`}>
-                {product.category.parent.name}
-              </Link>
-              <span aria-hidden="true">›</span>
-            </>
-          )}
-          <Link href={`/shop?category=${encodeURIComponent(product.category.slug)}`}>{product.category.name}</Link>
+          <Link href={activeAvailability === "ready-made" ? "/shop?availability=ready-made" : "/shop"}>
+            {activeAvailability === "ready-made" ? "Ready-Made" : "All Products"}
+          </Link>
           <span aria-hidden="true">›</span>
           <span aria-current="page" className="crumbs-current">{product.name}</span>
         </nav>
@@ -586,10 +580,6 @@ export default function ProductDetailClient({
                 ? "Currently Out of Stock"
                 : "Made-to-Order"}
           </span>
-          {productFacets.placement.slice(0, 2).map((pl) => (
-            <span key={pl} className="tag">{pl}</span>
-          ))}
-          {productFacets.sizeBucket && <span className="tag">Size: {productFacets.sizeBucket}</span>}
         </div>
 
         {reviewCount > 0 && (

@@ -2094,7 +2094,7 @@ describe("Unit 41: 3-Layer Product Catalog, Dynamic Visibility, Multi-Facet Filt
     assert.equal(catStore.find((c) => c.id === prodStore[1].categoryId)?.slug, "display-racks");
     assert.ok(prodStore[1].searchKeywords.includes("loha rack"));
 
-    // Verify Header has the exact 4 primary navigation links & ProductCard / PDP enhancements exist
+    // Verify Header has the clean 3 primary navigation links & ProductCard / PDP enhancements exist
     const headerSrc = fs.readFileSync(path.resolve(process.cwd(), "components/Header.js"), "utf8");
     const cardSrc = fs.readFileSync(path.resolve(process.cwd(), "components/ProductCard.js"), "utf8");
     const pdpSrc = fs.readFileSync(path.resolve(process.cwd(), "components/ProductDetailClient.js"), "utf8");
@@ -2102,15 +2102,15 @@ describe("Unit 41: 3-Layer Product Catalog, Dynamic Visibility, Multi-Facet Filt
     assert.ok(
       headerSrc.includes("All Products") &&
         headerSrc.includes("Ready-Made") &&
-        headerSrc.includes("Shop by Category") &&
-        headerSrc.includes("Custom Order"),
-      "Header must render the 4 primary navigation links"
+        headerSrc.includes("Custom Order") &&
+        !headerSrc.includes("Shop by Category"),
+      "Header must render the clean 3 primary navigation links (All Products, Ready-Made, Custom Order) without a category dropdown maze"
     );
     assert.ok(cardSrc.includes("Ready to Ship") && cardSrc.includes("card-swatches"), "ProductCard must render Ready to Ship badge & color swatches");
     assert.ok(pdpSrc.includes("Ready-Made (In Stock)") && pdpSrc.includes("Made-to-Order"), "PDP variant selector must distinguish Ready-Made vs Made-to-Order");
     assert.ok(
-      shopPageSrc.includes('from "@/lib/catalog-taxonomy"') && !shopPageSrc.includes('{ buildShopUrl } from "@/components/ShopFilterSidebar"'),
-      "Server Component app/shop/page.js must import buildShopUrl from shared lib/catalog-taxonomy (never from a 'use client' module)"
+      shopPageSrc.includes('from "@/lib/catalog-taxonomy"') && !shopPageSrc.includes("ShopFilterSidebar"),
+      "Server Component app/shop/page.js must stay simple without ShopFilterSidebar and import buildShopUrl from shared lib/catalog-taxonomy"
     );
   });
 });
@@ -2226,18 +2226,16 @@ describe("Unit 44: Clean Minimal Header (Cart + Menu Only), Collapsible Mobile M
     assert.ok(actionsSrc.includes('id="nav-cart"') && actionsSrc.includes("BagIcon"), "Header must retain essential Cart button");
     assert.ok(actionsSrc.includes('id="nav-menu-toggle"') && actionsSrc.includes("MenuIcon"), "Header must retain essential Menu toggle");
 
-    // Collapsible Shop by Category in mobile menu + auto-close on link click
+    // Mobile menu auto-closes on link click and has no nested category dropdown
     assert.ok(
-      actionsSrc.includes('id="mobile-cat-toggle"') &&
-        actionsSrc.includes("aria-expanded={isExpanded}") &&
-        actionsSrc.includes("onClick={closeMenu}"),
-      "Mobile menu must collapse Shop by Category by default and close cleanly on link clicks"
+      actionsSrc.includes("onClick={closeMenu}") && !actionsSrc.includes("mobile-cat-toggle"),
+      "Mobile menu must stay simple without nested category dropdowns and close cleanly on link clicks"
     );
 
-    // No duplicate Custom Fabrication link inside Shop by Category when Custom Order is already a primary nav item
+    // No category dropdown maze in Header
     assert.ok(
-      !headerSrc.includes("Custom Fabrication (Upload Design)"),
-      "Shop by Category must not duplicate the Custom Order primary link"
+      !headerSrc.includes("Shop by Category") && !headerSrc.includes("Custom Fabrication (Upload Design)"),
+      "Header must not render a category dropdown or duplicate Custom Fabrication link"
     );
 
     // No extra floating Wishlist heart icons, photo counter pill, or play/pause icon buttons on photos
@@ -2253,12 +2251,54 @@ describe("Unit 44: Clean Minimal Header (Cart + Menu Only), Collapsible Mobile M
       "HeroShowcase must not render floating play/pause button icon on hero slides"
     );
 
-    // Mobile CSS prevents brand logo/name truncation and styles collapsible mobile categories
+    // Mobile CSS prevents brand logo/name truncation
     assert.ok(
-      css.includes(".header .brand-logo-box") &&
-        css.includes(".mobile-nav-accordion-btn") &&
-        css.includes(".mobile-nav-sublist"),
-      "CSS must cap mobile header logo size cleanly and style collapsible mobile category drawer"
+      css.includes(".header .brand-logo-box"),
+      "CSS must cap mobile header logo size cleanly so brand name is never clipped"
+    );
+  });
+});
+
+describe("Unit 45: Ultra-Simple 3-View Navigation (All Products, Ready-Made, Custom Order) & Clean Admin Categories", () => {
+  it("removes category dropdowns, filter sidebars, and auto-39-category re-seeding while keeping search, sort/price, and 1-click empty category cleanup", () => {
+    const headerSrc = fs.readFileSync(path.resolve(process.cwd(), "components/Header.js"), "utf8");
+    const footerSrc = fs.readFileSync(path.resolve(process.cwd(), "components/Footer.js"), "utf8");
+    const shopSrc = fs.readFileSync(path.resolve(process.cwd(), "app/shop/page.js"), "utf8");
+    const toolbarSrc = fs.readFileSync(path.resolve(process.cwd(), "components/ShopToolbar.js"), "utf8");
+    const adminCatSrc = fs.readFileSync(path.resolve(process.cwd(), "components/AdminCategoriesClient.js"), "utf8");
+    const releaseSrc = fs.readFileSync(path.resolve(process.cwd(), "scripts/heroku-release.mjs"), "utf8");
+
+    assert.ok(
+      headerSrc.includes("All Products") &&
+        headerSrc.includes("Ready-Made") &&
+        headerSrc.includes("Custom Order") &&
+        !headerSrc.includes("Shop by Category") &&
+        !headerSrc.includes("getCategoryTree"),
+      "Header must expose only All Products, Ready-Made, and Custom Order"
+    );
+    assert.ok(!footerSrc.includes("getCategoryTree"), "Footer must use simple 3-link Shop navigation without nested categories");
+    assert.ok(
+      !shopSrc.includes("ShopFilterSidebar") &&
+        !shopSrc.includes("getCategoryTree") &&
+        shopSrc.includes("filter-all") &&
+        shopSrc.includes("filter-ready-made") &&
+        shopSrc.includes("filter-custom-order"),
+      "Shop page must show only All Products, Ready-Made, and Custom Order with full-width product grid and no filter sidebar"
+    );
+    assert.ok(
+      toolbarSrc.includes('id="shop-search"') &&
+        toolbarSrc.includes('id="shop-filter-btn"') &&
+        !toolbarSrc.includes("facets.materials") &&
+        !toolbarSrc.includes("facets.rooms"),
+      "ShopToolbar must keep search + simple Sort & Price without multi-facet category/material/room clutter"
+    );
+    assert.ok(
+      adminCatSrc.includes('id="cat-clean-empty"') && adminCatSrc.includes("cleanEmptyCategories"),
+      "AdminCategoriesClient must provide 1-click cleanup for empty unused categories"
+    );
+    assert.ok(
+      !releaseSrc.includes("syncMasterTaxonomyAndLiveProducts"),
+      "Heroku release script must not re-create 39 nested categories on every deploy"
     );
   });
 });
