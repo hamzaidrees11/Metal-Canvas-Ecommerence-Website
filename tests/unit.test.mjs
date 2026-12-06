@@ -589,8 +589,8 @@ describe("Unit 18: Product Multi-Photo Gallery Visibility & Optimization Guard",
 
     const pdp = fs.readFileSync(path.resolve(process.cwd(), "components/ProductDetailClient.js"), "utf8");
     assert.ok(
-      pdp.includes("optimizeImageUrl(src, 220)") && pdp.includes("pdp-nav-next") && pdp.includes("pdp-counter"),
-      "ProductDetailClient must optimize gallery thumbnails and render Prev/Next navigation + photo counter"
+      pdp.includes("optimizeImageUrl(src, 220)") && pdp.includes("pdp-nav-next") && pdp.includes("pdp-thumb-num"),
+      "ProductDetailClient must optimize gallery thumbnails and render Prev/Next navigation + numbered thumbnails"
     );
 
     const card = fs.readFileSync(path.resolve(process.cwd(), "components/ProductCard.js"), "utf8");
@@ -1498,7 +1498,6 @@ describe("Unit 34: Product Videos & Animated Floating Hero/Product Slideshow", (
     );
     assert.ok(
       pdpComp.includes("<video") &&
-        pdpComp.includes('id="pdp-autoplay-toggle"') &&
         pdpComp.includes("window.setTimeout") &&
         !pdpComp.includes("prefers-reduced-motion"),
       "ProductDetailClient must render video player & reliable auto-slide photo timer"
@@ -2241,9 +2240,18 @@ describe("Unit 44: Clean Minimal Header (Cart + Menu Only), Collapsible Mobile M
       "Shop by Category must not duplicate the Custom Order primary link"
     );
 
-    // No extra floating Wishlist heart icons on Product Cards or Product Detail Page
+    // No extra floating Wishlist heart icons, photo counter pill, or play/pause icon buttons on photos
+    const heroSrc = fs.readFileSync(path.resolve(process.cwd(), "components/HeroShowcase.js"), "utf8");
     assert.ok(!cardSrc.includes("WishlistButton"), "ProductCard must not render floating heart icon");
     assert.ok(!pdpSrc.includes("WishlistButton"), "ProductDetailClient must not render extra Wishlist heart button");
+    assert.ok(
+      !pdpSrc.includes("pdp-counter") && !pdpSrc.includes("pdp-autoplay-btn") && !pdpSrc.includes('id="pdp-autoplay-toggle"'),
+      "ProductDetailClient must not overlay photo counter (2/5) or play/pause button icon on product photos"
+    );
+    assert.ok(
+      !heroSrc.includes("hero-pause-btn") && !heroSrc.includes('id="hero-autoplay-toggle"'),
+      "HeroShowcase must not render floating play/pause button icon on hero slides"
+    );
 
     // Mobile CSS prevents brand logo/name truncation and styles collapsible mobile categories
     assert.ok(

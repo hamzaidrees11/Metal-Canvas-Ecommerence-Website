@@ -498,11 +498,6 @@ export default function ProductDetailClient({
             />
           )}
 
-          <span className="pdp-counter" aria-live="polite">
-            {activeIsVideo ? "▶ Video " : "#"}
-            {activeIdx + 1} / {gallery.length}
-          </span>
-
           {gallery.length > 1 && (
             <>
               <button
@@ -529,22 +524,6 @@ export default function ProductDetailClient({
               >
                 ›
               </button>
-              {photoIndices.length > 1 && !activeIsVideo && (
-                <button
-                  type="button"
-                  className="pdp-autoplay-btn"
-                  id="pdp-autoplay-toggle"
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setAutoPlay((p) => !p);
-                  }}
-                  aria-label={autoPlay ? "Pause photo slideshow" : "Play photo slideshow"}
-                  title={autoPlay ? "Pause slideshow" : "Play slideshow"}
-                >
-                  {autoPlay ? "⏸" : "▶"}
-                </button>
-              )}
             </>
           )}
         </div>
