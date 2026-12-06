@@ -1,7 +1,8 @@
+import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { ok, fail, readJson } from "@/lib/api";
-import { slugify } from "@/lib/store";
+import { isSafeMediaUrl, slugify } from "@/lib/store";
 
 async function getId(ctx) {
   const n = parseInt((await ctx.params).id, 10);
@@ -13,13 +14,24 @@ export async function PUT(request, ctx) {
   const id = await getId(ctx);
   if (!id) return fail("Category not found.", 404);
 
-  const { name, description, image, parentId, sortOrder } = await readJson(request);
-  if (!name?.trim()) return fail("Category name is required.");
-  const slug = slugify(name);
-  if (!slug) return fail("Invalid category name.");
+  const existing = await prisma.category.findUnique({
+    where: { id },
+    include: { _count: { select: { children: true, products: true } } },
+  });
+  if (!existing) return fail("Category not found.", 404);
 
+  const { name, description, image, parentId, sortOrder } = await readJson(request);
+  const cleanName = String(name || "").trim();
+  if (!cleanName) return fail("Category name is required.");
+
+  const slug = slugify(cleanName) || existing.slug;
   const conflict = await prisma.category.findFirst({ where: { slug, NOT: { id } } });
   if (conflict) return fail("Another category with that name already exists.", 409);
+
+  const cleanImage = String(image || "").trim();
+  if (cleanImage && !isSafeMediaUrl(cleanImage)) {
+    return fail("Cover image must be a valid relative path (/images/...) or https:// URL.");
+  }
 
   let cleanParentId = null;
   if (parentId !== undefined && parentId !== null && parentId !== "") {
@@ -28,8 +40,11 @@ export async function PUT(request, ctx) {
     const parent = await prisma.category.findUnique({ where: { id: pid } });
     if (!parent) return fail("Parent category not found.");
     if (parent.parentId) return fail("Sub-categories can only be placed under a main category.");
-    const hasChildren = await prisma.category.count({ where: { parentId: id } });
-    if (hasChildren > 0) return fail("Cannot move a main category that already has sub-categories under another category.");
+    if (existing._count.children > 0) {
+      return fail(
+        `Cannot convert “${existing.name}” into a sub-category while it has ${existing._count.children} sub-category item(s). Keep Parent as None to edit this main category.`
+      );
+    }
     cleanParentId = pid;
   }
 
@@ -39,17 +54,25 @@ export async function PUT(request, ctx) {
     const category = await prisma.category.update({
       where: { id },
       data: {
-        name: name.trim(),
+        name: cleanName,
         slug,
-        description: description?.trim() || null,
-        image: image?.trim() || null,
+        description: String(description || "").trim() || null,
+        image: cleanImage || null,
         parentId: cleanParentId,
         sortOrder: orderNum,
       },
+      include: { _count: { select: { products: true } } },
     });
+
+    revalidatePath("/", "layout");
+    revalidatePath("/shop");
+    revalidatePath("/admin/categories");
     return ok({ category });
-  } catch {
-    return fail("Category not found.", 404);
+  } catch (err) {
+    if (err?.code === "P2025") return fail("Category not found.", 404);
+    if (err?.code === "P2002") return fail("Another category with that name already exists.", 409);
+    console.error("[categories PUT error]", err);
+    return fail(`Could not update category: ${err?.message || "Please try again."}`, 500);
   }
 }
 
@@ -82,6 +105,10 @@ export async function DELETE(request, ctx) {
       await tx.category.updateMany({ where: { parentId: id }, data: { parentId: null } });
       await tx.category.delete({ where: { id } });
     });
+
+    revalidatePath("/", "layout");
+    revalidatePath("/shop");
+    revalidatePath("/admin/categories");
     return ok({ deleted: true, reassignedProducts: existing._count.products });
   }
 
@@ -89,5 +116,9 @@ export async function DELETE(request, ctx) {
     await tx.category.updateMany({ where: { parentId: id }, data: { parentId: null } });
     await tx.category.delete({ where: { id } });
   });
+
+  revalidatePath("/", "layout");
+  revalidatePath("/shop");
+  revalidatePath("/admin/categories");
   return ok({ deleted: true });
 }

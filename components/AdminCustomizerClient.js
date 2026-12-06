@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { THEME_PRESETS } from "@/lib/site-content-defaults";
+import { fetchJson } from "@/lib/fetch-safe";
 import BrandLogo from "./BrandLogo";
 
 const TABS = [
@@ -14,6 +15,33 @@ const TABS = [
   { id: "sections", label: "Sections & Bottom CTA" },
   { id: "about", label: "About & Footer" },
   { id: "auth", label: "Login & Register" },
+];
+
+const LOGO_SHAPES = [
+  { id: "none", label: "No Box" },
+  { id: "circle", label: "Round Circle" },
+  { id: "rounded", label: "Rounded Box" },
+  { id: "pill", label: "Pill Capsule" },
+  { id: "square", label: "Sharp Square" },
+];
+
+const LOGO_BGS = [
+  { id: "transparent", label: "Transparent" },
+  { id: "light", label: "White" },
+  { id: "dark", label: "Charcoal" },
+  { id: "brass", label: "Brass Gold" },
+];
+
+const LOGO_BORDERS = [
+  { id: "none", label: "No Border" },
+  { id: "subtle", label: "Subtle" },
+  { id: "brass", label: "Brass Ring" },
+  { id: "ink", label: "Dark Ring" },
+];
+
+const LOGO_FITS = [
+  { id: "contain", label: "Fit Full Logo" },
+  { id: "cover", label: "Fill / Zoom Box" },
 ];
 
 function ImageField({ label, value, onChange, uploading, onUpload }) {
@@ -44,10 +72,15 @@ function ImageField({ label, value, onChange, uploading, onUpload }) {
   );
 }
 
-export default function AdminCustomizerClient({ initialContent, storeName = "Metal Canvas" }) {
+export default function AdminCustomizerClient({
+  initialContent,
+  storeName = "Metal Canvas",
+  initialTab = "theme",
+}) {
   const router = useRouter();
   const [content, setContent] = useState(initialContent);
-  const [tab, setTab] = useState("theme");
+  const validTab = TABS.some((t) => t.id === initialTab) ? initialTab : "theme";
+  const [tab, setTab] = useState(validTab);
   const [uploadingKey, setUploadingKey] = useState("");
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
@@ -83,10 +116,9 @@ export default function AdminCustomizerClient({ initialContent, storeName = "Met
     setError("");
     const fd = new FormData();
     fd.append("file", file);
-    const res = await fetch("/api/upload", { method: "POST", body: fd });
-    const data = await res.json();
+    const { ok, data, error: reqErr } = await fetchJson("/api/upload", { method: "POST", body: fd });
     setUploadingKey("");
-    if (!res.ok) return setError(data.error || "Upload failed.");
+    if (!ok) return setError(reqErr || "Upload failed.");
     onDone(data.url);
   }
 
@@ -95,14 +127,12 @@ export default function AdminCustomizerClient({ initialContent, storeName = "Met
     setSaving(true);
     setStatusMsg("");
     setError("");
-    const res = await fetch("/api/site-content", {
+    const { ok, data, error: reqErr } = await fetchJson("/api/site-content", {
       method: "PUT",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ content }),
     });
-    const data = await res.json();
     setSaving(false);
-    if (!res.ok) return setError(data.error || "Could not save changes.");
+    if (!ok) return setError(reqErr || "Could not save changes.");
     setContent(data.content);
     setStatusMsg("All page customizations saved & live across your website!");
     router.refresh();
@@ -112,18 +142,15 @@ export default function AdminCustomizerClient({ initialContent, storeName = "Met
     if (!confirm("Reset all page text, images, section toggles, and theme back to defaults?")) return;
     setSaving(true);
     setError("");
-    const res = await fetch("/api/site-content", {
+    const { ok, data, error: reqErr } = await fetchJson("/api/site-content", {
       method: "PUT",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ reset: true }),
     });
-    const data = await res.json();
     setSaving(false);
-    if (res.ok) {
-      setContent(data.content);
-      setStatusMsg("Reset to default website design.");
-      router.refresh();
-    }
+    if (!ok) return setError(reqErr || "Could not reset defaults.");
+    setContent(data.content);
+    setStatusMsg("Reset to default website design.");
+    router.refresh();
   }
 
   return (
@@ -194,23 +221,117 @@ export default function AdminCustomizerClient({ initialContent, storeName = "Met
               }
             />
 
-            <div className="form-grid" style={{ alignItems: "center" }}>
+            <div className="form-grid" style={{ alignItems: "start" }}>
+              <div className="field full">
+                <label>Logo frame shape</label>
+                <div className="logo-option-pills" role="group" aria-label="Logo shape">
+                  {LOGO_SHAPES.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      id={`cz-logo-shape-${s.id}`}
+                      className={`logo-option-pill ${(content.brand?.logoShape || "none") === s.id ? "active" : ""}`}
+                      onClick={() => updateSection("brand", "logoShape", s.id)}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="field">
+                <label>Box background</label>
+                <div className="logo-option-pills" role="group" aria-label="Logo background">
+                  {LOGO_BGS.map((b) => (
+                    <button
+                      key={b.id}
+                      type="button"
+                      className={`logo-option-pill ${(content.brand?.logoBg || "transparent") === b.id ? "active" : ""}`}
+                      onClick={() => updateSection("brand", "logoBg", b.id)}
+                    >
+                      {b.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="field">
+                <label>Border ring</label>
+                <div className="logo-option-pills" role="group" aria-label="Logo border">
+                  {LOGO_BORDERS.map((bd) => (
+                    <button
+                      key={bd.id}
+                      type="button"
+                      className={`logo-option-pill ${(content.brand?.logoBorder || "none") === bd.id ? "active" : ""}`}
+                      onClick={() => updateSection("brand", "logoBorder", bd.id)}
+                    >
+                      {bd.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="field">
+                <label>Image fit inside box</label>
+                <div className="logo-option-pills" role="group" aria-label="Logo image fit">
+                  {LOGO_FITS.map((ft) => (
+                    <button
+                      key={ft.id}
+                      type="button"
+                      className={`logo-option-pill ${(content.brand?.logoFit || "contain") === ft.id ? "active" : ""}`}
+                      onClick={() => updateSection("brand", "logoFit", ft.id)}
+                    >
+                      {ft.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div className="field">
                 <label htmlFor="cz-logo-height">
-                  Logo height: <strong>{content.brand?.logoHeight || 36}px</strong>
+                  Logo height: <strong>{content.brand?.logoHeight || 38}px</strong>
                 </label>
                 <input
                   id="cz-logo-height"
                   type="range"
                   min={24}
-                  max={64}
+                  max={68}
                   step={2}
-                  value={content.brand?.logoHeight || 36}
+                  value={content.brand?.logoHeight || 38}
                   onChange={(e) => updateSection("brand", "logoHeight", Number(e.target.value))}
                   style={{ accentColor: "var(--brass)", cursor: "pointer" }}
                 />
               </div>
-              <div className="field" style={{ paddingTop: "0.6rem" }}>
+
+              <div className="field">
+                <label htmlFor="cz-logo-padding">
+                  Inner padding: <strong>{content.brand?.logoPadding ?? 4}px</strong>
+                </label>
+                <input
+                  id="cz-logo-padding"
+                  type="range"
+                  min={0}
+                  max={14}
+                  step={1}
+                  value={content.brand?.logoPadding ?? 4}
+                  onChange={(e) => updateSection("brand", "logoPadding", Number(e.target.value))}
+                  style={{ accentColor: "var(--brass)", cursor: "pointer" }}
+                />
+              </div>
+
+              <div className="field">
+                <label htmlFor="cz-logo-tagline">Small tagline under store name (optional)</label>
+                <input
+                  id="cz-logo-tagline"
+                  className="input"
+                  placeholder="e.g. LAHORE METAL STUDIO"
+                  maxLength={34}
+                  value={content.brand?.logoTagline || ""}
+                  onChange={(e) => updateSection("brand", "logoTagline", e.target.value)}
+                />
+              </div>
+
+              <div className="field full" style={{ display: "flex", gap: "1.5rem", flexWrap: "wrap", paddingTop: "0.25rem" }}>
                 <label className="checkbox">
                   <input
                     id="cz-logo-show-name"
@@ -219,6 +340,15 @@ export default function AdminCustomizerClient({ initialContent, storeName = "Met
                     onChange={(e) => updateSection("brand", "showNameWithLogo", e.target.checked)}
                   />
                   Show store name text beside uploaded logo
+                </label>
+                <label className="checkbox">
+                  <input
+                    id="cz-logo-shadow"
+                    type="checkbox"
+                    checked={Boolean(content.brand?.logoShadow)}
+                    onChange={(e) => updateSection("brand", "logoShadow", e.target.checked)}
+                  />
+                  Soft drop shadow on logo frame
                 </label>
               </div>
             </div>

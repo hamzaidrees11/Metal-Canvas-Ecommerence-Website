@@ -1,31 +1,45 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { fetchJson } from "@/lib/fetch-safe";
 
 export default function AdminCategoriesClient({ initialCategories }) {
   const router = useRouter();
+  const formRef = useRef(null);
+  const nameInputRef = useRef(null);
+  const [categories, setCategories] = useState(initialCategories);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({ name: "", parentId: "", sortOrder: "0", description: "", image: "" });
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [statusMsg, setStatusMsg] = useState("");
   const [error, setError] = useState("");
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [reassignTo, setReassignTo] = useState("");
 
-  const mainCategories = initialCategories.filter((c) => !c.parentId);
+  const mainCategories = categories
+    .filter((c) => !c.parentId)
+    .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.id - b.id);
 
   // Order rows hierarchically: each Main category followed by its sub-categories
   const orderedRows = [];
   for (const main of mainCategories) {
-    orderedRows.push({ ...main, isChild: false });
-    const kids = initialCategories.filter((c) => c.parentId === main.id);
-    for (const k of kids) orderedRows.push({ ...k, isChild: true, parentName: main.name });
+    const kids = categories
+      .filter((c) => c.parentId === main.id)
+      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.id - b.id);
+    orderedRows.push({ ...main, isChild: false, childCount: kids.length });
+    for (const k of kids) orderedRows.push({ ...k, isChild: true, parentName: main.name, childCount: 0 });
   }
   // Any orphan just in case
-  for (const c of initialCategories) {
-    if (!orderedRows.some((r) => r.id === c.id)) orderedRows.push({ ...c, isChild: Boolean(c.parentId) });
+  for (const c of categories) {
+    if (!orderedRows.some((r) => r.id === c.id)) {
+      orderedRows.push({ ...c, isChild: Boolean(c.parentId), childCount: 0 });
+    }
   }
+
+  const editingChildCount = editing ? categories.filter((c) => c.parentId === editing.id).length : 0;
 
   function startEdit(c) {
     setEditing(c);
@@ -37,7 +51,12 @@ export default function AdminCategoriesClient({ initialCategories }) {
       image: c.image || "",
     });
     setError("");
+    setStatusMsg("");
     setDeleteTarget(null);
+    window.requestAnimationFrame(() => {
+      formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      nameInputRef.current?.focus();
+    });
   }
 
   function reset() {
@@ -53,46 +72,63 @@ export default function AdminCategoriesClient({ initialCategories }) {
     setError("");
     const fd = new FormData();
     fd.append("file", file);
-    const res = await fetch("/api/upload", { method: "POST", body: fd });
-    const data = await res.json();
+    const { ok, data, error: reqErr } = await fetchJson("/api/upload", { method: "POST", body: fd });
     setUploading(false);
-    if (!res.ok) return setError(data.error || "Upload failed.");
+    if (!ok) return setError(reqErr || "Upload failed.");
     setForm((f) => ({ ...f, image: data.url }));
   }
 
   async function submit(e) {
     e.preventDefault();
+    if (busy) return;
     setError("");
+    setStatusMsg("");
     setBusy(true);
     const url = editing ? `/api/categories/${editing.id}` : "/api/categories";
-    const res = await fetch(url, {
+    const { ok, data, error: reqErr } = await fetchJson(url, {
       method: editing ? "PUT" : "POST",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         ...form,
         parentId: form.parentId ? Number(form.parentId) : null,
         sortOrder: Number(form.sortOrder || 0),
       }),
     });
-    const data = await res.json();
     setBusy(false);
-    if (!res.ok) return setError(data.error || "Could not save category.");
+    if (!ok) return setError(reqErr || "Could not save category.");
+
+    const saved = data?.category;
+    if (saved) {
+      setCategories((prev) =>
+        editing ? prev.map((item) => (item.id === saved.id ? saved : item)) : [...prev, saved]
+      );
+    }
+    const label = saved?.name || form.name;
+    setStatusMsg(editing ? `✓ Saved changes to “${label}”.` : `✓ Created category “${label}”.`);
     reset();
     router.refresh();
   }
 
   async function startDelete(c) {
     setError("");
-    if (c._count.products > 0) {
-      const other = initialCategories.find((x) => x.id !== c.id);
+    setStatusMsg("");
+    if ((c._count?.products || 0) > 0) {
+      const other = categories.find((x) => x.id !== c.id);
       setDeleteTarget(c);
       setReassignTo(other ? String(other.id) : "");
       return;
     }
     if (!confirm(`Delete category “${c.name}”?`)) return;
-    const res = await fetch(`/api/categories/${c.id}`, { method: "DELETE" });
-    const data = await res.json();
-    if (!res.ok) return setError(data.error || "Could not delete category.");
+    setBusy(true);
+    const { ok, error: reqErr } = await fetchJson(`/api/categories/${c.id}`, { method: "DELETE" });
+    setBusy(false);
+    if (!ok) return setError(reqErr || "Could not delete category.");
+    setCategories((prev) =>
+      prev
+        .filter((x) => x.id !== c.id)
+        .map((x) => (x.parentId === c.id ? { ...x, parentId: null } : x))
+    );
+    if (editing?.id === c.id) reset();
+    setStatusMsg(`Deleted “${c.name}”.`);
     router.refresh();
   }
 
@@ -100,23 +136,59 @@ export default function AdminCategoriesClient({ initialCategories }) {
     if (!deleteTarget || !reassignTo) return;
     setBusy(true);
     setError("");
-    const res = await fetch(`/api/categories/${deleteTarget.id}?reassignTo=${encodeURIComponent(reassignTo)}`, {
-      method: "DELETE",
-    });
-    const data = await res.json();
+    setStatusMsg("");
+    const { ok, error: reqErr } = await fetchJson(
+      `/api/categories/${deleteTarget.id}?reassignTo=${encodeURIComponent(reassignTo)}`,
+      { method: "DELETE" }
+    );
     setBusy(false);
-    if (!res.ok) return setError(data.error || "Could not delete category.");
+    if (!ok) return setError(reqErr || "Could not delete category.");
+    const removedId = deleteTarget.id;
+    const movedCount = deleteTarget._count?.products || 0;
+    const targetIdNum = Number(reassignTo);
+    setCategories((prev) =>
+      prev
+        .filter((x) => x.id !== removedId)
+        .map((x) => {
+          let next = x.parentId === removedId ? { ...x, parentId: null } : x;
+          if (next.id === targetIdNum) {
+            next = { ...next, _count: { products: (next._count?.products || 0) + movedCount } };
+          }
+          return next;
+        })
+    );
+    if (editing?.id === removedId) reset();
+    setStatusMsg(`Moved products and deleted “${deleteTarget.name}”.`);
     setDeleteTarget(null);
     router.refresh();
   }
 
   return (
     <div style={{ display: "grid", gap: "1.5rem" }}>
-      <form className="panel" onSubmit={submit} style={{ display: "grid", gap: "0.9rem" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <h2 style={{ fontSize: "1.2rem", margin: 0 }}>
-            {editing ? `Edit “${editing.name}”` : "Create Main Category or Sub-Category"}
-          </h2>
+      <form
+        ref={formRef}
+        className="panel"
+        onSubmit={submit}
+        style={{
+          display: "grid",
+          gap: "0.9rem",
+          borderColor: editing ? "var(--brass)" : undefined,
+        }}
+      >
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+          <div>
+            <h2 style={{ fontSize: "1.2rem", margin: 0 }}>
+              {editing ? `Edit ${editing.parentId ? "Sub-Category" : "Main Category"}: “${editing.name}”` : "Create Main Category or Sub-Category"}
+            </h2>
+            {editing && !editing.parentId && (
+              <span className="muted" style={{ fontSize: "0.82rem" }}>
+                Want to edit the Home Page two main category showcase cards as well?{" "}
+                <Link href="/admin/customize?tab=dual" className="link">
+                  Open Home Showcase Cards →
+                </Link>
+              </span>
+            )}
+          </div>
           {editing && (
             <button type="button" className="text-btn" onClick={reset}>
               Cancel edit
@@ -127,6 +199,7 @@ export default function AdminCategoriesClient({ initialCategories }) {
           <div className="field">
             <label htmlFor="cat-name">Category name *</label>
             <input
+              ref={nameInputRef}
               id="cat-name"
               className="input"
               required
@@ -141,9 +214,14 @@ export default function AdminCategoriesClient({ initialCategories }) {
               id="cat-parent"
               className="select"
               value={form.parentId}
+              disabled={editingChildCount > 0}
               onChange={(e) => setForm((f) => ({ ...f, parentId: e.target.value }))}
             >
-              <option value="">None (Main Top-Level Category)</option>
+              <option value="">
+                {editingChildCount > 0
+                  ? `Main Top-Level Category (${editingChildCount} sub-categories)`
+                  : "None (Main Top-Level Category)"}
+              </option>
               {mainCategories
                 .filter((m) => !editing || m.id !== editing.id)
                 .map((m) => (
@@ -165,13 +243,22 @@ export default function AdminCategoriesClient({ initialCategories }) {
           </div>
           <div className="field">
             <label htmlFor="cat-img">Cover image URL (or upload below)</label>
-            <input
-              id="cat-img"
-              className="input"
-              placeholder="/images/metal_shelf.jpg"
-              value={form.image}
-              onChange={(e) => setForm((f) => ({ ...f, image: e.target.value }))}
-            />
+            <div style={{ display: "flex", gap: "0.55rem", alignItems: "center" }}>
+              {form.image && (
+                <img
+                  src={form.image}
+                  alt="Preview"
+                  style={{ width: 42, height: 42, objectFit: "cover", borderRadius: 6, border: "1px solid var(--line)", flexShrink: 0 }}
+                />
+              )}
+              <input
+                id="cat-img"
+                className="input"
+                placeholder="/images/metal_shelf.jpg"
+                value={form.image}
+                onChange={(e) => setForm((f) => ({ ...f, image: e.target.value }))}
+              />
+            </div>
           </div>
           <div className="field full">
             <label htmlFor="cat-desc">Description</label>
@@ -183,15 +270,21 @@ export default function AdminCategoriesClient({ initialCategories }) {
             />
           </div>
           <div className="field full">
-            <label htmlFor="cat-file">Upload cover image</label>
+            <label htmlFor="cat-file">{uploading ? "Uploading cover image…" : "Upload cover image"}</label>
             <input id="cat-file" type="file" accept="image/jpeg,image/png,image/webp" onChange={uploadImage} disabled={uploading} />
           </div>
         </div>
-        {error && <div className="alert alert-error">{error}</div>}
-        <div>
+        {error && <div className="alert alert-error" role="alert">{error}</div>}
+        {statusMsg && <div className="alert alert-success" role="status">{statusMsg}</div>}
+        <div style={{ display: "flex", gap: "0.65rem", flexWrap: "wrap", alignItems: "center" }}>
           <button type="submit" className="btn btn-brass btn-sm" disabled={busy || uploading} id="cat-submit">
             {busy ? "Saving…" : editing ? "Save category" : "Create category"}
           </button>
+          {editing && (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={reset}>
+              Cancel
+            </button>
+          )}
         </div>
       </form>
 
@@ -236,7 +329,17 @@ export default function AdminCategoriesClient({ initialCategories }) {
           </thead>
           <tbody>
             {orderedRows.map((c) => (
-              <tr key={c.id} style={{ background: c.isChild ? undefined : "hsl(37 44% 50% / 0.05)" }}>
+              <tr
+                key={c.id}
+                style={{
+                  background:
+                    editing?.id === c.id
+                      ? "hsl(37 44% 50% / 0.14)"
+                      : c.isChild
+                      ? undefined
+                      : "hsl(37 44% 50% / 0.05)",
+                }}
+              >
                 <td>
                   <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", paddingLeft: c.isChild ? "1.6rem" : 0 }}>
                     {c.isChild && <span className="muted">↳</span>}
@@ -255,10 +358,15 @@ export default function AdminCategoriesClient({ initialCategories }) {
                   )}
                 </td>
                 <td className="muted">{c.slug}</td>
-                <td>{c._count.products}</td>
+                <td>{c._count?.products || 0}</td>
                 <td>
                   <div className="row-actions">
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => startEdit(c)}>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      id={`cat-edit-${c.id}`}
+                      onClick={() => startEdit(c)}
+                    >
                       Edit
                     </button>
                     <button type="button" className="btn btn-danger btn-sm" onClick={() => startDelete(c)}>

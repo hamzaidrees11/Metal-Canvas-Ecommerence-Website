@@ -1337,26 +1337,53 @@ describe("Unit 32: Structured Product Description Editor & Safe AST Renderer", (
   });
 });
 
-describe("Unit 33: Admin Editable Website Logo & Branding", () => {
-  it("merges custom brand logo settings cleanly and wires BrandLogo into Header, Footer, Invoice & Admin Customizer", () => {
+describe("Unit 33: Admin Editable Website Logo Studio & Main Category Edit Guard", () => {
+  it("merges custom brand logo studio options (round circle, rounded box, pill, bg, border, padding, shadow, tagline) cleanly", () => {
     const merged = mergeSiteContent({
       brand: {
         logoUrl: "https://res.cloudinary.com/demo/image/upload/v1/mc-logo.png",
-        logoHeight: 44,
+        logoHeight: 48,
+        logoShape: "circle",
+        logoBg: "dark",
+        logoBorder: "brass",
+        logoFit: "cover",
+        logoPadding: 6,
+        logoShadow: true,
         showNameWithLogo: false,
+        logoTagline: "LAHORE STUDIO",
       },
     });
     assert.equal(merged.brand.logoUrl, "https://res.cloudinary.com/demo/image/upload/v1/mc-logo.png");
-    assert.equal(merged.brand.logoHeight, 44);
+    assert.equal(merged.brand.logoHeight, 48);
+    assert.equal(merged.brand.logoShape, "circle");
+    assert.equal(merged.brand.logoBg, "dark");
+    assert.equal(merged.brand.logoBorder, "brass");
+    assert.equal(merged.brand.logoFit, "cover");
+    assert.equal(merged.brand.logoPadding, 6);
+    assert.equal(merged.brand.logoShadow, true);
     assert.equal(merged.brand.showNameWithLogo, false);
+    assert.equal(merged.brand.logoTagline, "LAHORE STUDIO");
 
     const header = fs.readFileSync(path.resolve(process.cwd(), "components/Header.js"), "utf8");
     const footer = fs.readFileSync(path.resolve(process.cwd(), "components/Footer.js"), "utf8");
     const customizer = fs.readFileSync(path.resolve(process.cwd(), "components/AdminCustomizerClient.js"), "utf8");
+    const catClient = fs.readFileSync(path.resolve(process.cwd(), "components/AdminCategoriesClient.js"), "utf8");
+    const catApi = fs.readFileSync(path.resolve(process.cwd(), "app/api/categories/[id]/route.js"), "utf8");
+
     assert.ok(header.includes("BrandLogo") && footer.includes("BrandLogo"), "Header and Footer must render BrandLogo");
     assert.ok(
-      customizer.includes('id="cz-logo-height"') && customizer.includes('id="cz-logo-show-name"'),
-      "AdminCustomizerClient must expose logo upload, height, and show-name controls"
+      customizer.includes("cz-logo-shape-") &&
+        customizer.includes('id="cz-logo-padding"') &&
+        customizer.includes('id="cz-logo-shadow"') &&
+        customizer.includes('id="cz-logo-tagline"'),
+      "AdminCustomizerClient must expose full Logo Studio controls (shape/bg/border/padding/shadow/tagline)"
+    );
+    assert.ok(
+      catClient.includes("setCategories") &&
+        catClient.includes("fetchJson") &&
+        catClient.includes("disabled={editingChildCount > 0}") &&
+        catApi.includes('revalidatePath("/", "layout")'),
+      "Admin main categories editing must safely lock parent dropdown when children exist, sync state via fetchJson, and revalidate site layout"
     );
   });
 });
