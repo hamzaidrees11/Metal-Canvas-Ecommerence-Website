@@ -2115,3 +2115,35 @@ describe("Unit 41: 3-Layer Product Catalog, Dynamic Visibility, Multi-Facet Filt
     );
   });
 });
+
+describe("Unit 42: Compact Card Corner Badges & PDP Interactive Click-to-Zoom + Drag-Pan", () => {
+  it("keeps product card badges compact in the image corners and provides click-to-zoom, drag-pan, and zoom in/out controls on PDP", () => {
+    const css = fs.readFileSync(path.resolve(process.cwd(), "app/globals.css"), "utf8");
+    const pdpSrc = fs.readFileSync(path.resolve(process.cwd(), "components/ProductDetailClient.js"), "utf8");
+
+    assert.ok(
+      css.includes(".product-media .tag") &&
+        css.includes(".product-media .wish-fab") &&
+        css.includes("font-size: 0.56rem"),
+      "Product card overlays must be compact micro-badges tucked into the corners"
+    );
+    assert.ok(
+      css.includes(".pdp-media.is-zoomable") &&
+        css.includes("cursor: zoom-in") &&
+        css.includes("cursor: grab") &&
+        css.includes("cursor: grabbing") &&
+        css.includes("touch-action: none"),
+      "PDP zoom CSS must support zoom-in, grab/grabbing cursors, and touch-action: none for smooth drag-pan"
+    );
+    assert.ok(
+      pdpSrc.includes('id="pdp-zoom-in"') &&
+        pdpSrc.includes('id="pdp-zoom-out"') &&
+        pdpSrc.includes('id="pdp-zoom-toggle"') &&
+        pdpSrc.includes("handleZoomPointerDown") &&
+        pdpSrc.includes("handleZoomPointerMove") &&
+        pdpSrc.includes("handleZoomPointerUp") &&
+        pdpSrc.includes("resetZoom"),
+      "ProductDetailClient must implement click-to-zoom, drag-to-pan, click-to-zoom-out, and +/- zoom controls"
+    );
+  });
+});

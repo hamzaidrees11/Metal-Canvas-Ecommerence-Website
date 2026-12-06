@@ -49,16 +49,21 @@ export default function ProductDetailClient({
   const [selectedPhotoIdx, setSelectedPhotoIdx] = useState(0);
   const [autoPlay, setAutoPlay] = useState(photoIndices.length > 1);
   const [videoPlaying, setVideoPlaying] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
   const activeImage = gallery[activeIdx] || gallery[0] || product.image;
   const activeIsVideo = isVideoMediaUrl(activeImage);
   const touchStartXRef = useRef(null);
+  const pdpMediaRef = useRef(null);
+  const dragStateRef = useRef({ active: false, pointerId: null, startX: 0, startY: 0, originX: 0, originY: 0, moved: false });
 
   const photoKey = photoIndices.join(",");
 
   // Chained setTimeout advances product photos reliably without stalling on mouse hover or OS reduced-motion
   useEffect(() => {
     const indices = photoKey ? photoKey.split(",").map(Number) : [];
-    if (!autoPlay || activeIsVideo || videoPlaying || indices.length <= 1) return;
+    if (!autoPlay || activeIsVideo || videoPlaying || zoom > 1 || indices.length <= 1) return;
     const timer = window.setTimeout(() => {
       setActiveIdx((cur) => {
         const pos = indices.indexOf(cur);
@@ -67,10 +72,118 @@ export default function ProductDetailClient({
       });
     }, 4000);
     return () => window.clearTimeout(timer);
-  }, [activeIdx, autoPlay, activeIsVideo, videoPlaying, photoKey]);
+  }, [activeIdx, autoPlay, activeIsVideo, videoPlaying, zoom, photoKey]);
+
+  function clampPan(nextX, nextY, scale) {
+    const el = pdpMediaRef.current;
+    if (!el || scale <= 1) return { x: 0, y: 0 };
+    const rect = el.getBoundingClientRect();
+    const maxX = Math.max(0, ((scale - 1) * rect.width) / 2);
+    const maxY = Math.max(0, ((scale - 1) * rect.height) / 2);
+    return {
+      x: Math.max(-maxX, Math.min(maxX, nextX)),
+      y: Math.max(-maxY, Math.min(maxY, nextY)),
+    };
+  }
+
+  function resetZoom() {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+    setIsDragging(false);
+    dragStateRef.current.active = false;
+  }
+
+  function stepZoomIn() {
+    if (activeIsVideo) return;
+    setAutoPlay(false);
+    setZoom((prev) => {
+      const next = prev < 2 ? 2.5 : Math.min(4, Math.round(prev) + 1);
+      setPan((curPan) => clampPan(curPan.x, curPan.y, next));
+      return next;
+    });
+  }
+
+  function stepZoomOut() {
+    setZoom((prev) => {
+      const next = prev <= 2 ? 1 : Math.max(1, prev - 1);
+      if (next <= 1) {
+        setPan({ x: 0, y: 0 });
+        setIsDragging(false);
+      } else {
+        setPan((curPan) => clampPan(curPan.x, curPan.y, next));
+      }
+      return next;
+    });
+  }
+
+  function handleZoomPointerDown(e) {
+    if (activeIsVideo) return;
+    if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
+    if (e.target.closest?.("button, a, video")) return;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    dragStateRef.current = {
+      active: true,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: pan.x,
+      originY: pan.y,
+      moved: false,
+    };
+    if (zoom > 1) setIsDragging(true);
+  }
+
+  function handleZoomPointerMove(e) {
+    const st = dragStateRef.current;
+    if (!st.active || st.pointerId !== e.pointerId) return;
+    const dx = e.clientX - st.startX;
+    const dy = e.clientY - st.startY;
+    if (Math.hypot(dx, dy) > 5) {
+      st.moved = true;
+    }
+    if (zoom > 1 && st.moved) {
+      setPan(clampPan(st.originX + dx, st.originY + dy, zoom));
+    }
+  }
+
+  function handleZoomPointerUp(e) {
+    const st = dragStateRef.current;
+    if (!st.active || st.pointerId !== e.pointerId) return;
+    e.currentTarget.releasePointerCapture?.(e.pointerId);
+    const wasMoved = st.moved;
+    st.active = false;
+    setIsDragging(false);
+
+    if (!wasMoved) {
+      if (zoom > 1) {
+        resetZoom();
+      } else {
+        const targetScale = 2.5;
+        const rect = pdpMediaRef.current?.getBoundingClientRect();
+        let nextPan = { x: 0, y: 0 };
+        if (rect) {
+          const offsetX = e.clientX - (rect.left + rect.width / 2);
+          const offsetY = e.clientY - (rect.top + rect.height / 2);
+          nextPan = clampPan(-offsetX * (targetScale - 1), -offsetY * (targetScale - 1), targetScale);
+        }
+        setAutoPlay(false);
+        setZoom(targetScale);
+        setPan(nextPan);
+      }
+    }
+  }
+
+  function handleZoomPointerCancel(e) {
+    const st = dragStateRef.current;
+    if (st.active && st.pointerId === e.pointerId) {
+      st.active = false;
+      setIsDragging(false);
+    }
+  }
 
   function selectGalleryIndex(nextIdx, { pauseAuto = false } = {}) {
     if (pauseAuto) setAutoPlay(false);
+    resetZoom();
     setActiveIdx(nextIdx);
     const chosen = gallery[nextIdx];
     if (chosen && !isVideoMediaUrl(chosen)) {
@@ -88,11 +201,15 @@ export default function ProductDetailClient({
   }
 
   function handleTouchStart(e) {
+    if (zoom > 1) {
+      touchStartXRef.current = null;
+      return;
+    }
     touchStartXRef.current = e.touches?.[0]?.clientX ?? null;
   }
 
   function handleTouchEnd(e) {
-    if (touchStartXRef.current === null || gallery.length <= 1) return;
+    if (zoom > 1 || touchStartXRef.current === null || gallery.length <= 1) return;
     const endX = e.changedTouches?.[0]?.clientX;
     if (typeof endX !== "number") return;
     const dx = endX - touchStartXRef.current;
@@ -337,16 +454,37 @@ export default function ProductDetailClient({
     <div className="pdp">
       <div className="pdp-gallery">
         <div
-          className="pdp-media"
+          ref={pdpMediaRef}
+          className={`pdp-media ${!activeIsVideo ? (zoom > 1 ? (isDragging ? "is-zoomed is-dragging" : "is-zoomed") : "is-zoomable") : ""}`}
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
+          onPointerDown={handleZoomPointerDown}
+          onPointerMove={handleZoomPointerMove}
+          onPointerUp={handleZoomPointerUp}
+          onPointerCancel={handleZoomPointerCancel}
           onKeyDown={(e) => {
+            if (e.key === "Escape" && zoom > 1) {
+              resetZoom();
+              return;
+            }
+            if ((e.key === "+" || e.key === "=") && !activeIsVideo) {
+              stepZoomIn();
+              return;
+            }
+            if (e.key === "-" && !activeIsVideo) {
+              stepZoomOut();
+              return;
+            }
             if (gallery.length <= 1) return;
             if (e.key === "ArrowLeft") goPrev();
             if (e.key === "ArrowRight") goNext();
           }}
-          tabIndex={gallery.length > 1 ? 0 : undefined}
-          aria-label={gallery.length > 1 ? `Product gallery, item ${activeIdx + 1} of ${gallery.length}` : product.name}
+          tabIndex={0}
+          aria-label={
+            activeIsVideo
+              ? `Product video ${activeIdx + 1} of ${gallery.length}`
+              : `${product.name}${gallery.length > 1 ? `, photo ${activeIdx + 1} of ${gallery.length}` : ""}. ${zoom > 1 ? `Zoomed ${zoom}x — drag to pan or click to zoom out` : "Click photo to zoom in"}`
+          }
         >
           {activeIsVideo ? (
             <video
@@ -367,19 +505,76 @@ export default function ProductDetailClient({
           ) : (
             <img
               key={activeImage}
-              src={optimizeImageUrl(activeImage, 1100)}
+              src={optimizeImageUrl(activeImage, zoom > 1 ? 2000 : 1200)}
               alt={product.name}
-              className="pdp-fade-in"
+              draggable={false}
+              className={`pdp-fade-in pdp-zoom-img ${isDragging ? "no-transition" : ""}`}
+              style={{
+                transform: zoom > 1 ? `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})` : undefined,
+              }}
               fetchPriority="high"
               decoding="async"
             />
           )}
+
+          {!activeIsVideo && (
+            <div
+              className="pdp-zoom-controls"
+              aria-label="Image zoom controls"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                id="pdp-zoom-out"
+                className="pdp-zoom-btn"
+                onClick={stepZoomOut}
+                disabled={zoom <= 1}
+                aria-label="Zoom out"
+                title="Zoom out"
+              >
+                −
+              </button>
+              <button
+                type="button"
+                id="pdp-zoom-toggle"
+                className="pdp-zoom-btn pdp-zoom-level"
+                onClick={() => (zoom > 1 ? resetZoom() : stepZoomIn())}
+                aria-label={zoom > 1 ? "Reset zoom to 100%" : "Zoom in to inspect details"}
+                title={zoom > 1 ? "Click to zoom out" : "Click to zoom in"}
+              >
+                {zoom > 1 ? `${Number(zoom.toFixed(1))}×` : "Zoom"}
+              </button>
+              <button
+                type="button"
+                id="pdp-zoom-in"
+                className="pdp-zoom-btn"
+                onClick={stepZoomIn}
+                disabled={zoom >= 4}
+                aria-label="Zoom in"
+                title="Zoom in"
+              >
+                +
+              </button>
+            </div>
+          )}
+
+          {!activeIsVideo && (
+            <span className="pdp-zoom-hint" aria-live="polite">
+              {zoom > 1 ? "Drag to pan · Click to zoom out" : "Click photo to zoom"}
+            </span>
+          )}
+
           {gallery.length > 1 && (
             <>
               <button
                 type="button"
                 className="pdp-nav pdp-nav-prev"
-                onClick={goPrev}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  goPrev();
+                }}
                 aria-label="Previous photo or video"
               >
                 ‹
@@ -387,7 +582,11 @@ export default function ProductDetailClient({
               <button
                 type="button"
                 className="pdp-nav pdp-nav-next"
-                onClick={goNext}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  goNext();
+                }}
                 aria-label="Next photo or video"
               >
                 ›
@@ -397,7 +596,11 @@ export default function ProductDetailClient({
                   type="button"
                   className="pdp-autoplay-btn"
                   id="pdp-autoplay-toggle"
-                  onClick={() => setAutoPlay((p) => !p)}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setAutoPlay((p) => !p);
+                  }}
                   aria-label={autoPlay ? "Pause photo slideshow" : "Play photo slideshow"}
                   title={autoPlay ? "Pause slideshow" : "Play slideshow"}
                 >
