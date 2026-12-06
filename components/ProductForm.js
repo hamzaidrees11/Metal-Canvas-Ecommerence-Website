@@ -86,6 +86,7 @@ export default function ProductForm({ categories, product = null }) {
         finish: "Matte Black",
         image: allPhotos[v.length] || form.image || "",
         price: Number(form.price) || 5000,
+        comparePrice: form.comparePrice ? Number(form.comparePrice) : "",
         stock: 10,
       },
     ]);
@@ -111,6 +112,7 @@ export default function ProductForm({ categories, product = null }) {
         finish: String(v.finish || "").trim(),
         image: String(v.image || "").trim() || null,
         price: Number(v.price),
+        comparePrice: v.comparePrice ? Number(v.comparePrice) : null,
         stock: Math.max(0, Number(v.stock || 0)),
       }));
 
@@ -278,6 +280,14 @@ export default function ProductForm({ categories, product = null }) {
                     placeholder="Price"
                     value={v.price}
                     onChange={(e) => updateVariant(idx, "price", e.target.value)}
+                  />
+                  <input
+                    className="input"
+                    type="number"
+                    min="1"
+                    placeholder="Original (opt.)"
+                    value={v.comparePrice ?? ""}
+                    onChange={(e) => updateVariant(idx, "comparePrice", e.target.value)}
                   />
                   <input
                     className="input"

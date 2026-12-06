@@ -34,6 +34,7 @@ import {
   parseJsonArray,
   parseProductImages,
   parseProductVariants,
+  resolveProductPricing,
   buildProductColorOptions,
   computeCouponDiscount,
   computeCouponBenefit,
@@ -1730,6 +1731,78 @@ describe("Unit 38: Per-Product Cash on Delivery (COD) & Advance Payment Guard", 
     assert.ok(
       checkoutSrc.includes("evaluateCartCodEligibility") && checkoutSrc.includes('id="cod-advance-only-notice"'),
       "CheckoutForm must hide COD and show advance-payment-required notice when cart has advance-only products"
+    );
+  });
+});
+
+describe("Unit 39: Consistent Sale Badge & Original Price Display (Single & Multi-Variant Products)", () => {
+  it("always resolves originalPrice alongside discounted price for single and multi-variant products", () => {
+    // 1. Simple product with comparePrice
+    const simple = resolveProductPricing({ price: 4500, comparePrice: 6000, variants: "[]" });
+    assert.equal(simple.price, 4500);
+    assert.equal(simple.originalPrice, 6000);
+    assert.equal(simple.onSale, true);
+    assert.equal(simple.discountPercent, 25);
+    assert.equal(simple.hasMultiplePrices, false);
+
+    // 2. Multi-variant product (same-priced colours) with product-level comparePrice
+    const colorVariants = JSON.stringify([
+      { label: "Matte Black", price: 4500, stock: 5 },
+      { label: "Brushed Gold", price: 4500, stock: 4 },
+    ]);
+    const colorCard = resolveProductPricing({ price: 4500, comparePrice: 6000, variants: colorVariants });
+    assert.equal(colorCard.price, 4500);
+    assert.equal(colorCard.originalPrice, 6000);
+    assert.equal(colorCard.onSale, true);
+    assert.equal(colorCard.discountPercent, 25);
+    assert.equal(colorCard.hasMultiplePrices, false);
+
+    // 3. Multi-variant product (different sizes/prices) with product-level & per-variant comparePrice
+    const sizeVariants = JSON.stringify([
+      { label: "Small 2-Tier", price: 4500, stock: 5 },
+      { label: "Medium 3-Tier", price: 6500, comparePrice: 8000, stock: 4 },
+    ]);
+    const sizeCard = resolveProductPricing({ price: 4500, comparePrice: 6000, variants: sizeVariants });
+    assert.equal(sizeCard.price, 4500);
+    assert.equal(sizeCard.originalPrice, 6000);
+    assert.equal(sizeCard.onSale, true);
+    assert.equal(sizeCard.hasMultiplePrices, true);
+
+    const parsedSizes = parseProductVariants(sizeVariants);
+    const mediumPdp = resolveProductPricing({ price: 4500, comparePrice: 6000, variants: sizeVariants }, parsedSizes[1]);
+    assert.equal(mediumPdp.price, 6500);
+    assert.equal(mediumPdp.originalPrice, 8000);
+    assert.equal(mediumPdp.onSale, true);
+    assert.equal(mediumPdp.discountPercent, 19);
+
+    // 4. Non-sale product (no comparePrice or comparePrice <= price)
+    const regular = resolveProductPricing({ price: 5000, comparePrice: 5000, variants: "[]" });
+    assert.equal(regular.onSale, false);
+    assert.equal(regular.originalPrice, null);
+    assert.equal(regular.discountPercent, 0);
+  });
+
+  it("renders crossed-out original price alongside discounted price on ProductCard, PDP, and Wishlist", () => {
+    const cardSrc = fs.readFileSync(path.resolve(process.cwd(), "components/ProductCard.js"), "utf8");
+    const pdpSrc = fs.readFileSync(path.resolve(process.cwd(), "components/ProductDetailClient.js"), "utf8");
+    const wishSrc = fs.readFileSync(path.resolve(process.cwd(), "app/wishlist/page.js"), "utf8");
+
+    assert.ok(cardSrc.includes("resolveProductPricing"), "ProductCard must use resolveProductPricing");
+    assert.ok(
+      !cardSrc.includes("variants.length <= 1"),
+      "ProductCard must NEVER hide original compare-at price when product has multiple variants"
+    );
+    assert.ok(
+      cardSrc.includes("price-original") && cardSrc.includes("formatPKR(originalPrice)"),
+      "ProductCard must render crossed-out original price whenever onSale is true"
+    );
+    assert.ok(
+      pdpSrc.includes("resolveProductPricing(product, activeVariant)") && pdpSrc.includes("tag-sale"),
+      "ProductDetailClient must resolve original price + discount tag even when variants are selected"
+    );
+    assert.ok(
+      wishSrc.includes("price-original") && wishSrc.includes("formatPKR(p.comparePrice)"),
+      "WishlistPage must also display crossed-out original price alongside discounted price"
     );
   });
 });

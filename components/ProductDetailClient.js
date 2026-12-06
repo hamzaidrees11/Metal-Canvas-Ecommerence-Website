@@ -14,6 +14,7 @@ import {
   isVideoMediaUrl,
   optimizeImageUrl,
   optimizeVideoUrl,
+  resolveProductPricing,
   shippingFor,
   videoPosterUrl,
 } from "@/lib/store";
@@ -142,12 +143,14 @@ export default function ProductDetailClient({
   const [alertBusy, setAlertBusy] = useState(false);
 
   const activeVariant = selectedVariantIdx >= 0 ? variants[selectedVariantIdx] : null;
-  const activePrice = activeVariant ? activeVariant.price : product.price;
-  const activeCompare = activeVariant ? activeVariant.comparePrice : product.comparePrice;
+  const activePricing = resolveProductPricing(product, activeVariant);
+  const activePrice = activePricing.price;
+  const activeCompare = activePricing.originalPrice;
   const activeStock = activeVariant ? activeVariant.stock : product.stock;
   const activeSize = activeVariant?.size || product.size;
   const activeMaterial = activeVariant?.finish ? `${product.material} (${activeVariant.finish})` : product.material;
-  const onSale = activeCompare && activeCompare > activePrice;
+  const onSale = activePricing.onSale;
+  const discountPercent = activePricing.discountPercent;
 
   // Chosen colour/variant photo & label sent to Cart & OrderItem so the exact selected colour is delivered
   const hasPhotoChoice = variants.length === 0 && photoGallery.length > 1;
@@ -449,8 +452,13 @@ export default function ProductDetailClient({
         )}
 
         <div className="pdp-price">
-          {formatPKR(activePrice)}
-          {onSale && <s>{formatPKR(activeCompare)}</s>}
+          <span>{formatPKR(activePrice)}</span>
+          {onSale && (
+            <>
+              <s aria-label={`Original price ${formatPKR(activeCompare)}`}>{formatPKR(activeCompare)}</s>
+              {discountPercent > 0 && <span className="tag tag-sale">−{discountPercent}%</span>}
+            </>
+          )}
         </div>
         <ProductDescription text={product.description} />
 
@@ -460,6 +468,7 @@ export default function ProductDetailClient({
             <div className="variant-pills" role="radiogroup" aria-label="Colour, size and finish options">
               {variants.map((v, idx) => {
                 const vImg = v.image || gallery[idx] || null;
+                const vPricing = resolveProductPricing(product, v);
                 return (
                   <button
                     key={v.label}
@@ -488,8 +497,9 @@ export default function ProductDetailClient({
                     )}
                     <span style={{ display: "grid", textAlign: "left" }}>
                       <span>{v.label}</span>
-                      <span className="muted" style={{ fontSize: "0.82rem" }}>
-                        {formatPKR(v.price)}
+                      <span className="muted" style={{ fontSize: "0.82rem", display: "inline-flex", gap: "0.35rem", alignItems: "baseline" }}>
+                        <span>{formatPKR(vPricing.price)}</span>
+                        {vPricing.onSale && <s style={{ fontSize: "0.75rem", opacity: 0.75 }}>{formatPKR(vPricing.originalPrice)}</s>}
                       </span>
                     </span>
                   </button>

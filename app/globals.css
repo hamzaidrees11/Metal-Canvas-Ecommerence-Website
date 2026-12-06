@@ -1211,6 +1211,10 @@ p {
 }
 
 .price {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.45rem;
   font-weight: 700;
   font-size: 1.02rem;
   letter-spacing: -0.01em;
@@ -1218,10 +1222,11 @@ p {
 }
 
 .price s {
-  margin-left: 0.4rem;
   font-weight: 500;
-  font-size: 0.85rem;
+  font-size: 0.84rem;
   color: var(--muted);
+  text-decoration: line-through;
+  white-space: nowrap;
 }
 
 .add-btn {
@@ -1776,8 +1781,9 @@ p {
 
 .pdp-price {
   display: flex;
-  align-items: baseline;
-  gap: 0.75rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem 0.75rem;
   margin: 1.25rem 0;
   font-size: 1.6rem;
   font-weight: 700;
@@ -1788,6 +1794,7 @@ p {
   font-size: 1.05rem;
   color: var(--muted);
   font-weight: 500;
+  text-decoration: line-through;
 }
 
 .pdp-desc {
@@ -3231,7 +3238,7 @@ p {
 
 .variant-editor-row {
   display: grid;
-  grid-template-columns: 1.4fr 1fr 1fr 0.8fr 0.7fr auto;
+  grid-template-columns: 1.3fr 0.9fr 0.9fr 0.75fr 0.75fr 0.6fr auto;
   gap: 0.5rem;
   align-items: center;
 }

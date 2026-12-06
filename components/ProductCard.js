@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { formatPKR, parseProductImages, parseProductVariants, parseProductVideos } from "@/lib/store";
+import { formatPKR, parseProductImages, parseProductVariants, parseProductVideos, resolveProductPricing } from "@/lib/store";
 import AddToCartButton from "./AddToCartButton";
 import ProductCardMedia from "./ProductCardMedia";
 import WishlistButton from "./WishlistButton";
@@ -10,9 +10,11 @@ export default function ProductCard({ product, priority = false }) {
   const primaryImage = allImages[0] || product.image;
   const secondaryImage = allImages[1] || null;
   const variants = parseProductVariants(product.variants);
-  const displayPrice = variants.length > 0 ? Math.min(...variants.map((v) => v.price)) : product.price;
-  const onSale = product.comparePrice && product.comparePrice > product.price;
-  const off = onSale ? Math.round((1 - product.price / product.comparePrice) * 100) : 0;
+  const pricing = resolveProductPricing(product);
+  const displayPrice = pricing.price;
+  const originalPrice = pricing.originalPrice;
+  const onSale = pricing.onSale;
+  const off = pricing.discountPercent;
   const soldOut = product.stock <= 0;
 
   const reviews = Array.isArray(product.reviews) ? product.reviews : [];
@@ -47,7 +49,7 @@ export default function ProductCard({ product, priority = false }) {
             slug: product.slug,
             name: product.name,
             price: displayPrice,
-            comparePrice: product.comparePrice,
+            comparePrice: originalPrice,
             image: product.image,
             stock: product.stock,
           }}
@@ -69,8 +71,12 @@ export default function ProductCard({ product, priority = false }) {
         </h3>
         <div className="product-foot">
           <span className="price">
-            {variants.length > 1 ? `From ${formatPKR(displayPrice)}` : formatPKR(displayPrice)}
-            {onSale && variants.length <= 1 && <s>{formatPKR(product.comparePrice)}</s>}
+            <span>{pricing.hasMultiplePrices ? `From ${formatPKR(displayPrice)}` : formatPKR(displayPrice)}</span>
+            {onSale && (
+              <s className="price-original" aria-label={`Original price ${formatPKR(originalPrice)}`}>
+                {formatPKR(originalPrice)}
+              </s>
+            )}
           </span>
           {variants.length > 0 || product.customizable ? (
             <Link href={`/product/${product.slug}`} className="btn btn-sm add-btn">

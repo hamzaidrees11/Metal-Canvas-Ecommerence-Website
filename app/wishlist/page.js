@@ -28,37 +28,53 @@ export default function WishlistPage() {
         </div>
       ) : (
         <div className="product-grid">
-          {items.map((p) => (
-            <article className="product-card" key={p.id}>
-              <div className="product-media">
-                <Link href={`/product/${p.slug}`}>
-                  <img src={optimizeImageUrl(p.image, 560)} alt={p.name} loading="lazy" decoding="async" />
-                </Link>
-              </div>
-              <div className="product-body">
-                <h3 className="product-name">
-                  <Link href={`/product/${p.slug}`}>{p.name}</Link>
-                </h3>
-                <div className="product-foot" style={{ gap: "0.5rem", flexWrap: "wrap" }}>
-                  <span className="price">{formatPKR(p.price)}</span>
-                  <div style={{ display: "flex", gap: "0.4rem" }}>
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => {
-                        add(p, 1);
-                      }}
-                    >
-                      Add
-                    </button>
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => remove(p.id)}>
-                      Remove
-                    </button>
+          {items.map((p) => {
+            const onSale = Boolean(p.comparePrice && p.comparePrice > p.price);
+            const off = onSale ? Math.round((1 - p.price / p.comparePrice) * 100) : 0;
+            return (
+              <article className="product-card" key={p.id}>
+                <div className="product-media">
+                  <Link href={`/product/${p.slug}`}>
+                    <img src={optimizeImageUrl(p.image, 560)} alt={p.name} loading="lazy" decoding="async" />
+                  </Link>
+                  {onSale && (
+                    <div className="product-tags">
+                      <span className="tag tag-sale">−{off}%</span>
+                    </div>
+                  )}
+                </div>
+                <div className="product-body">
+                  <h3 className="product-name">
+                    <Link href={`/product/${p.slug}`}>{p.name}</Link>
+                  </h3>
+                  <div className="product-foot" style={{ gap: "0.5rem", flexWrap: "wrap" }}>
+                    <span className="price">
+                      <span>{formatPKR(p.price)}</span>
+                      {onSale && (
+                        <s className="price-original" aria-label={`Original price ${formatPKR(p.comparePrice)}`}>
+                          {formatPKR(p.comparePrice)}
+                        </s>
+                      )}
+                    </span>
+                    <div style={{ display: "flex", gap: "0.4rem" }}>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => {
+                          add(p, 1);
+                        }}
+                      >
+                        Add
+                      </button>
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => remove(p.id)}>
+                        Remove
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            </article>
-          ))}
+              </article>
+            );
+          })}
         </div>
       )}
     </div>
