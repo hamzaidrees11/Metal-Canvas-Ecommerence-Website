@@ -90,27 +90,38 @@ export default function HeaderActions({ user, nav, secondaryNav = [] }) {
       </div>
       {open && (
         <nav className="mobile-nav" aria-label="Mobile" style={{ position: "absolute", top: "100%", left: 0, right: 0 }}>
-          <div className="mobile-nav-group">
-            {nav.map((n) => (
-              <Link key={n.label} href={n.href} className="mobile-nav-link" onClick={closeMenu}>
-                {n.label}
+          {pathname !== "/" && (
+            <div className="mobile-nav-group">
+              <Link href="/" className="mobile-nav-link" onClick={closeMenu}>
+                Home
               </Link>
-            ))}
-          </div>
+              {nav
+                .filter((n) => n.href !== pathname)
+                .map((n) => (
+                  <Link key={n.label} href={n.href} className="mobile-nav-link" onClick={closeMenu}>
+                    {n.label}
+                  </Link>
+                ))}
+            </div>
+          )}
 
-          <div className="mobile-nav-section">
-            <span className="mobile-nav-section-label">Support &amp; Info</span>
+          <div className="mobile-nav-section" style={pathname === "/" ? { paddingTop: 0 } : undefined}>
+            <span className="mobile-nav-section-label">Menu</span>
             <Link href="/wishlist" className="mobile-nav-secondary-link" onClick={closeMenu}>
               Wishlist ({wishReady ? wishCount : 0})
             </Link>
-            {secondaryNav.map((s) => (
-              <Link key={s.href} href={s.href} className="mobile-nav-secondary-link" onClick={closeMenu}>
-                {s.label}
+            {secondaryNav
+              .filter((s) => s.href !== pathname)
+              .map((s) => (
+                <Link key={s.href} href={s.href} className="mobile-nav-secondary-link" onClick={closeMenu}>
+                  {s.label}
+                </Link>
+              ))}
+            {pathname !== "/faq" && (
+              <Link href="/faq" className="mobile-nav-secondary-link" onClick={closeMenu}>
+                FAQs
               </Link>
-            ))}
-            <Link href="/faq" className="mobile-nav-secondary-link" onClick={closeMenu}>
-              FAQs
-            </Link>
+            )}
           </div>
 
           <div className="mobile-nav-section">

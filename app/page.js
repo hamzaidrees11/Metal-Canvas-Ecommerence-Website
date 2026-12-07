@@ -1,9 +1,7 @@
-import Link from "next/link";
-import { findHomeCatalog, findHomeReviews } from "@/lib/catalog";
+import { findHomeCatalog } from "@/lib/catalog";
 import { getStoreSettings } from "@/lib/settings";
 import { getSiteContent } from "@/lib/site-content";
 import { getCanonicalBase } from "@/lib/seo";
-import { optimizeImageUrl } from "@/lib/store";
 import HomeCatalogSection from "@/components/HomeCatalogSection";
 import HeroShowcase from "@/components/HeroShowcase";
 import { CashIcon, ShieldIcon, SparkIcon, TruckIcon } from "@/components/Icons";
@@ -44,11 +42,10 @@ export async function generateMetadata() {
 const TRUST_ICONS = [SparkIcon, TruckIcon, CashIcon, ShieldIcon];
 
 export default async function HomePage() {
-  const [serializableProducts, settings, content, reviews] = await Promise.all([
+  const [serializableProducts, settings, content] = await Promise.all([
     findHomeCatalog(),
     getStoreSettings(),
     getSiteContent(),
-    findHomeReviews(),
   ]);
 
   return (
@@ -84,117 +81,6 @@ export default async function HomePage() {
           products={serializableProducts}
           noTopPadding={false}
         />
-      )}
-
-      {content.workshopSection.show && (
-        <section className="section steel-section">
-          <div className="container split" style={{ position: "relative" }}>
-            <div className="split-media">
-              <img
-                src={optimizeImageUrl(content.workshopSection.image || "/images/partition_screen.jpg", 900)}
-                alt="Metal Canvas workshop"
-                loading="lazy"
-                decoding="async"
-              />
-            </div>
-            <div>
-              <span className="eyebrow">{content.workshopSection.eyebrow}</span>
-              <h2 style={{ marginTop: "0.6rem", color: "hsl(36 30% 96%)" }}>{content.workshopSection.heading}</h2>
-              <p className="lead" style={{ marginTop: "1rem" }}>{content.workshopSection.lead}</p>
-              {Array.isArray(content.workshopSection.steps) && (
-                <div className="steps">
-                  {content.workshopSection.steps.map((step, idx) => (
-                    <div className="step" key={idx}>
-                      <div>
-                        <h3>{step.title}</h3>
-                        <p>{step.description}</p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-              <div style={{ marginTop: "1.5rem", display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
-                {content.workshopSection.primaryBtnText && (
-                  <Link href={content.workshopSection.primaryBtnHref || "/custom-design"} className="btn btn-brass btn-sm">
-                    {content.workshopSection.primaryBtnText}
-                  </Link>
-                )}
-                {content.workshopSection.secondaryBtnText && (
-                  <Link
-                    href={content.workshopSection.secondaryBtnHref || "/about"}
-                    className="btn btn-ghost btn-sm"
-                    style={{ color: "#fff", borderColor: "rgba(255,255,255,0.3)" }}
-                  >
-                    {content.workshopSection.secondaryBtnText}
-                  </Link>
-                )}
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {content.reviewsSection.show && reviews.length > 0 && (
-        <section className="section">
-          <div className="container">
-            <div className="section-head">
-              <div>
-                <span className="eyebrow">{content.reviewsSection.eyebrow}</span>
-                <h2>{content.reviewsSection.heading}</h2>
-              </div>
-            </div>
-            <div className="quotes">
-              {reviews.map((r) => (
-                <figure className="quote" key={r.id} style={{ margin: 0 }}>
-                  <span className="stars" aria-label={`${r.rating} out of 5 stars`}>
-                    {"★".repeat(r.rating)}
-                  </span>
-                  <blockquote>“{r.comment}”</blockquote>
-                  <figcaption>
-                    <strong>{r.name}</strong>
-                    {r.city || "Pakistan"}
-                    {r.product && (
-                      <div style={{ marginTop: "0.2rem", fontSize: "0.8rem" }}>
-                        <Link href={`/product/${r.product.slug}`} className="link">
-                          {r.product.name}
-                        </Link>
-                      </div>
-                    )}
-                  </figcaption>
-                </figure>
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
-
-      {content.ctaBand.show && (
-        <section className="container" style={{ paddingBottom: "1rem" }}>
-          <div className="cta-band">
-            <div>
-              <span className="eyebrow" style={{ color: "var(--brass-light)" }}>{content.ctaBand.eyebrow}</span>
-              <h2 style={{ marginTop: "0.5rem" }}>{content.ctaBand.heading}</h2>
-              <p>{content.ctaBand.description}</p>
-            </div>
-            <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
-              {content.ctaBand.buttonText && (
-                <Link className="btn btn-brass" href={content.ctaBand.buttonHref || "/custom-design"}>
-                  {content.ctaBand.buttonText}
-                </Link>
-              )}
-              {content.ctaBand.showTrackButton !== false && (
-                <Link
-                  className="btn btn-ghost"
-                  style={{ color: "#fff", borderColor: "rgba(255,255,255,0.35)" }}
-                  href="/track"
-                  id="cta-track"
-                >
-                  Track Order &amp; Quotes
-                </Link>
-              )}
-            </div>
-          </div>
-        </section>
       )}
     </>
   );

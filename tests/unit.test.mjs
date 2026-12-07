@@ -2301,9 +2301,27 @@ describe("Unit 45: Ultra-Simple 3-View Navigation (All Products, Ready-Made, Cus
       "Heroku release script must not re-create 39 nested categories on every deploy"
     );
     const homeSrc = fs.readFileSync(path.resolve(process.cwd(), "app/page.js"), "utf8");
+    const actionsSrc = fs.readFileSync(path.resolve(process.cwd(), "components/HeaderActions.js"), "utf8");
     assert.ok(
-      !homeSrc.includes("dualShowcase") && !homeSrc.includes("dual-grid") && homeSrc.includes("HomeCatalogSection"),
-      "Home page must jump straight from trust strip to product bestsellers without the duplicate Two Main Categories block"
+      !homeSrc.includes("dualShowcase") &&
+        !homeSrc.includes("dual-grid") &&
+        !homeSrc.includes("workshopSection") &&
+        !homeSrc.includes("reviewsSection") &&
+        !homeSrc.includes("ctaBand") &&
+        homeSrc.includes("HomeCatalogSection"),
+      "Home page must show only Hero, Trust strip, and Bestsellers straight into the minimal Footer"
+    );
+    assert.ok(
+      actionsSrc.includes('pathname !== "/"'),
+      "Mobile menu must hide duplicate All Products / Ready-Made / Custom Order links while on the Home page"
+    );
+    assert.ok(
+      footerSrc.includes("Workshop &amp; Contact") &&
+        footerSrc.includes("settings.city") &&
+        footerSrc.includes("settings.phone") &&
+        footerSrc.includes("settings.email") &&
+        !footerSrc.includes("Custom Design Studio"),
+      "Footer must stay minimal with essential Workshop location, Phone, Email, and Policies only"
     );
   });
 });

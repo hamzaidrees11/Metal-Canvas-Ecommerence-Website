@@ -14,6 +14,8 @@ export default async function Footer() {
     { label: "Pinterest", href: content.social?.pinterestUrl },
   ].filter((item) => typeof item.href === "string" && /^https?:\/\//i.test(item.href.trim()));
 
+  const telHref = `tel:${String(settings.phone || "").replace(/[^\d+]/g, "")}`;
+
   return (
     <footer className="footer">
       <div className="container">
@@ -22,7 +24,7 @@ export default async function Footer() {
             <Link href="/" className="logo">
               <BrandLogo brand={content.brand} storeName={settings.storeName} />
             </Link>
-            <p style={{ marginTop: "1rem", maxWidth: "36ch" }}>{content.footer.description}</p>
+            <p style={{ marginTop: "0.9rem", maxWidth: "36ch" }}>{content.footer.description}</p>
             {socialLinks.length > 0 && (
               <div style={{ display: "flex", gap: "0.65rem", flexWrap: "wrap", marginTop: "0.85rem", fontSize: "0.84rem" }}>
                 {socialLinks.map((item) => (
@@ -40,50 +42,39 @@ export default async function Footer() {
             )}
           </div>
           <div>
-            <h4>Shop</h4>
+            <h4>Workshop &amp; Contact</h4>
             <ul>
               <li>
-                <Link href="/shop">All Products</Link>
+                <strong>Workshop:</strong> {settings.city}
               </li>
               <li>
-                <Link href="/shop?availability=ready-made">Ready-Made</Link>
+                <strong>Phone:</strong> <a href={telHref}>{settings.phone}</a>
               </li>
               <li>
-                <Link href="/custom-design">Custom Order</Link>
+                <strong>Email:</strong> <a href={`mailto:${settings.email}`}>{settings.email}</a>
               </li>
               <li>
-                <Link href="/wishlist">Wishlist</Link>
+                <Link href="/contact">Contact &amp; Support →</Link>
+              </li>
+              <li>
+                <Link href="/track">Track Order →</Link>
               </li>
             </ul>
           </div>
           <div>
-            <h4>Custom &amp; Self-Service</h4>
+            <h4>Policies</h4>
             <ul>
-              <li><Link href="/custom-design">Custom Design Studio</Link></li>
-              <li><Link href="/shop?category=custom">Custom Catalog</Link></li>
-              <li><Link href="/track">Track &amp; manage orders</Link></li>
-              <li><Link href="/account">1-Click cards &amp; account</Link></li>
-              <li><Link href="/about">About our workshop</Link></li>
-              <li><Link href="/faq">FAQs</Link></li>
-              <li><Link href="/policies/shipping">Shipping policy</Link></li>
-              <li><Link href="/policies/returns">Returns &amp; warranty</Link></li>
-              <li><Link href="/policies/privacy">Privacy policy</Link></li>
-              <li><Link href="/policies/terms">Terms &amp; conditions</Link></li>
-            </ul>
-          </div>
-          <div>
-            <h4>Online Support</h4>
-            <ul>
-              <li>{settings.city}</li>
-              <li>{settings.phone}</li>
               <li>
-                <a href={`mailto:${settings.email}`}>{settings.email}</a>
+                <Link href="/policies/shipping">Shipping Policy</Link>
               </li>
               <li>
-                <Link href="/contact">Online support form →</Link>
+                <Link href="/policies/returns">Returns &amp; Warranty</Link>
               </li>
               <li>
-                <Link href="/track">Track / approve quotes →</Link>
+                <Link href="/policies/privacy">Privacy Policy</Link>
+              </li>
+              <li>
+                <Link href="/policies/terms">Terms &amp; Conditions</Link>
               </li>
             </ul>
           </div>

@@ -1417,7 +1417,7 @@ p {
 
 .footer-grid {
   display: grid;
-  grid-template-columns: 1.6fr 1fr 1fr 1.2fr;
+  grid-template-columns: 1.5fr 1.2fr 1fr;
   gap: 2.5rem;
 }
 
