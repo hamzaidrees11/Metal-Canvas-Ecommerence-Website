@@ -12,7 +12,7 @@ import {
   paymentLabel,
 } from "@/lib/store";
 import { detectCardBrand, formatCardLabel, formatCardNumber, validateCardInput } from "@/lib/card-utils";
-import { PAKISTAN_BANKS, validateBankTransferInput } from "@/lib/payment-validation";
+import { PAKISTAN_BANKS, extractBankAccountNumber, validateBankTransferInput } from "@/lib/payment-validation";
 import { fetchJson } from "@/lib/fetch-safe";
 
 const CUSTOM_STEPS = [
@@ -43,6 +43,7 @@ export default function CustomRequestOnlinePanel({
   const [senderBank, setSenderBank] = useState("");
   const [senderName, setSenderName] = useState(req.name || "");
   const [paymentRef, setPaymentRef] = useState("");
+  const [copiedBank, setCopiedBank] = useState(false);
   const [payBusy, setPayBusy] = useState(false);
   const [payErr, setPayErr] = useState("");
   const [paySuccess, setPaySuccess] = useState("");
@@ -518,13 +519,48 @@ export default function CustomRequestOnlinePanel({
             </div>
           )}
 
-          {payMethod === "BANK" && (
+          {payMethod === "BANK" && (() => {
+            const bankNoteText = settings.bankNote || "Send via Bank Transfer and enter your details below.";
+            const bankAccountOnly = extractBankAccountNumber(bankNoteText);
+            async function copyCustomBankAccount() {
+              if (!bankAccountOnly) return;
+              try {
+                if (navigator.clipboard?.writeText) {
+                  await navigator.clipboard.writeText(bankAccountOnly);
+                } else {
+                  const ta = document.createElement("textarea");
+                  ta.value = bankAccountOnly;
+                  ta.setAttribute("readonly", "");
+                  ta.style.position = "fixed";
+                  ta.style.opacity = "0";
+                  document.body.appendChild(ta);
+                  ta.select();
+                  document.execCommand("copy");
+                  document.body.removeChild(ta);
+                }
+                setCopiedBank(true);
+                setTimeout(() => setCopiedBank(false), 2500);
+              } catch {}
+            }
+            return (
             <div className="form-grid">
               <div className="field full">
-                <p className="hint" style={{ marginTop: 0 }}>
-                  Transfer <strong>{formatPKR(activeAmount)}</strong> ({activeStage === "ADVANCE" ? "60% Advance" : "40% Balance"}) —{" "}
-                  {settings.bankNote || "Send via Bank Transfer and enter your details below."}
-                </p>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", flexWrap: "wrap", marginBottom: "0.3rem" }}>
+                  <p className="hint" style={{ margin: 0 }}>
+                    Transfer <strong>{formatPKR(activeAmount)}</strong> ({activeStage === "ADVANCE" ? "60% Advance" : "40% Balance"})
+                  </p>
+                  {bankAccountOnly && (
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={copyCustomBankAccount}>
+                      {copiedBank ? "Account copied ✓" : "Copy account no."}
+                    </button>
+                  )}
+                </div>
+                {bankAccountOnly && (
+                  <div style={{ fontSize: "0.84rem", fontWeight: 700, marginBottom: "0.25rem" }}>
+                    Account / IBAN: <code style={{ userSelect: "all" }}>{bankAccountOnly}</code>
+                  </div>
+                )}
+                <p className="hint" style={{ margin: 0 }}>{bankNoteText}</p>
               </div>
               <div className="field">
                 <label>Your Bank *</label>
@@ -546,7 +582,8 @@ export default function CustomRequestOnlinePanel({
                 <input className="input" required placeholder="e.g. IBFT-84920194" value={paymentRef} onChange={(e) => setPaymentRef(e.target.value)} />
               </div>
             </div>
-          )}
+            );
+          })()}
 
           {payErr && <div className="alert alert-error">{payErr}</div>}
 

@@ -3,6 +3,7 @@ import { formatPKR, parseProductImages, parseProductVariants, parseProductVideos
 import { getProductColorSwatches, resolveProductAvailability } from "@/lib/catalog-taxonomy";
 import AddToCartButton from "./AddToCartButton";
 import ProductCardMedia from "./ProductCardMedia";
+import WishlistButton from "./WishlistButton";
 
 export default function ProductCard({ product, priority = false }) {
   const allImages = parseProductImages(product);
@@ -50,6 +51,17 @@ export default function ProductCard({ product, priority = false }) {
             {allImages.length > 1 ? `${allImages.length} photos` : ""}
           </span>
         )}
+        <WishlistButton
+          product={{
+            id: product.id,
+            slug: product.slug,
+            name: product.name,
+            price: displayPrice,
+            comparePrice: originalPrice,
+            image: product.image,
+            stock: product.stock,
+          }}
+        />
       </div>
       <div className="product-body">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>

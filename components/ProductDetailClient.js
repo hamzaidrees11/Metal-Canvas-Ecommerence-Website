@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCart, cartKeyFor } from "./CartProvider";
+import WishlistButton from "./WishlistButton";
 import ProductDescription from "./ProductDescription";
 import { CashIcon, ShieldIcon, TruckIcon } from "./Icons";
 import {
@@ -818,6 +819,18 @@ export default function ProductDetailClient({
                 : "⚡ 1-Click Buy Now"
               : "Checkout"}
           </button>
+          <WishlistButton
+            variant="button"
+            product={{
+              id: product.id,
+              slug: product.slug,
+              name: product.name,
+              price: activePrice,
+              comparePrice: activeCompare,
+              image: product.image,
+              stock: activeStock,
+            }}
+          />
         </div>
 
         {expressProfile?.ready && !soldOut && (

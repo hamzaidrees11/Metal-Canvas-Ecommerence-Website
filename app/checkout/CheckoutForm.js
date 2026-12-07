@@ -16,7 +16,7 @@ import {
   shippingFor,
 } from "@/lib/store";
 import { detectCardBrand, expectedCvvLength, formatCardLabel, formatCardNumber, validateCardInput } from "@/lib/card-utils";
-import { PAKISTAN_BANKS, validateBankTransferInput } from "@/lib/payment-validation";
+import { PAKISTAN_BANKS, extractBankAccountNumber, validateBankTransferInput } from "@/lib/payment-validation";
 import { getCitiesForProvince, validateCityInProvince } from "@/lib/pakistan-locations";
 import { fetchJson, makeIdempotencyKey } from "@/lib/fetch-safe";
 
@@ -205,13 +205,25 @@ export default function CheckoutForm({
     }
   }
 
-  async function copyPaymentDetails(methodId, text) {
+  async function copyBankAccountOnly(methodId, noteText) {
+    const accountOnly = extractBankAccountNumber(noteText);
+    if (!accountOnly) return;
     try {
       if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text);
-        setCopiedMethod(methodId);
-        setTimeout(() => setCopiedMethod((cur) => (cur === methodId ? "" : cur)), 2000);
+        await navigator.clipboard.writeText(accountOnly);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = accountOnly;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
       }
+      setCopiedMethod(methodId);
+      setTimeout(() => setCopiedMethod((cur) => (cur === methodId ? "" : cur)), 2500);
     } catch {}
   }
 
@@ -748,21 +760,31 @@ export default function CheckoutForm({
                       </div>
                     )}
 
-                    {effectiveMethod === m.id && m.needsRef && (
+                    {effectiveMethod === m.id && m.needsRef && (() => {
+                      const bankAccountOnly = extractBankAccountNumber(m.note);
+                      return (
                       <div className="pay-option-body">
                         <div className="pay-transfer-box">
                           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
                             <span>
                               <strong>Amount to transfer:</strong> {formatPKR(total)}
                             </span>
-                            <button
-                              type="button"
-                              className="btn btn-ghost btn-sm"
-                              onClick={() => copyPaymentDetails(m.id, m.note)}
-                            >
-                              {copiedMethod === m.id ? "Copied ✓" : "Copy bank details"}
-                            </button>
+                            {bankAccountOnly && (
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                id="co-copy-bank-account"
+                                onClick={() => copyBankAccountOnly(m.id, m.note)}
+                              >
+                                {copiedMethod === m.id ? "Account copied ✓" : "Copy account no."}
+                              </button>
+                            )}
                           </div>
+                          {bankAccountOnly && (
+                            <div style={{ fontSize: "0.86rem", fontWeight: 700, letterSpacing: "0.02em" }}>
+                              Account / IBAN: <code style={{ userSelect: "all" }}>{bankAccountOnly}</code>
+                            </div>
+                          )}
                           <span className="muted">{m.note}</span>
                         </div>
                         <div className="form-grid" style={{ paddingTop: "0.35rem" }}>
@@ -846,7 +868,8 @@ export default function CheckoutForm({
                           </div>
                         </div>
                       </div>
-                    )}
+                      );
+                    })()}
                   </div>
                 ))}
               </div>

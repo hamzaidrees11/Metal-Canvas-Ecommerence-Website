@@ -2210,18 +2210,19 @@ describe("Unit 43: Pakistan Province -> City Cross-Check Validation & Location O
   });
 });
 
-describe("Unit 44: Clean Minimal Header (Cart + Menu Only), Collapsible Mobile Menu & Zero Extra Screen Icons", () => {
-  it("keeps header free of extra icons, deduplicates Custom/Wishlist, makes Shop by Category collapsible on mobile, and removes heart icons from cards and PDP", () => {
+describe("Unit 44: Clean Minimal Mobile Header (Cart + Menu Only), Wishlist Access & Clean Photo Overlays", () => {
+  it("keeps mobile header bar free of extra icon buttons while exposing Wishlist in Menu/Desktop/Cards/PDP and removes photo counter & play/pause overlays", () => {
     const headerSrc = fs.readFileSync(path.resolve(process.cwd(), "components/Header.js"), "utf8");
     const actionsSrc = fs.readFileSync(path.resolve(process.cwd(), "components/HeaderActions.js"), "utf8");
     const cardSrc = fs.readFileSync(path.resolve(process.cwd(), "components/ProductCard.js"), "utf8");
     const pdpSrc = fs.readFileSync(path.resolve(process.cwd(), "components/ProductDetailClient.js"), "utf8");
     const css = fs.readFileSync(path.resolve(process.cwd(), "app/globals.css"), "utf8");
 
-    // Header bar keeps essential Cart + Menu icons only (no Heart/Wishlist or User icon buttons)
-    assert.ok(!actionsSrc.includes("HeartIcon") && !actionsSrc.includes("nav-wishlist"), "Header must not render extra Wishlist heart icon");
+    // Mobile header bar keeps essential Cart + Menu icon buttons only (no Heart/User icon buttons crowding mobile logo)
+    assert.ok(!actionsSrc.includes("HeartIcon"), "Header bar must not render a Heart icon button that crowds mobile logo");
     assert.ok(!actionsSrc.includes("UserIcon"), "Header must not render extra User icon button");
-    assert.ok(!actionsSrc.includes("Wishlist ("), "Mobile menu must not render duplicate Wishlist link");
+    assert.ok(actionsSrc.includes('id="nav-wishlist"') && actionsSrc.includes("hide-mobile"), "Desktop Wishlist link must stay hidden on mobile top bar");
+    assert.ok(actionsSrc.includes("Wishlist ("), "Mobile menu must expose Wishlist cleanly inside drawer");
     assert.ok(actionsSrc.includes('id="nav-cart"') && actionsSrc.includes("BagIcon"), "Header must retain essential Cart button");
     assert.ok(actionsSrc.includes('id="nav-menu-toggle"') && actionsSrc.includes("MenuIcon"), "Header must retain essential Menu toggle");
 
@@ -2237,10 +2238,10 @@ describe("Unit 44: Clean Minimal Header (Cart + Menu Only), Collapsible Mobile M
       "Header must not render a category dropdown or duplicate Custom Fabrication link"
     );
 
-    // No extra floating Wishlist heart icons, photo counter pill, or play/pause icon buttons on photos
+    // Wishlist save option enabled on Product Cards & PDP; photo counter pill and play/pause overlays remain removed
     const heroSrc = fs.readFileSync(path.resolve(process.cwd(), "components/HeroShowcase.js"), "utf8");
-    assert.ok(!cardSrc.includes("WishlistButton"), "ProductCard must not render floating heart icon");
-    assert.ok(!pdpSrc.includes("WishlistButton"), "ProductDetailClient must not render extra Wishlist heart button");
+    assert.ok(cardSrc.includes("WishlistButton"), "ProductCard must allow saving items to Wishlist");
+    assert.ok(pdpSrc.includes("WishlistButton"), "ProductDetailClient must allow saving items to Wishlist");
     assert.ok(
       !pdpSrc.includes("pdp-counter") && !pdpSrc.includes("pdp-autoplay-btn") && !pdpSrc.includes('id="pdp-autoplay-toggle"'),
       "ProductDetailClient must not overlay photo counter (2/5) or play/pause button icon on product photos"
@@ -2309,10 +2310,28 @@ describe("Unit 45: Ultra-Simple 3-View Navigation (All Products, Ready-Made, Cus
 
 describe("Unit 46: Strict Card & Bank Cross-Check Validation + Live Gateway Anti-Fake-Payment Guard", () => {
   it("rejects wrong Card & Bank inputs with clear field-level errors and accepts valid inputs", async () => {
-    const { validateBankReference, validateBankTransferInput, PAKISTAN_BANKS } = await import(
+    const { validateBankReference, validateBankTransferInput, extractBankAccountNumber, PAKISTAN_BANKS } = await import(
       "../lib/payment-validation.js"
     );
     const now = new Date("2026-12-06T00:00:00Z");
+
+    // Bank account extractor copies ONLY the IBAN or account number, never surrounding instructions
+    assert.equal(
+      extractBankAccountNumber(
+        "Meezan Bank · Title: Metal Canvas · IBAN PK36 MEZN 0001 2345 6789 0123. Enter your sender bank, account title, and transfer reference below."
+      ),
+      "PK36MEZN0001234567890123"
+    );
+    assert.equal(
+      extractBankAccountNumber("HBL · Title: Hamza Idrees · Account No: 0123-45678901-03. Send receipt."),
+      "01234567890103"
+    );
+    assert.equal(
+      extractBankAccountNumber("Meezan Bank A/C # 02190105432198 Title: Metal Canvas"),
+      "02190105432198"
+    );
+    assert.equal(extractBankAccountNumber("Raast ID: 03001234567 · Metal Canvas"), "03001234567");
+    assert.equal(extractBankAccountNumber("No account details yet"), "");
 
     // Card validation catches every class of wrong data
     assert.ok(validateCardInput({ holderName: "12345", number: "4242424242424242", expMonth: "08", expYear: "2028", cvv: "123" }, now).fieldErrors.holderName);
@@ -2372,10 +2391,12 @@ describe("Unit 46: Strict Card & Bank Cross-Check Validation + Live Gateway Anti
     assert.ok(
       checkoutSrc.includes("validateCardInput") &&
         checkoutSrc.includes("validateBankTransferInput") &&
+        checkoutSrc.includes("extractBankAccountNumber") &&
+        checkoutSrc.includes('id="co-copy-bank-account"') &&
         checkoutSrc.includes('id="co-sender-bank"') &&
         checkoutSrc.includes('id="co-sender-name"') &&
         checkoutSrc.includes("gatewayRedirectUrl"),
-      "CheckoutForm must validate Card & Bank Transfer live and redirect to live gateway checkout when active"
+      "CheckoutForm must validate Card & Bank Transfer live, copy ONLY the bank account/IBAN, and redirect to live gateway checkout when active"
     );
     assert.ok(safepayCb.includes("verifySafepayTrackerSignature") && safepayCb.includes("settleVerifiedGatewayPayment"));
     assert.ok(safepayWh.includes("verifySafepayWebhookSignature") && safepayWh.includes("x-sfpy-signature"));

@@ -51,6 +51,9 @@ export default async function Footer() {
               <li>
                 <Link href="/custom-design">Custom Order</Link>
               </li>
+              <li>
+                <Link href="/wishlist">Wishlist</Link>
+              </li>
             </ul>
           </div>
           <div>
