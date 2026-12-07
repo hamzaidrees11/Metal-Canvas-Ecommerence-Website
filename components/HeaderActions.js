@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCart } from "./CartProvider";
 import { useWishlist } from "./WishlistProvider";
-import { BagIcon, CloseIcon, MenuIcon } from "./Icons";
+import { BagIcon, CloseIcon, HeartIcon, MenuIcon } from "./Icons";
 
 export default function HeaderActions({ user, nav, secondaryNav = [] }) {
   const { count, ready, openDrawer } = useCart();
@@ -66,8 +66,19 @@ export default function HeaderActions({ user, nav, secondaryNav = [] }) {
             Log in
           </Link>
         )}
-        <Link href="/wishlist" className="btn btn-ghost btn-sm hide-mobile" id="nav-wishlist">
-          Wishlist{wishReady && wishCount > 0 ? ` (${wishCount})` : ""}
+        <Link
+          href="/wishlist"
+          className="icon-btn"
+          id="nav-wishlist"
+          aria-label={`Wishlist, ${wishReady ? wishCount : 0} items`}
+          title="Wishlist"
+        >
+          <HeartIcon />
+          {wishReady && wishCount > 0 && (
+            <span className="cart-count" key={wishCount}>
+              {wishCount}
+            </span>
+          )}
         </Link>
         <button type="button" className="icon-btn" id="nav-cart" onClick={openDrawer} aria-label={`Cart, ${count} items`}>
           <BagIcon />
@@ -107,9 +118,6 @@ export default function HeaderActions({ user, nav, secondaryNav = [] }) {
 
           <div className="mobile-nav-section" style={pathname === "/" ? { paddingTop: 0 } : undefined}>
             <span className="mobile-nav-section-label">Menu</span>
-            <Link href="/wishlist" className="mobile-nav-secondary-link" onClick={closeMenu}>
-              Wishlist ({wishReady ? wishCount : 0})
-            </Link>
             {secondaryNav
               .filter((s) => s.href !== pathname)
               .map((s) => (

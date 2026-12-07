@@ -2218,11 +2218,10 @@ describe("Unit 44: Clean Minimal Mobile Header (Cart + Menu Only), Wishlist Acce
     const pdpSrc = fs.readFileSync(path.resolve(process.cwd(), "components/ProductDetailClient.js"), "utf8");
     const css = fs.readFileSync(path.resolve(process.cwd(), "app/globals.css"), "utf8");
 
-    // Mobile header bar keeps essential Cart + Menu icon buttons only (no Heart/User icon buttons crowding mobile logo)
-    assert.ok(!actionsSrc.includes("HeartIcon"), "Header bar must not render a Heart icon button that crowds mobile logo");
+    // Top header displays Wishlist (with live count badge), Cart, and Menu cleanly without duplicating Wishlist inside mobile menu
+    assert.ok(actionsSrc.includes('id="nav-wishlist"') && actionsSrc.includes("HeartIcon"), "Top header must display Wishlist button with HeartIcon");
     assert.ok(!actionsSrc.includes("UserIcon"), "Header must not render extra User icon button");
-    assert.ok(actionsSrc.includes('id="nav-wishlist"') && actionsSrc.includes("hide-mobile"), "Desktop Wishlist link must stay hidden on mobile top bar");
-    assert.ok(actionsSrc.includes("Wishlist ("), "Mobile menu must expose Wishlist cleanly inside drawer");
+    assert.ok(!actionsSrc.includes("Wishlist ("), "Mobile menu must not duplicate Wishlist link when Wishlist is already in the top header");
     assert.ok(actionsSrc.includes('id="nav-cart"') && actionsSrc.includes("BagIcon"), "Header must retain essential Cart button");
     assert.ok(actionsSrc.includes('id="nav-menu-toggle"') && actionsSrc.includes("MenuIcon"), "Header must retain essential Menu toggle");
 

@@ -62,8 +62,11 @@ export function WishlistProvider({ children }) {
       if (prev.some((i) => i.id === product.id)) {
         return prev.filter((i) => i.id !== product.id);
       }
-      const { id, slug, name, price, comparePrice, image, stock } = product;
-      return [{ id, slug, name, price, comparePrice: comparePrice || null, image, stock: stock ?? 10 }, ...prev];
+      const { id, slug, name, price, comparePrice, image, stock, allowCod } = product;
+      return [
+        { id, slug, name, price, comparePrice: comparePrice || null, image, stock: stock ?? 10, allowCod: Boolean(allowCod) },
+        ...prev,
+      ];
     });
   }, []);
 

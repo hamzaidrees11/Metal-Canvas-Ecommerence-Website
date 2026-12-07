@@ -829,6 +829,7 @@ export default function ProductDetailClient({
               comparePrice: activeCompare,
               image: product.image,
               stock: activeStock,
+              allowCod: Boolean(product.allowCod),
             }}
           />
         </div>

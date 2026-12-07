@@ -60,6 +60,7 @@ export default function ProductCard({ product, priority = false }) {
             comparePrice: originalPrice,
             image: product.image,
             stock: product.stock,
+            allowCod: Boolean(product.allowCod),
           }}
         />
       </div>
