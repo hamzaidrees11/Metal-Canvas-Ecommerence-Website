@@ -6,7 +6,7 @@ import { getCanonicalBase } from "@/lib/seo";
 import { optimizeImageUrl } from "@/lib/store";
 import HomeCatalogSection from "@/components/HomeCatalogSection";
 import HeroShowcase from "@/components/HeroShowcase";
-import { ArrowIcon, CashIcon, ShieldIcon, SparkIcon, TruckIcon } from "@/components/Icons";
+import { CashIcon, ShieldIcon, SparkIcon, TruckIcon } from "@/components/Icons";
 
 export const dynamic = "force-dynamic";
 
@@ -76,75 +76,13 @@ export default async function HomePage() {
         </section>
       )}
 
-      {content.dualShowcase.show && (
-        <section className="section">
-          <div className="container">
-            <div className="section-head">
-              <div>
-                <span className="eyebrow">{content.dualShowcase.eyebrow}</span>
-                <h2>{content.dualShowcase.heading}</h2>
-              </div>
-            </div>
-            <div className="dual-grid">
-              <article className="dual-card">
-                <div className="dual-card-media">
-                  <img
-                    src={optimizeImageUrl(content.dualShowcase.readyCard.image || "/images/console_stand.jpg", 900)}
-                    alt={content.dualShowcase.readyCard.title}
-                    loading="lazy"
-                    decoding="async"
-                  />
-                </div>
-                <div className="dual-card-body">
-                  <div>
-                    <span className="eyebrow">{content.dualShowcase.readyCard.eyebrow}</span>
-                    <h3 style={{ marginTop: "0.35rem" }}>{content.dualShowcase.readyCard.title}</h3>
-                    <p className="muted">{content.dualShowcase.readyCard.description}</p>
-                  </div>
-                  <div>
-                    <Link href="/shop?availability=ready-made" className="btn btn-sm">
-                      {content.dualShowcase.readyCard.buttonText} <ArrowIcon size={16} />
-                    </Link>
-                  </div>
-                </div>
-              </article>
-
-              <article className="dual-card dual-card-dark">
-                <div className="dual-card-media">
-                  <img
-                    src={optimizeImageUrl(content.dualShowcase.customCard.image || "/images/custom_craft.jpg", 900)}
-                    alt={content.dualShowcase.customCard.title}
-                    loading="lazy"
-                    decoding="async"
-                  />
-                </div>
-                <div className="dual-card-body">
-                  <div>
-                    <span className="eyebrow" style={{ color: "var(--brass-light)" }}>
-                      {content.dualShowcase.customCard.eyebrow}
-                    </span>
-                    <h3 style={{ marginTop: "0.35rem", color: "#fff" }}>{content.dualShowcase.customCard.title}</h3>
-                    <p className="muted">{content.dualShowcase.customCard.description}</p>
-                  </div>
-                  <div>
-                    <Link href={content.dualShowcase.customCard.buttonHref || "/custom-design"} className="btn btn-brass btn-sm">
-                      {content.dualShowcase.customCard.buttonText} <ArrowIcon size={16} />
-                    </Link>
-                  </div>
-                </div>
-              </article>
-            </div>
-          </div>
-        </section>
-      )}
-
       {(content.bestsellersSection.show || content.categoriesSection.show) && serializableProducts.length > 0 && (
         <HomeCatalogSection
           eyebrow={content.bestsellersSection.eyebrow}
           heading={content.bestsellersSection.heading}
           subCategories={[]}
           products={serializableProducts}
-          noTopPadding={Boolean(content.dualShowcase.show)}
+          noTopPadding={false}
         />
       )}
 

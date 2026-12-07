@@ -2299,6 +2299,11 @@ describe("Unit 45: Ultra-Simple 3-View Navigation (All Products, Ready-Made, Cus
       !releaseSrc.includes("syncMasterTaxonomyAndLiveProducts"),
       "Heroku release script must not re-create 39 nested categories on every deploy"
     );
+    const homeSrc = fs.readFileSync(path.resolve(process.cwd(), "app/page.js"), "utf8");
+    assert.ok(
+      !homeSrc.includes("dualShowcase") && !homeSrc.includes("dual-grid") && homeSrc.includes("HomeCatalogSection"),
+      "Home page must jump straight from trust strip to product bestsellers without the duplicate Two Main Categories block"
+    );
   });
 });
 
