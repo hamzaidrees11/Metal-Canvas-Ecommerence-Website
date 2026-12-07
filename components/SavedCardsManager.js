@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { detectCardBrand, formatCardNumber } from "@/lib/card-utils";
+import { detectCardBrand, formatCardNumber, validateCardInput } from "@/lib/card-utils";
 
 export default function SavedCardsManager({ initialCards = [], hasSavedAddress = false }) {
   const router = useRouter();
@@ -27,6 +27,11 @@ export default function SavedCardsManager({ initialCards = [], hasSavedAddress =
     e.preventDefault();
     setError("");
     setNotice("");
+    const check = validateCardInput(form);
+    if (!check.valid) {
+      setError(check.error);
+      return;
+    }
     setBusy(true);
     try {
       const res = await fetch("/api/account/cards", {

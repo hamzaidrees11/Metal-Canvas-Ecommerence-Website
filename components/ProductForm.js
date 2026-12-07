@@ -343,8 +343,8 @@ export default function ProductForm({ categories, product = null }) {
             <div className="field full" style={{ marginTop: "-0.35rem" }}>
               <span className="hint" style={{ margin: 0 }}>
                 {form.allowCod
-                  ? "✓ Cash on Delivery (COD) is enabled for this product alongside Card, Easypaisa, and Bank Transfer."
-                  : "Advance payment only: Cash on Delivery is disabled for this product — orders will only process after advance payment via Card, Easypaisa, or Bank Transfer."}
+                  ? "✓ Cash on Delivery (COD) is enabled for this product alongside Card and Bank Transfer."
+                  : "Advance payment only: Cash on Delivery is disabled for this product — orders will only process after advance payment via Card or Bank Transfer."}
               </span>
             </div>
             {form.customizable && (

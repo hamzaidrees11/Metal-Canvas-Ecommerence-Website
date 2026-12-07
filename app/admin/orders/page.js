@@ -123,7 +123,6 @@ export default async function AdminOrdersPage({ searchParams }) {
           <option value="">All methods</option>
           <option value="CARD">Card (1-Click)</option>
           <option value="COD">Cash on Delivery</option>
-          <option value="EASYPAISA">Easypaisa</option>
           <option value="BANK">Bank Transfer</option>
         </select>
         <button type="submit" className="btn btn-sm">

@@ -20,7 +20,7 @@ export async function GET(request) {
   return ok({ orders });
 }
 
-// POST /api/orders -> place an order (guest or logged in, supports Card / COD / Easypaisa / Bank)
+// POST /api/orders -> place an order (guest or logged in, supports Card / COD / Bank Transfer)
 export async function POST(request) {
   const ip = getClientIp(request);
   const rl = checkRateLimit(`order:${ip}`, { limit: 15, windowMs: 15 * 60_000 });
@@ -49,6 +49,8 @@ export async function POST(request) {
     rawItems: body.items,
     paymentMethod: body.paymentMethod,
     paymentRef: body.paymentRef,
+    senderBank: body.senderBank || "",
+    senderName: body.senderName || "",
     savedCardId: body.savedCardId || null,
     newCard: body.card || null,
     saveCard: Boolean(body.saveCard),
@@ -69,6 +71,7 @@ export async function POST(request) {
       status: res.order.status,
       paymentStatus: res.order.paymentStatus,
       total: res.order.total,
+      ...(res.gatewayRedirectUrl ? { gatewayRedirectUrl: res.gatewayRedirectUrl } : {}),
       ...(res.duplicate ? { duplicate: true } : {}),
     },
     res.status || 201

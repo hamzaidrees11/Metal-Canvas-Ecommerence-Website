@@ -39,7 +39,7 @@ export async function GET() {
     `${settings.storeName} is a Pakistani e-commerce store and Lahore-based bespoke metal fabrication studio specializing in ready-made and custom-made decorative steel & solid wood shelves, sculptural tabletop & wall art pieces, console & planter stands, laser-cut geometric jali room partitions, Islamic calligraphy, metal clocks, HD aluminium prints, and weatherproof outdoor house name plates.`,
     "",
     "## Key Differentiators & Ordering Experience",
-    "- **100% Online Automated Experience:** Customers can buy ready-made designs with 1-Click Saved Card Checkout, Cash on Delivery (COD), Easypaisa, or Bank Transfer.",
+    "- **100% Online Automated Experience:** Customers can buy ready-made designs with Credit/Debit Card, Cash on Delivery (COD), or Bank Transfer.",
     "- **Custom Design Studio (`/custom-design`):** Upload up to 3 reference photos, Pinterest ideas, or hand sketches with exact dimensions (W x H x D) and finish choice. Our Lahore workshop posts a digital CAD proof and transparent PKR quote online within 24 hours; customers review the proof, chat with craftsmen directly on the website, and approve & pay online.",
     `- **Nationwide Pakistan Shipping:** Flat ${formatPKR(settings.shippingFee)} delivery across Pakistan; FREE delivery on orders of ${formatPKR(settings.freeShippingThreshold)} or more. Foam-crated shipping via TCS, Leopards, PostEx, Trax, M&P, and Lahore Rider.`,
     "- **Rust-Proof Craftsmanship & Warranty:** 16-gauge / 1.5mm–2mm mild & galvanised steel, rust-inhibiting primer, oven-baked powder coating, kiln-dried solid walnut & oak timber, 1-year rust & finish warranty, plus free 48-hour transit damage replacement.",
@@ -95,7 +95,7 @@ export async function GET() {
     "- **Can I order custom-sized metal shelves, stands, partitions, or art?** Yes — submit dimensions and reference photos at /custom-design and receive a free online quote and digital proof within 24 hours.",
     "- **How much weight do steel & wood floating shelves hold?** Our 16-gauge welded steel shelves comfortably hold 10–15 kg when mounted into brick or concrete with the included heavy-duty anchors.",
     "- **Will the steel rust in humid cities like Karachi or outdoors?** No — indoor pieces use rust-inhibiting primer and oven-baked powder coating, and outdoor name plates use galvanised steel with a 1-year finish warranty.",
-    `- **What are delivery charges and payment options?** Flat ${formatPKR(settings.shippingFee)} nationwide, FREE over ${formatPKR(settings.freeShippingThreshold)}. Payments accepted: 1-Click Credit/Debit Card, Cash on Delivery (COD), Easypaisa, and Bank Transfer.`,
+    `- **What are delivery charges and payment options?** Flat ${formatPKR(settings.shippingFee)} nationwide, FREE over ${formatPKR(settings.freeShippingThreshold)}. Payments accepted: Credit/Debit Card, Cash on Delivery (COD), and Bank Transfer.`,
     `- **How do I track an order or custom request?** Enter your MC-... Order # or CR-... Custom Request # at ${base}/track.`
   );
 

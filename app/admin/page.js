@@ -144,7 +144,7 @@ export default async function AdminOverviewPage({ searchParams }) {
       {/* Live Action Queue — manage 100% of orders, quotes, payments & replies on website */}
       <div className="action-queue">
         <Link href="/admin/orders?paymentStatus=PENDING_VERIFICATION" className={`action-pill ${pendingVerify > 0 ? "urgent" : ""}`}>
-          <span>Verify Easypaisa / Bank TIDs</span>
+          <span>Verify Bank Transfer TIDs</span>
           <strong>{pendingVerify}</strong>
         </Link>
         <Link href="/admin/custom-orders?status=NEW" className={`action-pill ${newCustomCount > 0 ? "urgent" : ""}`}>

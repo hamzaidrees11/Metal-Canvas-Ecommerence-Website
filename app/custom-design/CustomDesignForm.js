@@ -242,7 +242,7 @@ export default function CustomDesignForm({ user, initialType = "" }) {
           <ol style={{ margin: 0, paddingLeft: "1.2rem", display: "grid", gap: "0.5rem", color: "var(--ink-2)", fontSize: "0.92rem" }}>
             <li><strong>Share your idea:</strong> Pick item type, enter dimensions, and upload up to 3 photos or sketches.</li>
             <li><strong>Online proof &amp; quote:</strong> Within 24 hours we upload a digital proof &amp; transparent PKR quote and notify you by email.</li>
-            <li><strong>60% mandatory advance:</strong> Approve your proof and pay <strong>60% advance online</strong> (Card, Easypaisa, or Bank Transfer) to begin workshop fabrication.</li>
+            <li><strong>60% mandatory advance:</strong> Approve your proof and pay <strong>60% advance online</strong> (Card or Bank Transfer) to begin workshop fabrication.</li>
             <li><strong>40% when ready &amp; dispatch:</strong> Once crafted, inspect your finished piece photo and pay the remaining <strong>40% balance online</strong> for tracked nationwide delivery.</li>
           </ol>
           <div className="demo-box" style={{ padding: "0.7rem 0.85rem", fontSize: "0.84rem" }}>

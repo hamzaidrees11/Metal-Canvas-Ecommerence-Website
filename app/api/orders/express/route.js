@@ -100,6 +100,7 @@ export async function POST(request) {
       total: res.order.total,
       cardBrand: res.order.cardBrand,
       cardLast4: res.order.cardLast4,
+      ...(res.gatewayRedirectUrl ? { gatewayRedirectUrl: res.gatewayRedirectUrl } : {}),
       ...(res.duplicate ? { duplicate: true } : {}),
     },
     res.status || 201

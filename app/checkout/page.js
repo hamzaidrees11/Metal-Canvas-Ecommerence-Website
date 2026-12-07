@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { getStoreSettings } from "@/lib/settings";
+import { getPaymentGatewayStatus } from "@/lib/card-charge";
 import { checkFirstOrderEligibility, getActiveAutoCoupons, getDeviceIdFromCookies } from "@/lib/coupons";
 import CheckoutForm from "./CheckoutForm";
 
@@ -42,9 +43,9 @@ export default async function CheckoutPage() {
   return (
     <div className="container">
       <header className="page-head">
-        <span className="eyebrow">1-Click &amp; Secure Checkout</span>
+        <span className="eyebrow">Secure Checkout</span>
         <h1 style={{ marginTop: "0.5rem" }}>Checkout</h1>
-        <p className="lead">Delivery anywhere in Pakistan. Pay instantly with Card, Cash on Delivery, Easypaisa, or Bank Transfer.</p>
+        <p className="lead">Delivery anywhere in Pakistan. Pay securely with Credit / Debit Card, Cash on Delivery, or Bank Transfer.</p>
       </header>
       <CheckoutForm
         user={
@@ -62,6 +63,7 @@ export default async function CheckoutPage() {
         }
         savedCards={savedCards}
         settings={settings}
+        paymentGateway={getPaymentGatewayStatus()}
         initialIsFirstOrder={Boolean(elig?.eligible)}
         autoCoupons={autoCoupons}
       />

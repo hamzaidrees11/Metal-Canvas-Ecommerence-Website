@@ -11,7 +11,8 @@ import {
   optimizeImageUrl,
   paymentLabel,
 } from "@/lib/store";
-import { detectCardBrand, formatCardLabel, formatCardNumber } from "@/lib/card-utils";
+import { detectCardBrand, formatCardLabel, formatCardNumber, validateCardInput } from "@/lib/card-utils";
+import { PAKISTAN_BANKS, validateBankTransferInput } from "@/lib/payment-validation";
 import { fetchJson } from "@/lib/fetch-safe";
 
 const CUSTOM_STEPS = [
@@ -35,10 +36,12 @@ export default function CustomRequestOnlinePanel({
   const [req, setReq] = useState(initialRequest);
   const defaultCard = savedCards.find((c) => c.isDefault) || savedCards[0] || null;
 
-  const [payMethod, setPayMethod] = useState("CARD");
+  const [payMethod, setPayMethod] = useState("BANK");
   const [selectedCardId, setSelectedCardId] = useState(defaultCard ? String(defaultCard.id) : "new");
   const [newCard, setNewCard] = useState({ holderName: req.name || "", number: "", expMonth: "", expYear: "", cvv: "" });
   const [saveCard, setSaveCard] = useState(Boolean(loggedIn));
+  const [senderBank, setSenderBank] = useState("");
+  const [senderName, setSenderName] = useState(req.name || "");
   const [paymentRef, setPaymentRef] = useState("");
   const [payBusy, setPayBusy] = useState(false);
   const [payErr, setPayErr] = useState("");
@@ -65,9 +68,25 @@ export default function CustomRequestOnlinePanel({
     if (!activeStage || payBusy) return;
     setPayErr("");
     setPaySuccess("");
+
+    const useSaved = payMethod === "CARD" && selectedCardId !== "new";
+    if (payMethod === "CARD" && !useSaved) {
+      const cardCheck = validateCardInput(newCard);
+      if (!cardCheck.valid) {
+        setPayErr(cardCheck.error);
+        return;
+      }
+    }
+    if (payMethod === "BANK") {
+      const bankCheck = validateBankTransferInput({ senderBank, senderName, paymentRef }, { requireSenderDetails: true });
+      if (!bankCheck.ok) {
+        setPayErr(bankCheck.error);
+        return;
+      }
+    }
+
     setPayBusy(true);
     try {
-      const useSaved = payMethod === "CARD" && selectedCardId !== "new";
       const action = activeStage === "ADVANCE" ? "approve_pay" : "pay_balance";
       const { ok, data, error } = await fetchJson("/api/custom-requests/action", {
         method: "POST",
@@ -77,6 +96,8 @@ export default function CustomRequestOnlinePanel({
           contact,
           paymentMethod: payMethod,
           paymentRef,
+          senderBank: payMethod === "BANK" ? senderBank : "",
+          senderName: payMethod === "BANK" ? senderName : "",
           savedCardId: useSaved ? Number(selectedCardId) : null,
           card: payMethod === "CARD" && !useSaved ? newCard : null,
           saveCard: Boolean(loggedIn && payMethod === "CARD" && !useSaved && saveCard),
@@ -84,6 +105,10 @@ export default function CustomRequestOnlinePanel({
       });
       if (!ok) {
         setPayErr(error || "Could not process payment.");
+        return;
+      }
+      if (data.gatewayRedirectUrl) {
+        window.location.href = data.gatewayRedirectUrl;
         return;
       }
       setPaymentRef("");
@@ -408,9 +433,8 @@ export default function CustomRequestOnlinePanel({
 
           <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
             {[
-              { id: "CARD", label: defaultCard ? "⚡ 1-Click Card" : "Credit / Debit Card" },
-              { id: "EASYPAISA", label: "Easypaisa" },
               { id: "BANK", label: "Bank Transfer" },
+              { id: "CARD", label: defaultCard ? "⚡ Credit / Debit Card" : "Credit / Debit Card" },
             ].map((m) => (
               <button
                 key={m.id}
@@ -494,25 +518,33 @@ export default function CustomRequestOnlinePanel({
             </div>
           )}
 
-          {payMethod === "EASYPAISA" && (
-            <div className="field">
-              <p className="hint" style={{ marginTop: 0 }}>
-                Transfer <strong>{formatPKR(activeAmount)}</strong> ({activeStage === "ADVANCE" ? "60% Advance" : "40% Balance"}) —{" "}
-                {settings.easypaisaNote || "Send via Easypaisa and enter your TID below."}
-              </p>
-              <label>Easypaisa Transaction ID (TID) *</label>
-              <input className="input" required placeholder="e.g. 0123456789" value={paymentRef} onChange={(e) => setPaymentRef(e.target.value)} />
-            </div>
-          )}
-
           {payMethod === "BANK" && (
-            <div className="field">
-              <p className="hint" style={{ marginTop: 0 }}>
-                Transfer <strong>{formatPKR(activeAmount)}</strong> ({activeStage === "ADVANCE" ? "60% Advance" : "40% Balance"}) —{" "}
-                {settings.bankNote || "Send via Bank Transfer and enter the reference below."}
-              </p>
-              <label>Bank Transfer Reference *</label>
-              <input className="input" required placeholder="e.g. IBFT-987654" value={paymentRef} onChange={(e) => setPaymentRef(e.target.value)} />
+            <div className="form-grid">
+              <div className="field full">
+                <p className="hint" style={{ marginTop: 0 }}>
+                  Transfer <strong>{formatPKR(activeAmount)}</strong> ({activeStage === "ADVANCE" ? "60% Advance" : "40% Balance"}) —{" "}
+                  {settings.bankNote || "Send via Bank Transfer and enter your details below."}
+                </p>
+              </div>
+              <div className="field">
+                <label>Your Bank *</label>
+                <select className="select" required value={senderBank} onChange={(e) => setSenderBank(e.target.value)}>
+                  <option value="">Select your bank…</option>
+                  {PAKISTAN_BANKS.map((bk) => (
+                    <option key={bk} value={bk}>
+                      {bk}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label>Sender Account Title *</label>
+                <input className="input" required placeholder="Name on sending account" value={senderName} onChange={(e) => setSenderName(e.target.value)} />
+              </div>
+              <div className="field full">
+                <label>Bank Transfer Reference / IBFT / Raast TID *</label>
+                <input className="input" required placeholder="e.g. IBFT-84920194" value={paymentRef} onChange={(e) => setPaymentRef(e.target.value)} />
+              </div>
             </div>
           )}
 

@@ -362,6 +362,10 @@ export default function ProductDetailClient({
         setOneClickErr(error || "Could not complete 1-click purchase.");
         return;
       }
+      if (data.gatewayRedirectUrl) {
+        window.location.href = data.gatewayRedirectUrl;
+        return;
+      }
       const qs = data.accessToken ? `?token=${encodeURIComponent(data.accessToken)}` : "";
       router.push(`/order/${data.orderNo}${qs}`);
       return;
@@ -837,8 +841,8 @@ export default function ProductDetailClient({
           <div>
             <CashIcon />{" "}
             {product.allowCod
-              ? "1-Click Card, Cash on Delivery (COD), Easypaisa or Bank Transfer"
-              : "Advance payment required (1-Click Card, Easypaisa or Bank Transfer)"}
+              ? "Credit / Debit Card, Cash on Delivery (COD), or Bank Transfer"
+              : "Advance payment required (Credit / Debit Card or Bank Transfer)"}
           </div>
           <div>
             <ShieldIcon /> Rust-proof finish with 1-year warranty

@@ -27,7 +27,7 @@ export default async function ReturnsPolicyPage() {
         </p>
         <h2>Refund processing</h2>
         <p>
-          Approved refunds are issued back to your original Card, Bank Account, or Easypaisa within 3–5 working days after the returned item reaches our Lahore studio.
+          Approved refunds are issued back to your original Card or Bank Account within 3–5 working days after the returned item reaches our Lahore studio.
         </p>
       </div>
     </div>

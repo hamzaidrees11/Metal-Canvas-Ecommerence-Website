@@ -151,21 +151,20 @@ describe("Unit 4: Slugs, Constants, Couriers & Payment Methods (No JazzCash)", (
     assert.equal(slugify("Stands & Tabletop Decor"), "stands-tabletop-decor");
   });
 
-  it("exposes ONLY Card (1-Click), COD, Easypaisa & Bank Transfer (NO JazzCash)", () => {
+  it("exposes ONLY Card, COD & Bank Transfer (NO JazzCash or Easypaisa)", () => {
     const methods = buildPaymentMethods({
-      easypaisaNote: "Custom EP 0345-8888888",
       bankNote: "HBL IBAN PK00",
     });
     assert.deepEqual(
       methods.map((m) => m.id),
-      ["CARD", "COD", "EASYPAISA", "BANK"]
+      ["CARD", "COD", "BANK"]
     );
     assert.equal(methods.find((m) => m.id === "JAZZCASH"), undefined);
+    assert.equal(methods.find((m) => m.id === "EASYPAISA"), undefined);
     assert.equal(methods.find((m) => m.id === "CARD").instant, true);
     assert.equal(methods.find((m) => m.id === "COD").needsRef, false);
-    assert.equal(methods.find((m) => m.id === "EASYPAISA").note, "Custom EP 0345-8888888");
-    assert.equal(methods.find((m) => m.id === "EASYPAISA").needsRef, true);
     assert.equal(methods.find((m) => m.id === "BANK").note, "HBL IBAN PK00");
+    assert.equal(methods.find((m) => m.id === "BANK").needsRef, true);
     assert.equal(paymentLabel("CARD"), "Credit / Debit Card");
     assert.equal(paymentLabel("COD"), "Cash on Delivery");
   });
@@ -413,8 +412,8 @@ describe("Unit 11: Live SMTP Email Config, Auto-TLS & Diagnostics (lib/email-con
   });
 });
 
-describe("Unit 12: Zero-WhatsApp & Zero-JazzCash Storefront Compliance", () => {
-  it("has zero wa.me, WhatsApp, or JazzCash references in core app/lib/components source files", () => {
+describe("Unit 12: Zero-WhatsApp, Zero-JazzCash & Zero-Easypaisa Storefront Compliance", () => {
+  it("has zero wa.me, WhatsApp, JazzCash, or Easypaisa references in core app/lib/components source files", () => {
     const checkDirs = ["app", "components", "lib"];
     const matches = [];
     function walk(dir) {
@@ -423,12 +422,12 @@ describe("Unit 12: Zero-WhatsApp & Zero-JazzCash Storefront Compliance", () => {
         if (entry.isDirectory()) walk(full);
         else if (/\.(js|jsx|mjs)$/.test(entry.name)) {
           const text = fs.readFileSync(full, "utf8");
-          if (/whatsapp|wa\.me|jazzcash/i.test(text)) matches.push(full);
+          if (/whatsapp|wa\.me|jazzcash|easypaisa/i.test(text)) matches.push(full);
         }
       }
     }
     for (const d of checkDirs) walk(path.resolve(process.cwd(), d));
-    assert.deepEqual(matches, [], `Unexpected WhatsApp/JazzCash references found in: ${matches.join(", ")}`);
+    assert.deepEqual(matches, [], `Unexpected WhatsApp/JazzCash/Easypaisa references found in: ${matches.join(", ")}`);
   });
 });
 
@@ -1098,7 +1097,7 @@ describe("Unit 27: Admin Sales Date Filter & Multi-Page PDF Report Generator", (
       city: "Lahore",
       phone: "03001234567",
       email: `buyer${i + 1}@example.com`,
-      paymentMethod: ["CARD", "COD", "EASYPAISA", "BANK"][i % 4],
+      paymentMethod: ["CARD", "COD", "BANK"][i % 3],
       paymentStatus: i % 2 === 0 ? "PAID" : "UNPAID",
       status: i === 41 ? "CANCELLED" : "DELIVERED",
       subtotal: 6000,
@@ -2300,5 +2299,81 @@ describe("Unit 45: Ultra-Simple 3-View Navigation (All Products, Ready-Made, Cus
       !releaseSrc.includes("syncMasterTaxonomyAndLiveProducts"),
       "Heroku release script must not re-create 39 nested categories on every deploy"
     );
+  });
+});
+
+describe("Unit 46: Strict Card & Bank Cross-Check Validation + Live Gateway Anti-Fake-Payment Guard", () => {
+  it("rejects wrong Card & Bank inputs with clear field-level errors and accepts valid inputs", async () => {
+    const { validateBankReference, validateBankTransferInput, PAKISTAN_BANKS } = await import(
+      "../lib/payment-validation.js"
+    );
+    const now = new Date("2026-12-06T00:00:00Z");
+
+    // Card validation catches every class of wrong data
+    assert.ok(validateCardInput({ holderName: "12345", number: "4242424242424242", expMonth: "08", expYear: "2028", cvv: "123" }, now).fieldErrors.holderName);
+    assert.ok(validateCardInput({ holderName: "Ali Khan", number: "9999999999999999", expMonth: "08", expYear: "2028", cvv: "123" }, now).fieldErrors.number);
+    assert.ok(validateCardInput({ holderName: "Ali Khan", number: "4444444444444444", expMonth: "08", expYear: "2028", cvv: "123" }, now).fieldErrors.number);
+    assert.ok(validateCardInput({ holderName: "Ali Khan", number: "4242424242424243", expMonth: "08", expYear: "2028", cvv: "123" }, now).fieldErrors.number);
+    assert.ok(validateCardInput({ holderName: "Ali Khan", number: "4242424242424242", expMonth: "13", expYear: "2028", cvv: "123" }, now).fieldErrors.expMonth);
+    assert.ok(validateCardInput({ holderName: "Ali Khan", number: "4242424242424242", expMonth: "11", expYear: "2026", cvv: "123" }, now).fieldErrors.expMonth);
+    assert.ok(validateCardInput({ holderName: "Ali Khan", number: "4242424242424242", expMonth: "08", expYear: "2099", cvv: "123" }, now).fieldErrors.expYear);
+    assert.ok(validateCardInput({ holderName: "Ali Khan", number: "4242424242424242", expMonth: "08", expYear: "2028", cvv: "1234" }, now).fieldErrors.cvv, "Visa requires exact 3-digit CVV");
+    assert.ok(
+      validateCardInput(
+        { holderName: "Ali Khan", number: "4242424242424242", expMonth: "08", expYear: "2028", cvv: "123" },
+        now,
+        { rejectTestCards: true }
+      ).fieldErrors.number,
+      "Production mode must reject known test card numbers"
+    );
+
+    // Bank Transfer validation rejects short/fake/dummy/non-digit TIDs & missing sender info
+    assert.ok(PAKISTAN_BANKS.includes("Meezan Bank") && PAKISTAN_BANKS.includes("HBL (Habib Bank)"));
+    assert.equal(validateBankReference("1234").ok, false);
+    assert.equal(validateBankReference("abcdef").ok, false);
+    assert.equal(validateBankReference("000000").ok, false);
+    assert.equal(validateBankReference("12345678").ok, false);
+    assert.equal(validateBankReference("test-987654").ok, false);
+    assert.equal(validateBankReference("IBFT-84920194").ok, true);
+
+    const badBank = validateBankTransferInput({ senderBank: "", senderName: "1234", paymentRef: "123456" });
+    assert.equal(badBank.ok, false);
+    assert.ok(badBank.fieldErrors.senderBank && badBank.fieldErrors.senderName && badBank.fieldErrors.paymentRef);
+
+    const goodBank = validateBankTransferInput({
+      senderBank: "Meezan Bank",
+      senderName: "Muhammad Ali",
+      paymentRef: "IBFT-84920194",
+    });
+    assert.equal(goodBank.ok, true);
+    assert.equal(goodBank.formattedRef, "Meezan Bank · Muhammad Ali · TID: IBFT-84920194");
+  });
+
+  it("blocks fake PAID card orders when no live gateway is configured and wires real Safepay + Stripe verification routes", () => {
+    const chargeSrc = fs.readFileSync(path.resolve(process.cwd(), "lib/card-charge.js"), "utf8");
+    const checkoutSrc = fs.readFileSync(path.resolve(process.cwd(), "app/checkout/CheckoutForm.js"), "utf8");
+    const safepayCb = fs.readFileSync(path.resolve(process.cwd(), "app/api/payments/safepay/callback/route.js"), "utf8");
+    const safepayWh = fs.readFileSync(path.resolve(process.cwd(), "app/api/payments/safepay/webhook/route.js"), "utf8");
+    const stripeVerify = fs.readFileSync(path.resolve(process.cwd(), "app/api/payments/stripe/verify/route.js"), "utf8");
+
+    assert.ok(
+      chargeSrc.includes("GATEWAY_NOT_CONFIGURED") &&
+        chargeSrc.includes("createSafepayCheckoutSession") &&
+        chargeSrc.includes("createStripeCheckoutSession") &&
+        chargeSrc.includes("verifySafepayTrackerSignature") &&
+        chargeSrc.includes("verifySafepayWebhookSignature"),
+      "lib/card-charge.js must support real Safepay Pakistan + Stripe gateways and refuse fake charges when unconfigured"
+    );
+    assert.ok(
+      checkoutSrc.includes("validateCardInput") &&
+        checkoutSrc.includes("validateBankTransferInput") &&
+        checkoutSrc.includes('id="co-sender-bank"') &&
+        checkoutSrc.includes('id="co-sender-name"') &&
+        checkoutSrc.includes("gatewayRedirectUrl"),
+      "CheckoutForm must validate Card & Bank Transfer live and redirect to live gateway checkout when active"
+    );
+    assert.ok(safepayCb.includes("verifySafepayTrackerSignature") && safepayCb.includes("settleVerifiedGatewayPayment"));
+    assert.ok(safepayWh.includes("verifySafepayWebhookSignature") && safepayWh.includes("x-sfpy-signature"));
+    assert.ok(stripeVerify.includes("verifyStripeCheckoutSession") && stripeVerify.includes("settleVerifiedGatewayPayment"));
   });
 });

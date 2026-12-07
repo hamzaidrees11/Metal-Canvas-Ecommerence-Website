@@ -37,7 +37,7 @@ export async function GET() {
     `- Workshop Location: ${settings.city}`,
     `- Delivery Coverage: All of Pakistan (Lahore, Karachi, Islamabad, Rawalpindi, Faisalabad, Multan, Peshawar, Quetta & 120+ cities)`,
     `- Shipping: Flat ${formatPKR(settings.shippingFee)} nationwide; FREE delivery on orders of ${formatPKR(settings.freeShippingThreshold)}+`,
-    `- Payment Methods: 1-Click Credit/Debit Card (Visa, Mastercard, PayPak), Cash on Delivery (COD), Easypaisa, Bank Transfer`,
+    `- Payment Methods: Credit/Debit Card (Visa, Mastercard, PayPak), Cash on Delivery (COD), Bank Transfer`,
     `- Warranty: 1-year rust & oven-baked powder-coat finish warranty + free 48-hour transit damage replacement`,
     `- Contact Email: ${settings.email}`,
     "",

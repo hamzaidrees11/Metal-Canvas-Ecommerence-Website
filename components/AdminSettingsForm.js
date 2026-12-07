@@ -135,20 +135,33 @@ export default function AdminSettingsForm({ initial, smtpStatus, paymentGateway,
           </div>
         </div>
 
-        <h2 style={{ fontSize: "1.25rem", margin: "0.5rem 0 0" }}>Payment Options (Card 1-Click, COD, Easypaisa &amp; Bank)</h2>
+        <h2 style={{ fontSize: "1.25rem", margin: "0.5rem 0 0" }}>Payment Options (Card, Cash on Delivery &amp; Bank Transfer)</h2>
         {paymentGateway && (
-          <div className="demo-box" style={{ fontSize: "0.88rem" }}>
-            <strong>1-Click Card Engine:</strong> {paymentGateway.label}
+          <div className="demo-box" style={{ fontSize: "0.88rem", display: "grid", gap: "0.35rem" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+              <strong>Live Card Payment Gateway:</strong>
+              <span className={`badge ${paymentGateway.live ? "badge-PAID" : "badge-PENDING"}`}>
+                {paymentGateway.live ? `${paymentGateway.provider.toUpperCase()} CONNECTED` : "NOT CONNECTED YET"}
+              </span>
+            </div>
+            <span>{paymentGateway.label}</span>
+            {!paymentGateway.live && (
+              <span className="muted" style={{ fontSize: "0.82rem" }}>
+                For real automatic card deductions into your Pakistani bank IBAN, create a merchant account at{" "}
+                <strong>Safepay (getsafepay.com)</strong> and add <code>SAFEPAY_API_KEY</code> +{" "}
+                <code>SAFEPAY_SECRET_KEY</code> in Heroku Config Vars (or <code>STRIPE_SECRET_KEY</code> for Stripe).
+                Until connected, fake/unverified card charges are strictly blocked.
+              </span>
+            )}
           </div>
         )}
         <div className="form-grid">
           <div className="field full">
-            <label htmlFor="st-ep">Easypaisa account instructions (shown at Checkout &amp; Custom Quotes)</label>
-            <textarea id="st-ep" className="textarea" rows={2} value={form.easypaisaNote} onChange={set("easypaisaNote")} />
-          </div>
-          <div className="field full">
-            <label htmlFor="st-bank">Bank Transfer / IBAN instructions (shown at Checkout &amp; Custom Quotes)</label>
-            <textarea id="st-bank" className="textarea" rows={2} value={form.bankNote} onChange={set("bankNote")} />
+            <label htmlFor="st-bank">Store Owner Bank Account / IBAN Instructions (shown at Checkout &amp; Custom Quotes)</label>
+            <textarea id="st-bank" className="textarea" rows={3} value={form.bankNote} onChange={set("bankNote")} />
+            <span className="hint">
+              Enter your real Bank Name, Account Title, Account Number, and IBAN — customers transfer directly into this account and submit their IBFT / Raast TID for your verification.
+            </span>
           </div>
         </div>
 

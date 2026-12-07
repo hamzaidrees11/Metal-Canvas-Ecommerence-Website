@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export const metadata = {
   title: "Frequently Asked Questions — Metal Shelves, Rust Warranty & Delivery",
   description:
-    "Answers about decorative metal shelves, custom design orders, load capacity, rust protection in Karachi & outdoors, 1-Click Card, COD, Easypaisa, Bank Transfer, and nationwide shipping in Pakistan.",
+    "Answers about decorative metal shelves, custom design orders, load capacity, rust protection in Karachi & outdoors, Credit/Debit Card, COD, Bank Transfer, and nationwide shipping in Pakistan.",
   alternates: { canonical: "/faq" },
 };
 
@@ -37,7 +37,7 @@ export default async function FaqPage() {
     },
     {
       q: "What are the delivery charges and payment options?",
-      a: `Standard nationwide shipping is ${formatPKR(settings.shippingFee)}, and orders above ${formatPKR(settings.freeShippingThreshold)} qualify for FREE delivery. We accept 1-Click Credit/Debit Cards (Visa, Mastercard, PayPak), Cash on Delivery (COD), Easypaisa, and Bank Transfer.`,
+      a: `Standard nationwide shipping is ${formatPKR(settings.shippingFee)}, and orders above ${formatPKR(settings.freeShippingThreshold)} qualify for FREE delivery. We accept Credit/Debit Cards (Visa, Mastercard, PayPak), Cash on Delivery (COD), and Bank Transfer.`,
     },
   ];
 

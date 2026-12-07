@@ -9,7 +9,8 @@ import {
   normalizePakPhone,
 } from "@/lib/store";
 import { makeCardFingerprint, validateCardInput } from "@/lib/card-utils";
-import { authorizeCardPayment } from "@/lib/card-charge";
+import { validateBankTransferInput } from "@/lib/payment-validation";
+import { authorizeCardPayment, getPaymentGatewayStatus } from "@/lib/card-charge";
 import { getStoreSettings } from "@/lib/settings";
 import { sendCustomMessageEmail, sendCustomPaidEmail } from "@/lib/email";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
@@ -37,10 +38,10 @@ async function saveCardIfRequested(user, validatedNewCard) {
     .catch(() => null);
 }
 
-async function authorizeCustomMilestone({ body, user, cr, amountPkr, stageLabel }) {
+async function authorizeCustomMilestone({ body, user, cr, amountPkr, stageLabel, entityType }) {
   const paymentMethod = String(body.paymentMethod || "").toUpperCase();
-  if (!["CARD", "EASYPAISA", "BANK"].includes(paymentMethod)) {
-    return { error: "Choose Card, Easypaisa, or Bank Transfer to pay online.", status: 400 };
+  if (!["CARD", "BANK"].includes(paymentMethod)) {
+    return { error: "Choose Card or Bank Transfer to pay online.", status: 400 };
   }
 
   let paymentRef = String(body.paymentRef || "").trim();
@@ -48,6 +49,8 @@ async function authorizeCustomMilestone({ body, user, cr, amountPkr, stageLabel 
   let cardLast4 = null;
   let validatedNewCard = null;
   let savedCard = null;
+  let gatewayRedirectUrl = null;
+  const gateway = getPaymentGatewayStatus();
 
   if (paymentMethod === "CARD") {
     if (body.savedCardId) {
@@ -56,11 +59,13 @@ async function authorizeCustomMilestone({ body, user, cr, amountPkr, stageLabel 
       savedCard = await prisma.savedCard.findFirst({ where: { id: cid, userId: user.id } });
       if (!savedCard) return { error: "Selected saved card not found.", status: 400 };
     } else if (body.card) {
-      const check = validateCardInput(body.card);
+      const check = validateCardInput(body.card, new Date(), {
+        rejectTestCards: gateway.live && gateway.environment === "production",
+      });
       if (check.error) return { error: check.error, status: 400 };
       validatedNewCard = check.card;
-    } else {
-      return { error: "Select a saved card or enter your card details.", status: 400 };
+    } else if (!gateway.live) {
+      return { error: "Select a saved card or enter valid card details.", status: 400 };
     }
 
     const charge = await authorizeCardPayment({
@@ -69,17 +74,30 @@ async function authorizeCustomMilestone({ body, user, cr, amountPkr, stageLabel 
       savedCard,
       newCard: savedCard ? null : body.card,
       customerEmail: cr.email,
+      orderNo: cr.requestNo,
+      entityType,
     });
     if (!charge.ok) return { error: charge.error || "Card payment failed.", status: 400 };
 
     paymentRef = charge.paymentRef;
     cardBrand = charge.cardBrand;
     cardLast4 = charge.cardLast4;
-  } else if (paymentRef.length < 4) {
-    return {
-      error: `Please enter your ${paymentMethod === "EASYPAISA" ? "Easypaisa" : "Bank Transfer"} transaction ID.`,
-      status: 400,
-    };
+    if (charge.requiresRedirect && charge.redirectUrl) {
+      gatewayRedirectUrl = charge.redirectUrl;
+    }
+  } else {
+    const bankCheck = validateBankTransferInput(
+      {
+        senderBank: body.senderBank || "",
+        senderName: body.senderName || "",
+        paymentRef,
+      },
+      { requireSenderDetails: Boolean(body.senderBank || body.senderName) }
+    );
+    if (!bankCheck.ok) {
+      return { error: bankCheck.error, status: 400 };
+    }
+    paymentRef = bankCheck.formattedRef;
   }
 
   return {
@@ -89,6 +107,7 @@ async function authorizeCustomMilestone({ body, user, cr, amountPkr, stageLabel 
     cardLast4,
     validatedNewCard,
     savedCard,
+    gatewayRedirectUrl,
   };
 }
 
@@ -185,12 +204,13 @@ export async function POST(request) {
       cr,
       amountPkr: advanceAmount,
       stageLabel: "60% Mandatory Advance",
+      entityType: "custom_advance",
     });
     if (auth.error) return fail(auth.error, auth.status);
 
-    const isCard = auth.paymentMethod === "CARD";
+    const isInstantCardPaid = auth.paymentMethod === "CARD" && !auth.gatewayRedirectUrl;
     const now = new Date();
-    const nextPaymentStatus = isCard ? "ADVANCE_PAID" : "PENDING_VERIFICATION";
+    const nextPaymentStatus = isInstantCardPaid ? "ADVANCE_PAID" : "PENDING_VERIFICATION";
 
     const updated = await prisma.$transaction(async (tx) => {
       await tx.customRequestMessage.create({
@@ -198,9 +218,11 @@ export async function POST(request) {
           customRequestId: cr.id,
           senderRole: "CUSTOMER",
           senderName: user?.name || cr.name,
-          body: isCard
+          body: isInstantCardPaid
             ? `Quote approved & 60% mandatory advance (${formatPKR(advanceAmount)}) paid instantly (${auth.cardBrand} •••• ${auth.cardLast4}, Ref: ${auth.paymentRef}). Remaining 40% balance (${formatPKR(balanceAmount)}) due when product is ready.`
-            : `Quote approved & 60% mandatory advance (${formatPKR(advanceAmount)}) submitted via ${auth.paymentMethod} (TID: ${auth.paymentRef}). Remaining 40% balance (${formatPKR(balanceAmount)}) due when product is ready.`,
+            : auth.gatewayRedirectUrl
+              ? `Quote approved — redirected to live Card Gateway for 60% mandatory advance (${formatPKR(advanceAmount)}, Ref: ${auth.paymentRef}).`
+              : `Quote approved & 60% mandatory advance (${formatPKR(advanceAmount)}) submitted via Bank Transfer (${auth.paymentRef}). Remaining 40% balance (${formatPKR(balanceAmount)}) due when product is ready.`,
         },
       });
       return tx.customRequest.update({
@@ -216,20 +238,27 @@ export async function POST(request) {
           advanceAmount,
           advancePaymentMethod: auth.paymentMethod,
           advancePaymentRef: auth.paymentRef,
-          advancePaidAt: isCard ? now : null,
+          advancePaidAt: isInstantCardPaid ? now : null,
           balanceAmount,
-          paidAmount: isCard ? advanceAmount : 0,
+          paidAmount: isInstantCardPaid ? advanceAmount : 0,
         },
         include: { messages: { orderBy: { createdAt: "asc" } } },
       });
     });
 
-    if (user && isCard && !auth.savedCard && auth.validatedNewCard && body.saveCard) {
+    if (user && isInstantCardPaid && !auth.savedCard && auth.validatedNewCard && body.saveCard) {
       await saveCardIfRequested(user, auth.validatedNewCard);
     }
 
-    sendCustomPaidEmail(updated, settings, { stage: "ADVANCE" }).catch(() => null);
-    return ok({ customRequest: updated, stage: "ADVANCE", chargedAmount: advanceAmount });
+    if (!auth.gatewayRedirectUrl) {
+      sendCustomPaidEmail(updated, settings, { stage: "ADVANCE" }).catch(() => null);
+    }
+    return ok({
+      customRequest: updated,
+      stage: "ADVANCE",
+      chargedAmount: advanceAmount,
+      ...(auth.gatewayRedirectUrl ? { gatewayRedirectUrl: auth.gatewayRedirectUrl } : {}),
+    });
   }
 
   // Action 4: Stage 2 — Pay Remaining 40% Final Balance When Product Is Ready
@@ -255,12 +284,13 @@ export async function POST(request) {
       cr,
       amountPkr: balanceAmount,
       stageLabel: "40% Final Balance",
+      entityType: "custom_balance",
     });
     if (auth.error) return fail(auth.error, auth.status);
 
-    const isCard = auth.paymentMethod === "CARD";
+    const isInstantCardPaid = auth.paymentMethod === "CARD" && !auth.gatewayRedirectUrl;
     const now = new Date();
-    const nextPaymentStatus = isCard ? "PAID" : "BALANCE_PENDING_VERIFICATION";
+    const nextPaymentStatus = isInstantCardPaid ? "PAID" : "BALANCE_PENDING_VERIFICATION";
 
     const updated = await prisma.$transaction(async (tx) => {
       await tx.customRequestMessage.create({
@@ -268,9 +298,11 @@ export async function POST(request) {
           customRequestId: cr.id,
           senderRole: "CUSTOMER",
           senderName: user?.name || cr.name,
-          body: isCard
+          body: isInstantCardPaid
             ? `Remaining 40% final balance (${formatPKR(balanceAmount)}) paid instantly (${auth.cardBrand} •••• ${auth.cardLast4}, Ref: ${auth.paymentRef}). Total 100% (${formatPKR(cr.quotedPrice)}) paid — ready for dispatch!`
-            : `Remaining 40% final balance (${formatPKR(balanceAmount)}) submitted via ${auth.paymentMethod} (TID: ${auth.paymentRef}) for verification prior to dispatch.`,
+            : auth.gatewayRedirectUrl
+              ? `Redirected to live Card Gateway for remaining 40% final balance (${formatPKR(balanceAmount)}, Ref: ${auth.paymentRef}).`
+              : `Remaining 40% final balance (${formatPKR(balanceAmount)}) submitted via Bank Transfer (${auth.paymentRef}) for verification prior to dispatch.`,
         },
       });
       return tx.customRequest.update({
@@ -281,8 +313,8 @@ export async function POST(request) {
           balanceAmount,
           balancePaymentMethod: auth.paymentMethod,
           balancePaymentRef: auth.paymentRef,
-          balancePaidAt: isCard ? now : null,
-          ...(isCard
+          balancePaidAt: isInstantCardPaid ? now : null,
+          ...(isInstantCardPaid
             ? {
                 paidAmount: cr.quotedPrice,
                 paidAt: now,
@@ -295,12 +327,19 @@ export async function POST(request) {
       });
     });
 
-    if (user && isCard && !auth.savedCard && auth.validatedNewCard && body.saveCard) {
+    if (user && isInstantCardPaid && !auth.savedCard && auth.validatedNewCard && body.saveCard) {
       await saveCardIfRequested(user, auth.validatedNewCard);
     }
 
-    sendCustomPaidEmail(updated, settings, { stage: "BALANCE" }).catch(() => null);
-    return ok({ customRequest: updated, stage: "BALANCE", chargedAmount: balanceAmount });
+    if (!auth.gatewayRedirectUrl) {
+      sendCustomPaidEmail(updated, settings, { stage: "BALANCE" }).catch(() => null);
+    }
+    return ok({
+      customRequest: updated,
+      stage: "BALANCE",
+      chargedAmount: balanceAmount,
+      ...(auth.gatewayRedirectUrl ? { gatewayRedirectUrl: auth.gatewayRedirectUrl } : {}),
+    });
   }
 
   return fail("Unknown action.");

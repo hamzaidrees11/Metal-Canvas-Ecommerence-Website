@@ -15,7 +15,8 @@ import {
   pickBestAutoCoupon,
   shippingFor,
 } from "@/lib/store";
-import { detectCardBrand, formatCardLabel, formatCardNumber } from "@/lib/card-utils";
+import { detectCardBrand, expectedCvvLength, formatCardLabel, formatCardNumber, validateCardInput } from "@/lib/card-utils";
+import { PAKISTAN_BANKS, validateBankTransferInput } from "@/lib/payment-validation";
 import { getCitiesForProvince, validateCityInProvince } from "@/lib/pakistan-locations";
 import { fetchJson, makeIdempotencyKey } from "@/lib/fetch-safe";
 
@@ -23,16 +24,18 @@ export default function CheckoutForm({
   user,
   savedCards = [],
   settings,
+  paymentGateway = { live: false, provider: "none", label: "" },
   initialIsFirstOrder = true,
   autoCoupons = [],
 }) {
   const { items, ready, subtotal, clear, syncWithServer, productOptions, updateOption } = useCart();
   const router = useRouter();
   const paymentMethods = buildPaymentMethods(settings);
+  const cardGatewayLive = Boolean(paymentGateway?.live);
 
   const defaultCard = savedCards.find((c) => c.isDefault) || savedCards[0] || null;
   const hasCompleteAddress = Boolean(user?.address && user?.city && user?.province && isValidPakPhone(user?.phone));
-  const expressReady = Boolean(user && hasCompleteAddress && defaultCard);
+  const expressReady = Boolean(cardGatewayLive && user && hasCompleteAddress && defaultCard);
 
   const [form, setForm] = useState({
     name: user?.name || "",
@@ -44,7 +47,7 @@ export default function CheckoutForm({
     notes: "",
   });
 
-  const [method, setMethod] = useState("CARD");
+  const [method, setMethod] = useState(() => (cardGatewayLive ? "CARD" : "COD"));
   const [selectedCardId, setSelectedCardId] = useState(defaultCard ? String(defaultCard.id) : "new");
   const [newCard, setNewCard] = useState({
     holderName: user?.name || "",
@@ -53,8 +56,12 @@ export default function CheckoutForm({
     expYear: "",
     cvv: "",
   });
+  const [cardTouched, setCardTouched] = useState(false);
   const [saveCard, setSaveCard] = useState(Boolean(user));
+  const [senderBank, setSenderBank] = useState("");
+  const [senderName, setSenderName] = useState(user?.name || "");
   const [paymentRef, setPaymentRef] = useState("");
+  const [bankTouched, setBankTouched] = useState(false);
   const [copiedMethod, setCopiedMethod] = useState("");
   const [couponInput, setCouponInput] = useState("");
   const [manualCoupon, setManualCoupon] = useState(null);
@@ -88,7 +95,7 @@ export default function CheckoutForm({
 
   const { codAllowed, advanceOnlyItems } = evaluateCartCodEligibility(items);
   const availablePaymentMethods = codAllowed ? paymentMethods : paymentMethods.filter((m) => m.id !== "COD");
-  const effectiveMethod = !codAllowed && method === "COD" ? "CARD" : method;
+  const effectiveMethod = !codAllowed && method === "COD" ? (cardGatewayLive ? "CARD" : "BANK") : method;
 
   useEffect(() => {
     idemKeyRef.current = makeIdempotencyKey("order");
@@ -142,6 +149,15 @@ export default function CheckoutForm({
     form.province && form.city.trim().length >= 2 ? validateCityInProvince(form.city, form.province) : null;
   const selected = availablePaymentMethods.find((m) => m.id === effectiveMethod);
   const cardBrand = detectCardBrand(newCard.number);
+  const reqCvvLen = expectedCvvLength(cardBrand);
+  const liveCardValidation =
+    effectiveMethod === "CARD" && (savedCards.length === 0 || selectedCardId === "new")
+      ? validateCardInput(newCard)
+      : null;
+  const liveBankValidation =
+    effectiveMethod === "BANK"
+      ? validateBankTransferInput({ senderBank, senderName, paymentRef }, { requireSenderDetails: true })
+      : null;
 
   const discount = appliedCoupon ? appliedCoupon.discount || 0 : 0;
   const discountedSubtotal = Math.max(0, subtotal - discount);
@@ -227,6 +243,10 @@ export default function CheckoutForm({
       return setError(reqErr || "Express checkout could not complete.");
     }
     clear();
+    if (data.gatewayRedirectUrl) {
+      window.location.href = data.gatewayRedirectUrl;
+      return;
+    }
     const qs = data.accessToken ? `?token=${encodeURIComponent(data.accessToken)}` : "";
     router.push(`/order/${data.orderNo}${qs}`);
   }
@@ -243,14 +263,21 @@ export default function CheckoutForm({
     if (!locCheck.ok) return setError(locCheck.error);
     if (form.address.trim().length < 5) return setError("Please enter your complete delivery address (house #, street, block/area).");
     if (form.notes.trim().length < 2) return setError("Please enter a nearby landmark or delivery instructions in Order notes.");
-    if (selected?.needsRef && paymentRef.trim().length < 4) {
-      return setError(`Please enter your ${selected.label} transaction ID.`);
+
+    if (effectiveMethod === "BANK") {
+      setBankTouched(true);
+      const bankCheck = validateBankTransferInput({ senderBank, senderName, paymentRef }, { requireSenderDetails: true });
+      if (!bankCheck.ok) {
+        return setError(bankCheck.error);
+      }
     }
 
     const usingSavedCard = effectiveMethod === "CARD" && selectedCardId !== "new";
     if (effectiveMethod === "CARD" && !usingSavedCard) {
-      if (!newCard.holderName.trim() || newCard.number.replace(/\D/g, "").length < 13 || !newCard.expMonth || !newCard.expYear || newCard.cvv.length < 3) {
-        return setError("Please enter complete Visa, Mastercard, or PayPak card details.");
+      setCardTouched(true);
+      const cardCheck = validateCardInput(newCard);
+      if (!cardCheck.valid) {
+        return setError(cardCheck.error);
       }
     }
 
@@ -263,6 +290,8 @@ export default function CheckoutForm({
         ...form,
         paymentMethod: effectiveMethod,
         paymentRef,
+        senderBank: effectiveMethod === "BANK" ? senderBank : "",
+        senderName: effectiveMethod === "BANK" ? senderName : "",
         savedCardId: usingSavedCard ? Number(selectedCardId) : null,
         card: effectiveMethod === "CARD" && !usingSavedCard ? newCard : null,
         saveCard: Boolean(user && effectiveMethod === "CARD" && !usingSavedCard && saveCard),
@@ -282,6 +311,10 @@ export default function CheckoutForm({
       return setError(reqErr || "Something went wrong. Please try again.");
     }
     clear();
+    if (data.gatewayRedirectUrl) {
+      window.location.href = data.gatewayRedirectUrl;
+      return;
+    }
     const qs = data.accessToken ? `?token=${encodeURIComponent(data.accessToken)}` : "";
     router.push(`/order/${data.orderNo}${qs}`);
   }
@@ -499,7 +532,7 @@ export default function CheckoutForm({
                 <div className="demo-box" id="cod-advance-only-notice" style={{ marginBottom: "0.9rem", fontSize: "0.88rem" }}>
                   <strong>Advance Payment Required:</strong> Cash on Delivery (COD) is not enabled for{" "}
                   <strong>{advanceOnlyItems.join(", ")}</strong>. Please complete advance payment via{" "}
-                  <strong>Card (1-Click)</strong>, <strong>Easypaisa</strong>, or <strong>Bank Transfer</strong> to process your order.
+                  <strong>Credit / Debit Card</strong> or <strong>Bank Transfer</strong> to process your order.
                 </div>
               )}
               <div className="pay-options" role="radiogroup">
@@ -525,6 +558,17 @@ export default function CheckoutForm({
 
                     {effectiveMethod === "CARD" && m.id === "CARD" && (
                       <div className="pay-option-body">
+                        {!cardGatewayLive && (
+                          <div className="alert alert-error" id="card-gateway-warning" style={{ fontSize: "0.85rem", marginBottom: "0.5rem" }}>
+                            <strong>Live Card Gateway Not Connected Yet:</strong> Real automatic card charges require Safepay Pakistan or Stripe Merchant keys in Admin Settings. Please use <strong>Bank Transfer</strong> or <strong>Cash on Delivery</strong> for now.
+                          </div>
+                        )}
+                        {cardGatewayLive && (
+                          <div className="demo-box" style={{ fontSize: "0.84rem", marginBottom: "0.5rem" }}>
+                            <strong>3D Secure Live Card Payment ({paymentGateway.provider === "safepay" ? "Safepay Pakistan" : "Stripe"}):</strong>{" "}
+                            You will verify with your bank&apos;s 3D Secure OTP so funds are safely deducted and settled directly to Metal Canvas.
+                          </div>
+                        )}
                         {savedCards.length > 0 && (
                           <div style={{ display: "grid", gap: "0.45rem" }}>
                             {savedCards.map((c) => (
@@ -581,11 +625,19 @@ export default function CheckoutForm({
                                 id="co-cc-name"
                                 className="input"
                                 required
-                                placeholder="Name on card"
+                                placeholder="Full name as printed on card"
                                 value={newCard.holderName}
-                                onChange={(e) => setNewCard((c) => ({ ...c, holderName: e.target.value }))}
+                                onChange={(e) => {
+                                  setNewCard((c) => ({ ...c, holderName: e.target.value }));
+                                  setCardTouched(true);
+                                }}
                                 autoComplete="cc-name"
                               />
+                              {cardTouched && liveCardValidation?.fieldErrors?.holderName && (
+                                <span className="hint" style={{ color: "var(--danger)", fontWeight: 600 }}>
+                                  {liveCardValidation.fieldErrors.holderName}
+                                </span>
+                              )}
                             </div>
                             <div className="field full">
                               <label htmlFor="co-cc-num" style={{ display: "flex", justifyContent: "space-between" }}>
@@ -597,11 +649,19 @@ export default function CheckoutForm({
                                 className="input"
                                 required
                                 inputMode="numeric"
-                                placeholder="4242 4242 4242 4242"
+                                placeholder="16-digit Visa / Mastercard / PayPak"
                                 value={newCard.number}
-                                onChange={(e) => setNewCard((c) => ({ ...c, number: formatCardNumber(e.target.value) }))}
+                                onChange={(e) => {
+                                  setNewCard((c) => ({ ...c, number: formatCardNumber(e.target.value) }));
+                                  setCardTouched(true);
+                                }}
                                 autoComplete="cc-number"
                               />
+                              {cardTouched && newCard.number.trim() && liveCardValidation?.fieldErrors?.number && (
+                                <span className="hint" style={{ color: "var(--danger)", fontWeight: 600 }}>
+                                  {liveCardValidation.fieldErrors.number}
+                                </span>
+                              )}
                             </div>
                             <div className="field">
                               <label htmlFor="co-cc-mm">Expiry MM *</label>
@@ -613,9 +673,17 @@ export default function CheckoutForm({
                                 maxLength={2}
                                 placeholder="08"
                                 value={newCard.expMonth}
-                                onChange={(e) => setNewCard((c) => ({ ...c, expMonth: e.target.value.replace(/\D/g, "").slice(0, 2) }))}
+                                onChange={(e) => {
+                                  setNewCard((c) => ({ ...c, expMonth: e.target.value.replace(/\D/g, "").slice(0, 2) }));
+                                  setCardTouched(true);
+                                }}
                                 autoComplete="cc-exp-month"
                               />
+                              {cardTouched && newCard.expMonth && liveCardValidation?.fieldErrors?.expMonth && (
+                                <span className="hint" style={{ color: "var(--danger)", fontWeight: 600 }}>
+                                  {liveCardValidation.fieldErrors.expMonth}
+                                </span>
+                              )}
                             </div>
                             <div className="field">
                               <label htmlFor="co-cc-yy">Expiry YYYY *</label>
@@ -627,29 +695,52 @@ export default function CheckoutForm({
                                 maxLength={4}
                                 placeholder="2028"
                                 value={newCard.expYear}
-                                onChange={(e) => setNewCard((c) => ({ ...c, expYear: e.target.value.replace(/\D/g, "").slice(0, 4) }))}
+                                onChange={(e) => {
+                                  setNewCard((c) => ({ ...c, expYear: e.target.value.replace(/\D/g, "").slice(0, 4) }));
+                                  setCardTouched(true);
+                                }}
                                 autoComplete="cc-exp-year"
                               />
+                              {cardTouched && newCard.expYear && liveCardValidation?.fieldErrors?.expYear && (
+                                <span className="hint" style={{ color: "var(--danger)", fontWeight: 600 }}>
+                                  {liveCardValidation.fieldErrors.expYear}
+                                </span>
+                              )}
                             </div>
                             <div className="field">
-                              <label htmlFor="co-cc-cvv">CVV *</label>
+                              <label htmlFor="co-cc-cvv">CVV ({reqCvvLen} digits) *</label>
                               <input
                                 id="co-cc-cvv"
                                 type="password"
                                 className="input"
                                 required
                                 inputMode="numeric"
-                                maxLength={4}
-                                placeholder="•••"
+                                maxLength={reqCvvLen}
+                                placeholder={reqCvvLen === 4 ? "••••" : "•••"}
                                 value={newCard.cvv}
-                                onChange={(e) => setNewCard((c) => ({ ...c, cvv: e.target.value.replace(/\D/g, "").slice(0, 4) }))}
+                                onChange={(e) => {
+                                  setNewCard((c) => ({ ...c, cvv: e.target.value.replace(/\D/g, "").slice(0, reqCvvLen) }));
+                                  setCardTouched(true);
+                                }}
                                 autoComplete="cc-csc"
                               />
+                              {cardTouched && newCard.cvv && liveCardValidation?.fieldErrors?.cvv && (
+                                <span className="hint" style={{ color: "var(--danger)", fontWeight: 600 }}>
+                                  {liveCardValidation.fieldErrors.cvv}
+                                </span>
+                              )}
                             </div>
+                            {liveCardValidation?.valid && (
+                              <div className="field full">
+                                <span className="hint" style={{ color: "var(--success)", fontWeight: 700 }}>
+                                  ✓ {liveCardValidation.card.brand} •••• {liveCardValidation.card.last4} format verified
+                                </span>
+                              </div>
+                            )}
                             {user && (
                               <label className="field full" style={{ display: "flex", flexDirection: "row", alignItems: "center", gap: "0.5rem", cursor: "pointer" }}>
                                 <input type="checkbox" checked={saveCard} onChange={(e) => setSaveCard(e.target.checked)} />
-                                <span style={{ fontSize: "0.88rem" }}>Save this card securely for <strong>1-Click Checkout</strong> on future orders</span>
+                                <span style={{ fontSize: "0.88rem" }}>Save this card securely for future orders</span>
                               </label>
                             )}
                           </div>
@@ -669,32 +760,90 @@ export default function CheckoutForm({
                               className="btn btn-ghost btn-sm"
                               onClick={() => copyPaymentDetails(m.id, m.note)}
                             >
-                              {copiedMethod === m.id ? "Copied ✓" : "Copy account details"}
+                              {copiedMethod === m.id ? "Copied ✓" : "Copy bank details"}
                             </button>
                           </div>
                           <span className="muted">{m.note}</span>
                         </div>
-                        <div className="field">
-                          <label htmlFor="co-payref">
-                            {m.id === "EASYPAISA" ? "Easypaisa Transaction ID (TID) *" : "Bank Transfer Reference / TID *"}
-                          </label>
-                          <input
-                            id="co-payref"
-                            type="text"
-                            className="input"
-                            required
-                            autoComplete="off"
-                            maxLength={64}
-                            placeholder={m.id === "EASYPAISA" ? "e.g. 12345678901" : "e.g. IBFT-987654321"}
-                            value={paymentRef}
-                            onChange={(e) => {
-                              setPaymentRef(e.target.value);
-                              if (error) setError("");
-                            }}
-                          />
-                          <span className="hint">
-                            After sending payment, paste your Transaction ID / Reference No here and click Place order.
-                          </span>
+                        <div className="form-grid" style={{ paddingTop: "0.35rem" }}>
+                          <div className="field">
+                            <label htmlFor="co-sender-bank">Your Bank (Transferred From) *</label>
+                            <select
+                              id="co-sender-bank"
+                              className="select"
+                              required
+                              value={senderBank}
+                              onChange={(e) => {
+                                setSenderBank(e.target.value);
+                                setBankTouched(true);
+                                if (error) setError("");
+                              }}
+                            >
+                              <option value="">Select your bank…</option>
+                              {PAKISTAN_BANKS.map((bk) => (
+                                <option key={bk} value={bk}>
+                                  {bk}
+                                </option>
+                              ))}
+                            </select>
+                            {bankTouched && liveBankValidation?.fieldErrors?.senderBank && (
+                              <span className="hint" style={{ color: "var(--danger)", fontWeight: 600 }}>
+                                {liveBankValidation.fieldErrors.senderBank}
+                              </span>
+                            )}
+                          </div>
+                          <div className="field">
+                            <label htmlFor="co-sender-name">Sender Account Title *</label>
+                            <input
+                              id="co-sender-name"
+                              type="text"
+                              className="input"
+                              required
+                              placeholder="Name on sending bank account"
+                              value={senderName}
+                              onChange={(e) => {
+                                setSenderName(e.target.value);
+                                setBankTouched(true);
+                                if (error) setError("");
+                              }}
+                            />
+                            {bankTouched && liveBankValidation?.fieldErrors?.senderName && (
+                              <span className="hint" style={{ color: "var(--danger)", fontWeight: 600 }}>
+                                {liveBankValidation.fieldErrors.senderName}
+                              </span>
+                            )}
+                          </div>
+                          <div className="field full">
+                            <label htmlFor="co-payref">Bank Transfer Reference / IBFT / Raast TID *</label>
+                            <input
+                              id="co-payref"
+                              type="text"
+                              className="input"
+                              required
+                              autoComplete="off"
+                              maxLength={48}
+                              placeholder="e.g. IBFT-84920194 or 12-digit RRN/STAN"
+                              value={paymentRef}
+                              onChange={(e) => {
+                                setPaymentRef(e.target.value);
+                                setBankTouched(true);
+                                if (error) setError("");
+                              }}
+                            />
+                            {bankTouched && liveBankValidation?.fieldErrors?.paymentRef ? (
+                              <span className="hint" style={{ color: "var(--danger)", fontWeight: 600 }}>
+                                {liveBankValidation.fieldErrors.paymentRef}
+                              </span>
+                            ) : liveBankValidation?.ok ? (
+                              <span className="hint" style={{ color: "var(--success)", fontWeight: 700 }}>
+                                ✓ Bank transfer details verified — store owner will confirm credit in bank before dispatch.
+                              </span>
+                            ) : (
+                              <span className="hint">
+                                Transfer {formatPKR(total)} to our bank account above, then enter your real IBFT / Raast TID (at least 6 characters with 4+ digits).
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
                     )}
