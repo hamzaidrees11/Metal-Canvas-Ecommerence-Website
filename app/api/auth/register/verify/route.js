@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { ok, fail, readJson } from "@/lib/api";
+import { validateEmail } from "@/lib/auth-validation";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { getStoreSettings } from "@/lib/settings";
 import { sendWelcomeEmail } from "@/lib/email";
@@ -14,10 +15,11 @@ export async function POST(request) {
     }
 
     const { email, code } = await readJson(request);
-    const cleanEmail = String(email || "").trim().toLowerCase();
-    if (!cleanEmail || !/^\S+@\S+\.\S+$/.test(cleanEmail)) {
-      return fail("Please enter a valid email address.");
+    const emailCheck = validateEmail(email);
+    if (!emailCheck.ok) {
+      return fail(emailCheck.error);
     }
+    const cleanEmail = emailCheck.value;
 
     const existingUser = await prisma.user.findUnique({ where: { email: cleanEmail }, select: { id: true } });
     if (existingUser) {
@@ -87,8 +89,8 @@ export async function POST(request) {
       {
         verified: true,
         email: createdUser.email,
-        redirectTo: `/login?verified=1&email=${encodeURIComponent(createdUser.email)}`,
-        message: "Email verified! Your account has been created — please log in to continue.",
+        redirectTo: "/login?verified=1",
+        message: "Successful verification! Your account has been created — please log in with your email and password.",
       },
       201
     );

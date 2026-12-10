@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { createSession } from "@/lib/auth";
 import { ensureAdminSynced } from "@/lib/admin-sync";
 import { ok, fail, readJson } from "@/lib/api";
+import { validateEmail } from "@/lib/auth-validation";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export async function POST(request) {
@@ -12,8 +13,10 @@ export async function POST(request) {
     if (!rl.allowed) return fail(`Too many login attempts. Please try again in ${rl.retryAfterSeconds}s.`, 429);
 
     const { email, password } = await readJson(request);
-    const cleanEmail = String(email || "").trim().toLowerCase();
-    if (!cleanEmail || !password) return fail("Email and password are required.");
+    const emailCheck = validateEmail(email);
+    if (!emailCheck.ok) return fail(emailCheck.error);
+    const cleanEmail = emailCheck.value;
+    if (!password) return fail("Email and password are required.");
 
     // Ensure any updated Heroku ADMIN_EMAIL / ADMIN_PASSWORD Config Vars are synced immediately
     await ensureAdminSynced();

@@ -2781,3 +2781,98 @@ describe("Unit 52: Admin ON/OFF Toggle for Credit / Debit Card Payment Option", 
     assert.ok(footerSrc.includes("settings.cardPaymentEnabled"), "Footer must hide Credit / Debit Card pill when disabled");
   });
 });
+
+describe("Unit 53: Account Registration Integrity Filters (Name, Email, Strong Password) + Dedicated OTP Page -> Manual Login", () => {
+  it("enforces strict human name, RFC email, strong password (not name/email), and confirm-password integrity rules", async () => {
+    const {
+      validateFullName,
+      validateEmail,
+      validatePassword,
+      validateRegistrationInput,
+    } = await import("../lib/auth-validation.js");
+
+    // Full name filters
+    assert.equal(validateFullName("").ok, false);
+    assert.equal(validateFullName("   ").ok, false);
+    assert.equal(validateFullName("Al").ok, false);
+    assert.equal(validateFullName("Hamza123").ok, false);
+    assert.equal(validateFullName("Hamza@Khan").ok, false);
+    assert.equal(validateFullName("Hamza_Idrees").ok, false);
+    assert.equal(validateFullName("A".repeat(55)).ok, false);
+    assert.equal(validateFullName("One Two Three Four Five Six").ok, false);
+    assert.equal(validateFullName("Aaaaa Khan").ok, false);
+    const validName = validateFullName("  Hamza   Idrees  ");
+    assert.equal(validName.ok, true);
+    assert.equal(validName.value, "Hamza Idrees");
+
+    // Email filters
+    assert.equal(validateEmail("").ok, false);
+    assert.equal(validateEmail("hamza.gmail.com").ok, false);
+    assert.equal(validateEmail("hamza@gmail").ok, false);
+    assert.equal(validateEmail("hamza@@gmail.com").ok, false);
+    assert.equal(validateEmail("hamza..idrees@gmail.com").ok, false);
+    assert.equal(validateEmail("hamza@test.123").ok, false);
+    assert.equal(validateEmail("hamza idrees@gmail.com").ok, false);
+    assert.equal(validateEmail("Hamza.Idrees@Gmail.com").value, "hamza.idrees@gmail.com");
+
+    // Strong password filters
+    const ctx = { name: "Hamza Idrees", email: "hamza.pk@gmail.com", phone: "03001234567" };
+    assert.equal(validatePassword("Ab1!xyz", ctx).ok, false, "Must reject < 8 chars");
+    assert.equal(validatePassword("lowercase1!", ctx).ok, false, "Must require uppercase");
+    assert.equal(validatePassword("UPPERCASE1!", ctx).ok, false, "Must require lowercase");
+    assert.equal(validatePassword("NoNumber!Aa", ctx).ok, false, "Must require number");
+    assert.equal(validatePassword("NoSpecial123A", ctx).ok, false, "Must require special char");
+    assert.equal(validatePassword("Has Space1!A", ctx).ok, false, "Must reject spaces");
+    assert.equal(validatePassword("Hamza@1234", ctx).ok, false, "Must reject password containing user's name");
+    assert.equal(validatePassword("Idrees#999", ctx).ok, false, "Must reject password containing last name");
+    assert.equal(validatePassword("Hamza.pk@1!", ctx).ok, false, "Must reject password containing email username");
+    assert.equal(validatePassword("A!03001234567", ctx).ok, false, "Must reject password containing mobile number");
+    assert.equal(validatePassword("Password@123", ctx).ok, false, "Must reject common weak password");
+    assert.equal(validatePassword("ForgeSteel#2026", ctx).ok, true, "Must accept strong unique password");
+
+    // Full registration input + confirm password mismatch
+    const mismatch = validateRegistrationInput(
+      {
+        name: "Hamza Idrees",
+        email: "hamza.pk@gmail.com",
+        phone: "03001234567",
+        password: "ForgeSteel#2026",
+        confirmPassword: "ForgeSteel#2025",
+      },
+      { requireConfirm: true }
+    );
+    assert.equal(mismatch.ok, false);
+    assert.ok(mismatch.fieldErrors.confirmPassword);
+  });
+
+  it("wires strict validation on client & server, routes to dedicated /register/verify OTP page, shows Verification Successful, and requires manual Login", () => {
+    const authFormSrc = fs.readFileSync(path.resolve(process.cwd(), "components/AuthForm.js"), "utf8");
+    const verifyPageSrc = fs.readFileSync(path.resolve(process.cwd(), "app/register/verify/page.js"), "utf8");
+    const regApiSrc = fs.readFileSync(path.resolve(process.cwd(), "app/api/auth/register/route.js"), "utf8");
+    const verifyApiSrc = fs.readFileSync(path.resolve(process.cwd(), "app/api/auth/register/verify/route.js"), "utf8");
+    const resetApiSrc = fs.readFileSync(path.resolve(process.cwd(), "app/api/auth/reset-password/route.js"), "utf8");
+    const profileApiSrc = fs.readFileSync(path.resolve(process.cwd(), "app/api/account/profile/route.js"), "utf8");
+    const loginPageSrc = fs.readFileSync(path.resolve(process.cwd(), "app/login/page.js"), "utf8");
+
+    assert.ok(
+      regApiSrc.includes("validateRegistrationInput") &&
+        resetApiSrc.includes("validatePassword") &&
+        profileApiSrc.includes("validateFullName") &&
+        profileApiSrc.includes("validatePassword"),
+      "All auth & profile APIs must enforce shared strict name/email/password validation"
+    );
+    assert.ok(
+      verifyPageSrc.includes('mode="verify"') && authFormSrc.includes("/register/verify?"),
+      "Registration must transition to dedicated /register/verify OTP verification page"
+    );
+    assert.ok(
+      authFormSrc.includes('id="otp-verified-success"') &&
+        authFormSrc.includes("Verification Successful") &&
+        authFormSrc.includes('id="auth-password-rules"') &&
+        authFormSrc.includes('id="auth-confirm-password"') &&
+        verifyApiSrc.includes('redirectTo: "/login?verified=1"') &&
+        !loginPageSrc.includes("initialEmail"),
+      "OTP verification must show Verification Successful and redirect to a clean manual Login page without pre-filling credentials or auto-logging in"
+    );
+  });
+});

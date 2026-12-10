@@ -17,7 +17,6 @@ export default async function LoginPage({ searchParams }) {
   const rawNext = typeof params.next === "string" ? params.next : "";
   const next = rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "/";
   const justVerified = params.verified === "1";
-  const initialEmail = typeof params.email === "string" ? params.email.trim() : "";
 
   if (user) redirect(user.role === "ADMIN" ? "/admin" : next);
 
@@ -40,7 +39,6 @@ export default async function LoginPage({ searchParams }) {
         <AuthForm
           mode="login"
           next={next}
-          initialEmail={initialEmail}
           justVerified={justVerified}
           customEyebrow={authPages.loginEyebrow}
           customHeading={authPages.loginHeading}

@@ -1,7 +1,7 @@
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { ok, fail, readJson } from "@/lib/api";
-import { isValidPakPhone } from "@/lib/store";
+import { validateRegistrationInput } from "@/lib/auth-validation";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { getStoreSettings } from "@/lib/settings";
 import { sendRegistrationOtpEmail } from "@/lib/email";
@@ -22,16 +22,11 @@ export async function POST(request) {
     if (!rl.allowed) return fail(`Too many registration attempts. Please try again in ${rl.retryAfterSeconds}s.`, 429);
 
     const { name, email, phone, password } = await readJson(request);
-    const cleanName = String(name || "").trim();
-    const cleanEmail = String(email || "").trim().toLowerCase();
-    const cleanPhone = phone ? String(phone).trim() : null;
-
-    if (!cleanName || !cleanEmail || !password) return fail("Name, email and password are required.");
-    if (!/^\S+@\S+\.\S+$/.test(cleanEmail)) return fail("Please enter a valid email address.");
-    if (String(password).length < 6) return fail("Password must be at least 6 characters.");
-    if (cleanPhone && !isValidPakPhone(cleanPhone)) {
-      return fail("Enter a valid Pakistani mobile number, e.g. 03001234567.");
+    const check = validateRegistrationInput({ name, email, phone, password });
+    if (!check.ok) {
+      return ok({ error: check.error, fieldErrors: check.fieldErrors }, 400);
     }
+    const { name: cleanName, email: cleanEmail, phone: cleanPhone } = check.clean;
 
     const [exists, existingPending] = await Promise.all([
       prisma.user.findUnique({ where: { email: cleanEmail }, select: { id: true } }),

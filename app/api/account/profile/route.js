@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { ok, fail, readJson } from "@/lib/api";
 import { PROVINCES, isValidPakPhone } from "@/lib/store";
+import { validateFullName, validatePassword } from "@/lib/auth-validation";
 import { validateCityInProvince } from "@/lib/pakistan-locations";
 
 export async function PATCH(request) {
@@ -13,9 +14,9 @@ export async function PATCH(request) {
   const data = {};
 
   if (body.name !== undefined) {
-    const name = String(body.name || "").trim();
-    if (!name) return fail("Full name cannot be empty.");
-    data.name = name;
+    const nameCheck = validateFullName(body.name);
+    if (!nameCheck.ok) return fail(nameCheck.error);
+    data.name = nameCheck.value;
   }
   if (body.phone !== undefined) {
     const phone = String(body.phone || "").trim();
@@ -40,7 +41,12 @@ export async function PATCH(request) {
   }
 
   if (body.newPassword) {
-    if (String(body.newPassword).length < 6) return fail("New password must be at least 6 characters.");
+    const pwCheck = validatePassword(body.newPassword, {
+      name: data.name || current.name,
+      email: current.email,
+      phone: data.phone !== undefined ? data.phone : current.phone || "",
+    });
+    if (!pwCheck.ok) return fail(pwCheck.error);
     const fullUser = await prisma.user.findUnique({ where: { id: current.id } });
     if (!body.currentPassword || !(await bcrypt.compare(String(body.currentPassword), fullUser.password))) {
       return fail("Current password is incorrect.", 400);
