@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { ok, fail, readJson } from "@/lib/api";
 import { PROVINCES, isValidPakPhone } from "@/lib/store";
-import { validateFullName, validatePassword } from "@/lib/auth-validation";
+import { validateFullName, validatePassword, validateStreetAddress } from "@/lib/auth-validation";
 import { validateCityInProvince } from "@/lib/pakistan-locations";
 
 export async function PATCH(request) {
@@ -23,7 +23,25 @@ export async function PATCH(request) {
     if (phone && !isValidPakPhone(phone)) return fail("Enter a valid Pakistani mobile number, e.g. 03001234567.");
     data.phone = phone || null;
   }
-  if (body.address !== undefined) data.address = String(body.address || "").trim() || null;
+  if (body.address !== undefined) {
+    const rawAddress = String(body.address || "").trim();
+    if (rawAddress) {
+      const addrCheck = validateStreetAddress(rawAddress, {
+        name: data.name || current.name,
+        email: current.email,
+        phone: data.phone !== undefined ? data.phone : current.phone || "",
+        accountName: current.name,
+        accountEmail: current.email,
+        accountPhone: current.phone || "",
+        city: body.city !== undefined ? String(body.city || "").trim() : current.city || "",
+        province: body.province !== undefined ? String(body.province || "").trim() : current.province || "",
+      });
+      if (!addrCheck.ok) return fail(addrCheck.error, 400);
+      data.address = addrCheck.value;
+    } else {
+      data.address = null;
+    }
+  }
   if (body.city !== undefined) data.city = String(body.city || "").trim() || null;
   if (body.postalCode !== undefined) data.postalCode = String(body.postalCode || "").trim() || null;
   if (body.province !== undefined) {

@@ -20,6 +20,7 @@ import {
 } from "@/lib/store";
 import { formatCardLabel } from "@/lib/card-utils";
 import { getCitiesForProvince, validateCityInProvince } from "@/lib/pakistan-locations";
+import { validateStreetAddress } from "@/lib/auth-validation";
 import { fetchJson, makeIdempotencyKey } from "@/lib/fetch-safe";
 import {
   extractProductFacets,
@@ -236,6 +237,19 @@ export default function ProductDetailClient({
     quickForm.province && quickForm.city.trim().length >= 2
       ? validateCityInProvince(quickForm.city, quickForm.province)
       : null;
+  const quickAddressCheck =
+    quickForm.address.trim().length > 0
+      ? validateStreetAddress(quickForm.address, {
+          name: quickForm.name,
+          email: quickForm.email,
+          phone: quickForm.phone,
+          accountName: expressProfile?.name || "",
+          accountEmail: expressProfile?.email || "",
+          accountPhone: expressProfile?.phone || "",
+          city: quickForm.city,
+          province: quickForm.province,
+        })
+      : null;
 
   // Back-in-stock alert state
   const [alertEmail, setAlertEmail] = useState(expressProfile?.email || "");
@@ -364,8 +378,18 @@ export default function ProductDetailClient({
     if (!locCheck.ok) {
       return setOneClickErr(locCheck.error);
     }
-    if (quickForm.address.trim().length < 5) {
-      return setOneClickErr("Please enter your complete delivery address.");
+    const addrCheck = validateStreetAddress(quickForm.address, {
+      name: quickForm.name,
+      email: quickForm.email,
+      phone: quickForm.phone,
+      accountName: expressProfile?.name || "",
+      accountEmail: expressProfile?.email || "",
+      accountPhone: expressProfile?.phone || "",
+      city: quickForm.city,
+      province: quickForm.province,
+    });
+    if (!addrCheck.ok) {
+      return setOneClickErr(addrCheck.error);
     }
     setOneClickBusy(true);
     if (!idemKeyRef.current) idemKeyRef.current = makeIdempotencyKey("buy");
@@ -913,6 +937,11 @@ export default function ProductDetailClient({
                 <div className="field full">
                   <label>Delivery address *</label>
                   <input className="input" required minLength={5} placeholder="House #, street, area" value={quickForm.address} onChange={(e) => setQuickForm((f) => ({ ...f, address: e.target.value }))} />
+                  {quickAddressCheck && !quickAddressCheck.ok && (
+                    <span className="hint" style={{ color: "var(--danger)", marginTop: "0.2rem" }}>
+                      {quickAddressCheck.error}
+                    </span>
+                  )}
                 </div>
               </div>
 

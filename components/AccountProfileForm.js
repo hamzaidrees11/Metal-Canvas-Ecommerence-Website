@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { PROVINCES } from "@/lib/store";
 import { getCitiesForProvince, validateCityInProvince } from "@/lib/pakistan-locations";
+import { validateStreetAddress } from "@/lib/auth-validation";
 
 export default function AccountProfileForm({ user }) {
   const router = useRouter();
@@ -24,6 +25,18 @@ export default function AccountProfileForm({ user }) {
   const provinceCities = form.province ? getCitiesForProvince(form.province) : [];
   const cityCheck =
     form.province && form.city.trim().length >= 2 ? validateCityInProvince(form.city, form.province) : null;
+  const addressCheck = form.address.trim()
+    ? validateStreetAddress(form.address, {
+        name: form.name,
+        email: user.email || "",
+        phone: form.phone,
+        accountName: user.name || "",
+        accountEmail: user.email || "",
+        accountPhone: user.phone || "",
+        city: form.city,
+        province: form.province,
+      })
+    : null;
 
   async function submit(e) {
     e.preventDefault();
@@ -32,6 +45,9 @@ export default function AccountProfileForm({ user }) {
     if (form.city.trim() || form.province) {
       const check = validateCityInProvince(form.city, form.province);
       if (!check.ok) return setError(check.error);
+    }
+    if (form.address.trim() && addressCheck && !addressCheck.ok) {
+      return setError(addressCheck.error);
     }
     setSaving(true);
     const res = await fetch("/api/account/profile", {
@@ -108,6 +124,11 @@ export default function AccountProfileForm({ user }) {
       <div className="field">
         <label htmlFor="prof-address">Default address</label>
         <input id="prof-address" className="input" placeholder="House #, street, area" value={form.address} onChange={set("address")} />
+        {addressCheck && !addressCheck.ok && (
+          <span className="hint" role="alert" style={{ color: "var(--danger)", marginTop: "0.2rem" }}>
+            {addressCheck.error}
+          </span>
+        )}
       </div>
 
       <details style={{ borderTop: "1px solid var(--line)", paddingTop: "0.75rem" }}>
