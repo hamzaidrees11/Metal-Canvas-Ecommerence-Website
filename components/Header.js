@@ -50,7 +50,7 @@ export default async function Header() {
             <Link href="/" className="logo" id="nav-logo" aria-label={`${settings.storeName} home`}>
               <BrandLogo brand={content.brand} storeName={settings.storeName} />
             </Link>
-            <BrowseCategoryMenu categories={activeCategories} user={safeUser} />
+            <BrowseCategoryMenu categories={activeCategories} />
           </div>
           <HeaderNav items={primaryNav} />
           <HeaderActions user={safeUser} />

@@ -3,12 +3,11 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { CloseIcon, MenuIcon } from "./Icons";
 
-export default function BrowseCategoryMenu({ categories = [], user = null }) {
+export default function BrowseCategoryMenu({ categories = [] }) {
   const pathname = usePathname();
-  const router = useRouter();
   const [openPath, setOpenPath] = useState(null);
   const open = openPath === pathname;
 
@@ -34,14 +33,10 @@ export default function BrowseCategoryMenu({ categories = [], user = null }) {
     };
   }, [open]);
 
-  async function logout() {
-    closeDrawer();
-    try {
-      await fetch("/api/auth/logout", { method: "POST", cache: "no-store" });
-    } catch {}
-    router.replace("/login");
-    router.refresh();
-  }
+  // Filter out any base "All Products" category so it never duplicates the primary All Products link
+  const customCategories = (Array.isArray(categories) ? categories : []).filter(
+    (c) => c && c.slug !== "all-products" && String(c.name || "").trim().toLowerCase() !== "all products"
+  );
 
   const drawerNode =
     open && typeof document !== "undefined"
@@ -69,102 +64,40 @@ export default function BrowseCategoryMenu({ categories = [], user = null }) {
 
               <div className="cat-drawer-body">
                 <div className="cat-drawer-section">
-                  <span className="cat-drawer-label">Shop Catalog</span>
-                  <Link href="/shop" className="cat-drawer-link" onClick={closeDrawer}>
+                  <Link href="/shop" className="cat-drawer-link" id="cat-drawer-all-products" onClick={closeDrawer}>
                     <span>All Products</span>
                     <span aria-hidden="true">→</span>
                   </Link>
-                  <Link href="/shop?availability=ready-made" className="cat-drawer-link" onClick={closeDrawer}>
-                    <span>Ready-Made (In Stock)</span>
-                    <span aria-hidden="true">→</span>
-                  </Link>
-                  <Link
-                    href="/custom-design"
-                    className="cat-drawer-link cat-drawer-highlight"
-                    onClick={closeDrawer}
-                  >
-                    <span>Custom Design Studio</span>
-                    <span aria-hidden="true">→</span>
-                  </Link>
-                </div>
 
-                {categories.length > 0 && (
-                  <div className="cat-drawer-section">
-                    <span className="cat-drawer-label">Active Categories</span>
-                    {categories.map((cat) => (
-                      <div key={cat.id || cat.slug} className="cat-drawer-group">
-                        <Link
-                          href={`/shop?category=${encodeURIComponent(cat.slug)}`}
-                          className="cat-drawer-link"
-                          onClick={closeDrawer}
-                        >
-                          <span>{cat.name}</span>
-                          {cat.totalProducts > 0 && (
-                            <span className="cat-drawer-count">{cat.totalProducts}</span>
-                          )}
-                        </Link>
-                        {Array.isArray(cat.children) && cat.children.length > 0 && (
-                          <div className="cat-drawer-sublist">
-                            {cat.children.map((ch) => (
-                              <Link
-                                key={ch.id || ch.slug}
-                                href={`/shop?category=${encodeURIComponent(ch.slug)}`}
-                                className="cat-drawer-sublink"
-                                onClick={closeDrawer}
-                              >
-                                <span>{ch.name}</span>
-                                {ch.count > 0 && <span className="cat-drawer-count">{ch.count}</span>}
-                              </Link>
-                            ))}
-                          </div>
+                  {customCategories.map((cat) => (
+                    <div key={cat.id || cat.slug} className="cat-drawer-group">
+                      <Link
+                        href={`/shop?category=${encodeURIComponent(cat.slug)}`}
+                        className="cat-drawer-link"
+                        onClick={closeDrawer}
+                      >
+                        <span>{cat.name}</span>
+                        {cat.totalProducts > 0 && (
+                          <span className="cat-drawer-count">{cat.totalProducts}</span>
                         )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                <div className="cat-drawer-section">
-                  <span className="cat-drawer-label">Help &amp; Workshop</span>
-                  <Link href="/track" className="cat-drawer-secondary" onClick={closeDrawer}>
-                    Track Order
-                  </Link>
-                  <Link href="/about" className="cat-drawer-secondary" onClick={closeDrawer}>
-                    About Workshop
-                  </Link>
-                  <Link href="/contact" className="cat-drawer-secondary" onClick={closeDrawer}>
-                    Contact &amp; Support
-                  </Link>
-                  <Link href="/faq" className="cat-drawer-secondary" onClick={closeDrawer}>
-                    FAQs
-                  </Link>
-                </div>
-
-                <div className="cat-drawer-section">
-                  <span className="cat-drawer-label">Account</span>
-                  {user ? (
-                    <>
-                      <Link href="/account" className="cat-drawer-secondary" onClick={closeDrawer}>
-                        My Account ({user.name.split(" ")[0]})
                       </Link>
-                      {user.role === "ADMIN" && (
-                        <Link href="/admin" className="cat-drawer-secondary" onClick={closeDrawer}>
-                          Admin Panel
-                        </Link>
+                      {Array.isArray(cat.children) && cat.children.length > 0 && (
+                        <div className="cat-drawer-sublist">
+                          {cat.children.map((ch) => (
+                            <Link
+                              key={ch.id || ch.slug}
+                              href={`/shop?category=${encodeURIComponent(ch.slug)}`}
+                              className="cat-drawer-sublink"
+                              onClick={closeDrawer}
+                            >
+                              <span>{ch.name}</span>
+                              {ch.count > 0 && <span className="cat-drawer-count">{ch.count}</span>}
+                            </Link>
+                          ))}
+                        </div>
                       )}
-                      <button type="button" className="text-btn cat-drawer-logout" onClick={logout}>
-                        Log out
-                      </button>
-                    </>
-                  ) : (
-                    <div style={{ display: "flex", gap: "0.5rem", marginTop: "0.35rem" }}>
-                      <Link href="/login" className="btn btn-ghost btn-sm" style={{ flex: 1 }} onClick={closeDrawer}>
-                        Login
-                      </Link>
-                      <Link href="/register" className="btn btn-brass btn-sm" style={{ flex: 1 }} onClick={closeDrawer}>
-                        Register
-                      </Link>
                     </div>
-                  )}
+                  ))}
                 </div>
               </div>
             </aside>

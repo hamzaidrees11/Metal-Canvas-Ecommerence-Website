@@ -201,6 +201,34 @@ export default function AdminCategoriesClient({ initialCategories }) {
     }
   }
 
+  async function resetToAllProductsOnly() {
+    if (busy) return;
+    if (
+      !confirm(
+        'Move all existing products into a single "All Products" category and delete all other categories? Your products will NOT be deleted, and you can create new categories anytime later.'
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setStatusMsg("");
+    const { ok, data, error: reqErr } = await fetchJson("/api/categories/reset", { method: "POST" });
+    setBusy(false);
+    if (!ok) return setError(reqErr || "Could not reset categories.");
+    if (data?.category) {
+      setCategories([data.category]);
+    }
+    reset();
+    setDeleteTarget(null);
+    setStatusMsg(
+      `✓ Reset complete: removed ${data?.deletedCount || 0} old categories. Only “All Products” remains — add your own categories anytime!`
+    );
+    router.refresh();
+  }
+
+  const hasNonBaseCategories = categories.some((c) => c.slug !== "all-products");
+
   const visibleRows = showEmpty || usedRows.length === 0 ? orderedRows : orderedRows.filter((r) => (r._count?.products || 0) > 0);
 
   return (
@@ -373,17 +401,30 @@ export default function AdminCategoriesClient({ initialCategories }) {
             Show All ({categories.length})
           </button>
         </div>
-        {emptyRows.length > 0 && (
-          <button
-            type="button"
-            className="btn btn-danger btn-sm"
-            id="cat-clean-empty"
-            disabled={busy}
-            onClick={cleanEmptyCategories}
-          >
-            Delete {emptyRows.length} empty unused categories
-          </button>
-        )}
+        <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }}>
+          {emptyRows.length > 0 && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              id="cat-clean-empty"
+              disabled={busy}
+              onClick={cleanEmptyCategories}
+            >
+              Delete {emptyRows.length} empty unused categories
+            </button>
+          )}
+          {hasNonBaseCategories && (
+            <button
+              type="button"
+              className="btn btn-danger btn-sm"
+              id="cat-reset-all"
+              disabled={busy}
+              onClick={resetToAllProductsOnly}
+            >
+              Reset to “All Products” Only
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="table-wrap">

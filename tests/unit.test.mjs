@@ -2657,13 +2657,24 @@ describe("Unit 50: Top Header Layout (Top-Left Browse by Category + Home, Shop, 
       "HeaderActions must show Login, Register, Wishlist, and Cart without a duplicate right-side hamburger icon"
     );
 
-    // Browse by Category drawer uses 3-lines MenuIcon, portal overlay, active categories, and Escape/click close
+    // Browse by Category drawer uses 3-lines MenuIcon, portal overlay, and stays minimal: ONLY All Products + active admin categories
+    const adminCatSrc = fs.readFileSync(path.resolve(process.cwd(), "components/AdminCategoriesClient.js"), "utf8");
+    const resetApiSrc = fs.readFileSync(path.resolve(process.cwd(), "app/api/categories/reset/route.js"), "utf8");
     assert.ok(
       browseSrc.includes("MenuIcon") &&
         browseSrc.includes("Browse by Category") &&
         browseSrc.includes("createPortal") &&
-        browseSrc.includes('id="browse-category-drawer"'),
-      "BrowseCategoryMenu must render a 3-lines Browse by Category button opening a full-height left drawer via portal"
+        browseSrc.includes('id="browse-category-drawer"') &&
+        browseSrc.includes('id="cat-drawer-all-products"') &&
+        !browseSrc.includes("Ready-Made (In Stock)") &&
+        !browseSrc.includes("Custom Design Studio") &&
+        !browseSrc.includes("Track Order") &&
+        !browseSrc.includes("My Account"),
+      "BrowseCategoryMenu must show ONLY All Products plus active admin-added categories without extra menu clutter"
+    );
+    assert.ok(
+      adminCatSrc.includes('id="cat-reset-all"') && resetApiSrc.includes('"all-products"'),
+      "Admin Categories must provide a 1-click Reset to All Products Only action"
     );
 
     // Mobile top tabs strip renders Home, Shop, Custom Design, Login & Register at the top on mobile too
