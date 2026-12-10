@@ -2634,10 +2634,10 @@ describe("Unit 50: Top Header Layout (Top-Left Browse by Category + Home, Shop, 
     const browseSrc = fs.readFileSync(path.resolve(process.cwd(), "components/BrowseCategoryMenu.js"), "utf8");
     const cssSrc = fs.readFileSync(path.resolve(process.cwd(), "app/globals.css"), "utf8");
 
-    // Top-left Browse by Category appears BEFORE the BrandLogo in Header.js
+    // BrandLogo sits on the far top-left with the 3-lines Browse by Category button right beside it
     const browseIdx = headerSrc.indexOf("<BrowseCategoryMenu");
     const logoIdx = headerSrc.indexOf('id="nav-logo"');
-    assert.ok(browseIdx > 0 && logoIdx > browseIdx, "Browse by Category 3-lines button must sit on the top-left before the brand logo");
+    assert.ok(logoIdx > 0 && browseIdx > logoIdx, "BrandLogo must stay on the far top-left with Browse by Category beside it");
 
     // Primary tabs: Home, Shop, Custom Design
     assert.ok(
