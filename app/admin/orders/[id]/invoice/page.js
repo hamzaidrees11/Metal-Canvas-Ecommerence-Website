@@ -52,7 +52,7 @@ export default async function AdminOrderInvoicePage({ params }) {
           </div>
         </header>
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1.5rem", marginBottom: "1.75rem" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(220px, 100%), 1fr))", gap: "1.5rem", marginBottom: "1.75rem" }}>
           <div>
             <div style={{ fontSize: "0.78rem", textTransform: "uppercase", color: "#666", fontWeight: 700 }}>Ship To</div>
             <strong>{order.name}</strong>

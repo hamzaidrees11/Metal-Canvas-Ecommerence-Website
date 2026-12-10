@@ -244,7 +244,7 @@ export default function CustomDesignForm({ user, initialTitle = "" }) {
 
   return (
     <form className="contact-grid" onSubmit={submit} noValidate>
-      <div style={{ display: "grid", gap: "1.25rem" }}>
+      <div style={{ display: "grid", gap: "1.25rem", minWidth: 0 }}>
         <section className="panel" style={{ display: "grid", gap: "1rem" }}>
           <div>
             <h2 style={{ fontSize: "1.3rem", margin: 0 }}>1. Design Details &amp; Reference Photo *</h2>
@@ -550,7 +550,7 @@ export default function CustomDesignForm({ user, initialTitle = "" }) {
         </section>
       </div>
 
-      <aside style={{ display: "grid", gap: "1.25rem", alignContent: "start" }}>
+      <aside style={{ display: "grid", gap: "1.25rem", alignContent: "start", minWidth: 0 }}>
         <div className="panel" style={{ display: "grid", gap: "0.85rem" }}>
           <img
             src="/images/custom_craft.jpg"

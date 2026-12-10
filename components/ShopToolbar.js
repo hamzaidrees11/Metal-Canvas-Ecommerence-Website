@@ -323,7 +323,7 @@ export default function ShopToolbar({ filters, count }) {
 
               <div className="filter-drawer-section">
                 <h3>Price range (PKR)</h3>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.6rem" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "0.6rem" }}>
                   <div className="field">
                     <label htmlFor="flt-min">Min (PKR)</label>
                     <input

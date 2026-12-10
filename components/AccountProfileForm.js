@@ -101,7 +101,7 @@ export default function AccountProfileForm({ user }) {
           </span>
         )}
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.65rem" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(140px, 100%), 1fr))", gap: "0.65rem" }}>
         <div className="field">
           <label htmlFor="prof-province">Province</label>
           <select

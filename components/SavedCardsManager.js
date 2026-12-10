@@ -169,7 +169,7 @@ export default function SavedCardsManager({ initialCards = [], hasSavedAddress =
               autoComplete="cc-number"
             />
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "0.55rem" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "0.55rem" }}>
             <div className="field">
               <label htmlFor="sc-mm">Exp MM *</label>
               <input

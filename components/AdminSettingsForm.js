@@ -344,7 +344,7 @@ export default function AdminSettingsForm({ initial, smtpStatus, paymentGateway,
             placeholder="Recipient email for live test…"
             value={testTo}
             onChange={(e) => setTestTo(e.target.value)}
-            style={{ flex: 1, minWidth: 230 }}
+            style={{ flex: "1 1 180px", minWidth: 0 }}
           />
           <button type="button" className="btn btn-ghost btn-sm" disabled={smtpBusy} onClick={verifySmtp}>
             {smtpBusy ? "Checking…" : "Verify SMTP Handshake"}

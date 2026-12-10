@@ -56,7 +56,7 @@ function ImageField({ label, value, onChange, uploading, onUpload }) {
             style={{ width: 72, height: 54, objectFit: "cover", borderRadius: 6, border: "1px solid var(--line)" }}
           />
         )}
-        <input className="input" style={{ flex: 1, minWidth: 200 }} value={value || ""} onChange={(e) => onChange(e.target.value)} />
+        <input className="input" style={{ flex: "1 1 160px", minWidth: 0 }} value={value || ""} onChange={(e) => onChange(e.target.value)} />
         <label className="btn btn-ghost btn-sm" style={{ cursor: "pointer" }}>
           {uploading ? "Uploading…" : "Upload photo"}
           <input
@@ -734,7 +734,7 @@ export default function AdminCustomizerClient({
               <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }}>
                 <input
                   className="input"
-                  style={{ flex: 1, minWidth: 200 }}
+                  style={{ flex: "1 1 160px", minWidth: 0 }}
                   placeholder="Or paste extra slide photo / MP4 URL (e.g. /images/console_stand.jpg)"
                   value={newHeroSlideUrl}
                   onChange={(e) => setNewHeroSlideUrl(e.target.value)}
@@ -801,7 +801,7 @@ export default function AdminCustomizerClient({
           <div style={{ borderTop: "1px solid var(--line)", paddingTop: "1rem", display: "grid", gap: "0.65rem" }}>
             <strong>Hero Counter Stats (3 items)</strong>
             {content.hero.stats.map((st, idx) => (
-              <div key={idx} style={{ display: "grid", gridTemplateColumns: "1fr 1.6fr", gap: "0.6rem" }}>
+              <div key={idx} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(180px, 100%), 1fr))", gap: "0.6rem" }}>
                 <input
                   className="input"
                   placeholder="Value (e.g. 12,000+)"
@@ -840,7 +840,7 @@ export default function AdminCustomizerClient({
           </div>
           <div style={{ display: "grid", gap: "0.65rem" }}>
             {content.trust.items.map((item, idx) => (
-              <div key={idx} style={{ display: "grid", gridTemplateColumns: "1fr 1.5fr", gap: "0.6rem" }}>
+              <div key={idx} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(180px, 100%), 1fr))", gap: "0.6rem" }}>
                 <input
                   className="input"
                   value={item.title}

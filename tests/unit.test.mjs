@@ -3620,10 +3620,14 @@ describe("Unit 62: Fluid Responsive Viewport Containment (Mobile, Gmail WebView 
     assert.ok(
       css.includes("grid-template-columns: 230px minmax(0, 1fr);") &&
         css.includes("grid-template-columns: 300px minmax(0, 1fr);") &&
+        css.includes("grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);") &&
+        css.includes('input[type="file"]') &&
         css.includes("Fluid Viewport Containment") &&
         css.includes("overflow-wrap: anywhere;") &&
-        css.includes(".admin-side {\n    padding: 0.75rem;\n    min-width: 0;\n    width: 100%;\n    max-width: 100%;\n    overflow: hidden;\n  }"),
-      "globals.css must enforce minmax(0, 1fr) grids, contained .admin-side, and fluid wrapping across all viewports"
+        !css.includes(".admin-shell {\n    grid-template-columns: 1fr;\n  }") &&
+        !css.includes(".form-grid {\n    grid-template-columns: 1fr;\n  }") &&
+        !css.includes(".contact-grid {\n    grid-template-columns: 1fr;\n  }"),
+      "globals.css must enforce minmax(0, 1fr) grids site-wide (including Admin shell, form-grid, contact-grid, file inputs) with zero bare 1fr mobile overrides"
     );
     assert.ok(
       !adminClient.includes("minWidth: 200") &&

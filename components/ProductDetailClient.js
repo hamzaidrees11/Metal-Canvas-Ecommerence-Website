@@ -750,7 +750,7 @@ export default function ProductDetailClient({
                 placeholder="Enter your email for restock alert…"
                 value={alertEmail}
                 onChange={(e) => setAlertEmail(e.target.value)}
-                style={{ flex: 1, minWidth: 200 }}
+                style={{ flex: "1 1 160px", minWidth: 0 }}
               />
               <button type="submit" className="btn btn-brass btn-sm" disabled={alertBusy}>
                 {alertBusy ? "Saving…" : "Notify me"}
