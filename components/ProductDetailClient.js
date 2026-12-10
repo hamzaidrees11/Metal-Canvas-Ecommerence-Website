@@ -766,14 +766,19 @@ export default function ProductDetailClient({
             }}
           />
           {items.length > 0 && (
-            <button
-              type="button"
-              className="btn btn-ghost"
-              id="pdp-view-cart"
-              onClick={openDrawer}
-            >
-              View Cart &amp; Checkout →
-            </button>
+            <>
+              <Link href="/checkout" className="btn" id="pdp-checkout">
+                Checkout →
+              </Link>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                id="pdp-view-cart"
+                onClick={openDrawer}
+              >
+                View Cart ({items.reduce((n, i) => n + i.quantity, 0)})
+              </button>
+            </>
           )}
           {hasSavedCard && !soldOut && (
             <button

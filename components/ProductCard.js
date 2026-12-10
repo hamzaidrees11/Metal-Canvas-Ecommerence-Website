@@ -2,6 +2,7 @@ import Link from "next/link";
 import { formatPKR, parseProductImages, parseProductVariants, parseProductVideos, resolveProductPricing } from "@/lib/store";
 import { getProductColorSwatches, resolveProductAvailability } from "@/lib/catalog-taxonomy";
 import AddToCartButton from "./AddToCartButton";
+import ProductCardCheckoutButton from "./ProductCardCheckoutButton";
 import ProductCardMedia from "./ProductCardMedia";
 import WishlistButton from "./WishlistButton";
 
@@ -116,6 +117,7 @@ export default function ProductCard({ product, priority = false }) {
         <div className="product-card-actions">
           <AddToCartButton product={cartPayload} compact />
           <WishlistButton product={wishlistPayload} variant="card" />
+          <ProductCardCheckoutButton productId={product.id} variantLabel={cartPayload.variantLabel} />
         </div>
       </div>
     </article>

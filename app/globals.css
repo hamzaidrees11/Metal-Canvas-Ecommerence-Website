@@ -1291,6 +1291,10 @@ p {
   stroke: var(--brass);
 }
 
+.card-checkout-btn {
+  grid-column: 1 / -1;
+}
+
 /* ---------- Story / feature block ---------- */
 .steel-section {
   position: relative;

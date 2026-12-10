@@ -2692,6 +2692,7 @@ describe("Unit 50: Top Header Layout (Top-Left Browse by Category + Home, Shop, 
 describe("Unit 51: Explicit Add to Cart & Add to Wishlist Actions on Every Product + Cart-to-Checkout Flow", () => {
   it("renders both Add to Cart and Add to Wishlist buttons on ProductCard and PDP, flowing into Cart -> Checkout", () => {
     const cardSrc = fs.readFileSync(path.resolve(process.cwd(), "components/ProductCard.js"), "utf8");
+    const cardCheckoutSrc = fs.readFileSync(path.resolve(process.cwd(), "components/ProductCardCheckoutButton.js"), "utf8");
     const addBtnSrc = fs.readFileSync(path.resolve(process.cwd(), "components/AddToCartButton.js"), "utf8");
     const wishBtnSrc = fs.readFileSync(path.resolve(process.cwd(), "components/WishlistButton.js"), "utf8");
     const pdpSrc = fs.readFileSync(path.resolve(process.cwd(), "components/ProductDetailClient.js"), "utf8");
@@ -2702,8 +2703,13 @@ describe("Unit 51: Explicit Add to Cart & Add to Wishlist Actions on Every Produ
       cardSrc.includes("product-card-actions") &&
         cardSrc.includes("<AddToCartButton") &&
         cardSrc.includes('variant="card"') &&
+        cardSrc.includes("ProductCardCheckoutButton") &&
         !cardSrc.includes('"Options"'),
-      "Every ProductCard must display both Add to Cart and Add to Wishlist buttons side by side"
+      "Every ProductCard must display Add to Cart, Add to Wishlist, and conditional Checkout once added to cart"
+    );
+    assert.ok(
+      cardCheckoutSrc.includes("if (!inCart) return null") && cardCheckoutSrc.includes('href="/checkout"'),
+      "ProductCardCheckoutButton must only appear once the product has been added to cart"
     );
     assert.ok(addBtnSrc.includes('"Add to Cart"'), "AddToCartButton must clearly display 'Add to Cart'");
     assert.ok(
@@ -2711,8 +2717,12 @@ describe("Unit 51: Explicit Add to Cart & Add to Wishlist Actions on Every Produ
       "WishlistButton must expose a clear 'Add to Wishlist' label on both cards and product pages"
     );
     assert.ok(
-      pdpSrc.includes('"Add to Cart"') && pdpSrc.includes("WishlistButton") && pdpSrc.includes('id="pdp-view-cart"'),
-      "ProductDetailClient must display Add to Cart, Add to Wishlist, and View Cart & Checkout"
+      pdpSrc.includes('"Add to Cart"') &&
+        pdpSrc.includes("WishlistButton") &&
+        pdpSrc.includes('items.length > 0') &&
+        pdpSrc.includes('id="pdp-checkout"') &&
+        pdpSrc.includes('id="pdp-view-cart"'),
+      "ProductDetailClient must display Add to Cart and Add to Wishlist, and activate Checkout + View Cart only after an item is added to cart"
     );
     assert.ok(
       cartProvSrc.includes('href="/checkout"') &&
