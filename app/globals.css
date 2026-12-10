@@ -304,6 +304,7 @@ p {
 /* ---------- Forms ---------- */
 .field {
   display: grid;
+  align-content: start;
   gap: 0.4rem;
 }
 
@@ -312,6 +313,7 @@ p {
   font-size: 0.82rem;
   font-weight: 600;
   color: var(--ink-2);
+  line-height: 1.3;
 }
 
 .input,
@@ -324,6 +326,11 @@ p {
   border: 1px solid var(--line-strong);
   background: var(--surface);
   transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.input,
+.select {
+  height: 48px;
 }
 
 .textarea {
@@ -342,6 +349,7 @@ p {
 .form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: 1rem;
 }
 
@@ -2541,6 +2549,7 @@ p {
 }
 
 .inline-select {
+  height: auto;
   min-height: 36px;
   padding: 0.3rem 0.6rem;
   border-radius: var(--radius-sm);
