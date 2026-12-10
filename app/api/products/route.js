@@ -4,6 +4,7 @@ import { findProductsPaginated, parseProductInput } from "@/lib/catalog";
 import { CACHE_TAGS, invalidateCacheTags, safeRevalidatePath } from "@/lib/cache";
 import { ok, fail, readJson } from "@/lib/api";
 import { slugify } from "@/lib/store";
+import { notifyIndexNowSafe } from "@/lib/indexnow";
 
 // GET /api/products?q=&category=&availability=&material=&color=&placement=&room=&size=&sort=&featured=1&minPrice=&maxPrice=&inStock=1&page=1&limit=12
 export async function GET(request) {
@@ -43,5 +44,8 @@ export async function POST(request) {
   invalidateCacheTags(CACHE_TAGS.PRODUCTS, CACHE_TAGS.CATEGORIES);
   safeRevalidatePath("/");
   safeRevalidatePath("/shop");
+  if (product.active) {
+    notifyIndexNowSafe(["/", "/shop", "/shop?availability=ready-made", `/product/${encodeURIComponent(product.slug)}`]);
+  }
   return ok({ product }, 201);
 }

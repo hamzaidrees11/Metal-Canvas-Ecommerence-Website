@@ -909,6 +909,11 @@ p {
   color: var(--brass-light);
 }
 
+.hero-h1-brand {
+  color: var(--brass-light);
+  font-weight: 700;
+}
+
 .hero p {
   font-size: 1.12rem;
   color: var(--on-steel-muted);

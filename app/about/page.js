@@ -6,9 +6,9 @@ import JsonLd from "@/components/JsonLd";
 
 export const dynamic = "force-dynamic";
 export const metadata = {
-  title: "About Our Lahore Metalwork Studio",
+  title: "About Metal Canvas — Official Metalwork & Home Decor Studio Pakistan",
   description:
-    "Learn how Metal Canvas crafts decorative steel & solid walnut shelves, sculptures, console & planter stands, jali partitions, and bespoke metalwork in Lahore, Pakistan.",
+    "Learn about Metal Canvas (www.metalcanvas.me) — Pakistan's handcrafted metal shelves, steel & solid wood furniture, wall decor, and custom metal fabrication workshop with nationwide delivery.",
   alternates: { canonical: "/about" },
 };
 

@@ -4,6 +4,7 @@ import { getSmtpStatus } from "@/lib/email";
 import { getPaymentGatewayStatus } from "@/lib/card-charge";
 import { getCloudinaryStatus } from "@/lib/upload-storage";
 import { getCanonicalBase } from "@/lib/seo";
+import { getIndexNowConfig } from "@/lib/indexnow";
 import AdminSettingsForm from "@/components/AdminSettingsForm";
 
 export const dynamic = "force-dynamic";
@@ -13,10 +14,14 @@ export default async function AdminSettingsPage() {
   const smtpStatus = getSmtpStatus(process.env);
   const paymentGateway = getPaymentGatewayStatus();
   const cloudinaryStatus = getCloudinaryStatus(process.env);
+  const indexNow = getIndexNowConfig(process.env);
   const seoStatus = {
     baseUrl: getCanonicalBase(process.env),
-    googleVerified: true,
-    bingVerified: Boolean(process.env.BING_SITE_VERIFICATION?.trim()),
+    googleVerified: Boolean(
+      settings.googleVerification || process.env.GOOGLE_SITE_VERIFICATION?.trim() || "WPfyzk_h3R-HBksakek8kJXzNirA9rOvKAGXZNFLQnc"
+    ),
+    bingVerified: Boolean(settings.bingVerification || process.env.BING_SITE_VERIFICATION?.trim()),
+    indexNowKeyLocation: indexNow.keyLocation,
   };
 
   return (

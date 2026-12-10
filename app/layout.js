@@ -87,39 +87,43 @@ export async function generateMetadata() {
   const settings = await getStoreSettings();
   const siteName = settings.storeName || "Metal Canvas";
   const host = base.replace(/^https?:\/\/(www\.)?/i, "");
-  const defaultTitle = `${siteName} — Handcrafted Metal Shelves, Wall Art & Custom Decor Pakistan`;
+  const defaultTitle = `${siteName} — Official Store | Metal Shelves & Custom Decor`;
   const description =
-    `${siteName} (${host}) — Pakistan's online studio for handcrafted decorative metal shelves, steel & walnut wall racks, sculptures, console & planter stands, laser-cut jali room partitions, Islamic calligraphy, clocks, and 100% custom metalwork delivered nationwide across Pakistan.`;
+    `Official website of ${siteName} (www.${host}) — Pakistan's handcrafted metal shelves, steel & wood wall racks, furniture, home decor, and 100% custom metalwork delivered nationwide.`;
 
   const googleVerify =
-    process.env.GOOGLE_SITE_VERIFICATION?.trim() || "WPfyzk_h3R-HBksakek8kJXzNirA9rOvKAGXZNFLQnc";
-  const bingVerify = process.env.BING_SITE_VERIFICATION?.trim();
+    settings.googleVerification ||
+    process.env.GOOGLE_SITE_VERIFICATION?.trim() ||
+    "WPfyzk_h3R-HBksakek8kJXzNirA9rOvKAGXZNFLQnc";
+  const bingVerify = settings.bingVerification || process.env.BING_SITE_VERIFICATION?.trim() || "";
 
   return {
     metadataBase: new URL(base),
     title: {
       default: defaultTitle,
-      template: `%s · ${siteName}`,
+      template: `%s | ${siteName}`,
     },
     description,
     applicationName: siteName,
     keywords: [
       "Metal Canvas",
+      "Metal Canvas official",
+      "Metal Canvas store",
       "MetalCanvas",
       "Metal Canvas Pakistan",
       "metalcanvas.me",
+      "www.metalcanvas.me",
       "Metal Canvas shelves",
       "Metal Canvas wall art",
+      "Metal Canvas custom metalwork",
       "decorative metal shelves Pakistan",
       "steel and wood wall shelves Pakistan",
       "custom metal fabrication Pakistan",
       "laser cut jali room partition Pakistan",
       "Islamic metal wall art Pakistan",
       "house name plates steel Pakistan",
-      "metal tabletop sculptures Pakistan",
-      "console and planter stands Pakistan",
+      "metal furniture and racks Pakistan",
       "custom metal decor online Pakistan",
-      "floating steel walnut shelves",
     ],
     authors: [{ name: siteName, url: base }],
     creator: siteName,
@@ -141,7 +145,7 @@ export async function generateMetadata() {
           url: "/images/metal_shelf.jpg",
           width: 1200,
           height: 800,
-          alt: `${siteName} — Handcrafted Decorative Metal Shelves & Custom Metalwork in Pakistan`,
+          alt: `${siteName} — Official Handcrafted Metal Shelves & Custom Metalwork Store Pakistan`,
         },
       ],
     },
@@ -162,8 +166,18 @@ export async function generateMetadata() {
         "max-snippet": -1,
       },
     },
-    ...(googleVerify ? { verification: { google: googleVerify } } : {}),
-    ...(bingVerify ? { other: { "msvalidate.01": bingVerify } } : {}),
+    ...(googleVerify
+      ? {
+          verification: {
+            google: googleVerify,
+            ...(bingVerify ? { other: { "msvalidate.01": bingVerify } } : {}),
+          },
+        }
+      : {}),
+    other: {
+      ...(bingVerify ? { "msvalidate.01": bingVerify } : {}),
+      bingbot: "index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1",
+    },
   };
 }
 

@@ -80,7 +80,7 @@ export default function HeroShowcase({ hero, storeName = "Metal Canvas" }) {
                 <img
                   className={`hero-img hero-slide-media ${slides.length > 1 ? "hero-float-anim" : ""}`}
                   src={optimizeImageUrl(src, 1400)}
-                  alt={idx === 0 ? storeName : ""}
+                  alt={idx === 0 ? `${storeName} — Official Handcrafted Metal Shelves, Wall Decor & Custom Metalwork Store` : ""}
                   fetchPriority={idx === 0 ? "high" : "low"}
                   loading="eager"
                   decoding="async"
@@ -94,20 +94,26 @@ export default function HeroShowcase({ hero, storeName = "Metal Canvas" }) {
       <div className="container">
         <div className="hero-content">
           {(() => {
+            const brand = String(storeName || "Metal Canvas").trim();
             const rawEyebrow = String(hero.eyebrow || "").trim();
-            const hasBrand = rawEyebrow.toLowerCase().includes(String(storeName || "Metal Canvas").toLowerCase());
-            const eyebrowText = rawEyebrow
-              ? hasBrand
-                ? rawEyebrow
-                : `${storeName} · ${rawEyebrow}`
-              : storeName;
-            return <span className="eyebrow fade-up">{eyebrowText}</span>;
+            const headingCombined = `${hero.headingBefore || ""} ${hero.headingItalic || ""} ${hero.headingAfter || ""}`.toLowerCase();
+            const h1HasBrand = headingCombined.includes(brand.toLowerCase());
+            const cleanEyebrow = rawEyebrow
+              .replace(new RegExp(`^${brand.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*[·\\-|–—:]\\s*`, "i"), "")
+              .trim();
+            const eyebrowText = cleanEyebrow || "Ready-Made & Custom Metal Craft Studio";
+            return (
+              <>
+                <span className="eyebrow fade-up">{eyebrowText}</span>
+                <h1 className="fade-up d1">
+                  {!h1HasBrand && <span className="hero-h1-brand">{brand} — </span>}
+                  {hero.headingBefore}{" "}
+                  {hero.headingItalic && <em>{hero.headingItalic}</em>}{" "}
+                  {hero.headingAfter}
+                </h1>
+              </>
+            );
           })()}
-          <h1 className="fade-up d1">
-            {hero.headingBefore}{" "}
-            {hero.headingItalic && <em>{hero.headingItalic}</em>}{" "}
-            {hero.headingAfter}
-          </h1>
           {hero.subtitle && <p className="fade-up d2">{hero.subtitle}</p>}
           <div className="hero-actions fade-up d3">
             {hero.primaryCtaText && (

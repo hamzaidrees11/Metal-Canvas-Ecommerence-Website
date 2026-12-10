@@ -65,9 +65,16 @@ import {
   buildBreadcrumbLd,
   buildCustomServiceLd,
   buildFaqLd,
+  buildHomeWebPageLd,
   buildOrganizationAndWebsiteLd,
   buildProductLd,
 } from "../lib/seo.js";
+import {
+  DEFAULT_INDEXNOW_KEY,
+  buildIndexNowPayload,
+  getIndexNowConfig,
+  submitUrlsToIndexNow,
+} from "../lib/indexnow.js";
 import { resolveDirectMigrationUrl } from "../lib/db-url.js";
 import { makeIdempotencyKey } from "../lib/fetch-safe.js";
 import {
@@ -2550,6 +2557,85 @@ describe("Unit 48: Simplified Custom Order Form (Title, Description, Reference P
     assert.ok(
       adminSrc.includes("splitCustomBrief") && trackerSrc.includes("splitCustomBrief") && emailSrc.includes("splitCustomBrief"),
       "Admin panel, Customer tracker, and Emails must render split description and clickable reference link"
+    );
+  });
+});
+
+describe("Unit 49: Multi-Engine Exact-Brand SEO (Bing, Edge, DuckDuckGo, Yahoo, Google + IndexNow)", () => {
+  it("builds valid same-host IndexNow payloads, verifies static key file, and submits cleanly", async () => {
+    const cfg = getIndexNowConfig({ NEXT_PUBLIC_SITE_URL: "https://www.metalcanvas.me" });
+    assert.equal(cfg.host, "www.metalcanvas.me");
+    assert.equal(cfg.key, DEFAULT_INDEXNOW_KEY);
+    assert.equal(cfg.keyLocation, `https://www.metalcanvas.me/${DEFAULT_INDEXNOW_KEY}.txt`);
+
+    // Static verification key file in public/ must match DEFAULT_INDEXNOW_KEY exactly
+    const keyFile = fs.readFileSync(path.resolve(process.cwd(), `public/${DEFAULT_INDEXNOW_KEY}.txt`), "utf8").trim();
+    assert.equal(keyFile, DEFAULT_INDEXNOW_KEY);
+
+    // Cross-host URLs are dropped and valid paths are normalized & deduplicated
+    const payload = buildIndexNowPayload(
+      ["/", "/shop", "/shop", "https://www.metalcanvas.me/custom-design", "https://evil.example.com/phish"],
+      { NEXT_PUBLIC_SITE_URL: "https://www.metalcanvas.me" }
+    );
+    assert.deepEqual(payload.urlList, [
+      "https://www.metalcanvas.me/",
+      "https://www.metalcanvas.me/shop",
+      "https://www.metalcanvas.me/custom-design",
+    ]);
+
+    // Localhost is safely skipped without hitting external IndexNow endpoint
+    const localSkip = await submitUrlsToIndexNow(["/"], { NEXT_PUBLIC_SITE_URL: "http://localhost:3000" });
+    assert.equal(localSkip.skipped, true);
+
+    // Production submit posts exact JSON to api.indexnow.org
+    let captured = null;
+    const res = await submitUrlsToIndexNow(
+      ["/", "/shop"],
+      { NEXT_PUBLIC_SITE_URL: "https://www.metalcanvas.me" },
+      async (url, opts) => {
+        captured = { url, body: JSON.parse(opts.body) };
+        return { status: 202, text: async () => "" };
+      }
+    );
+    assert.equal(res.ok, true);
+    assert.equal(res.submittedCount, 2);
+    assert.equal(captured.url, "https://api.indexnow.org/indexnow");
+    assert.equal(captured.body.host, "www.metalcanvas.me");
+  });
+
+  it("emits exact-brand disambiguation Schema, Bing verification routes, multi-engine robots, image sitemap & brand-first H1", () => {
+    const [org, web] = buildOrganizationAndWebsiteLd({
+      settings: { storeName: "Metal Canvas", email: "info@metalcanvas.me", city: "Bakka Purana, Haripur, 22660 Pakistan" },
+      baseUrl: "https://www.metalcanvas.me",
+    });
+    assert.ok(org.disambiguatingDescription.includes("www.metalcanvas.me") && org.legalName === "Metal Canvas");
+    assert.ok(web.alternateName.includes("www.metalcanvas.me") && web.alternateName.includes("Metal Canvas Official"));
+
+    const homeLd = buildHomeWebPageLd({ settings: { storeName: "Metal Canvas" }, baseUrl: "https://www.metalcanvas.me" });
+    assert.equal(homeLd["@type"], "WebPage");
+    assert.equal(homeLd.about["@id"], "https://www.metalcanvas.me/#organization");
+
+    const layoutSrc = fs.readFileSync(path.resolve(process.cwd(), "app/layout.js"), "utf8");
+    const homeSrc = fs.readFileSync(path.resolve(process.cwd(), "app/page.js"), "utf8");
+    const heroSrc = fs.readFileSync(path.resolve(process.cwd(), "components/HeroShowcase.js"), "utf8");
+    const robotsSrc = fs.readFileSync(path.resolve(process.cwd(), "app/robots.js"), "utf8");
+    const sitemapSrc = fs.readFileSync(path.resolve(process.cwd(), "app/sitemap.js"), "utf8");
+    const bingXmlSrc = fs.readFileSync(path.resolve(process.cwd(), "app/BingSiteAuth.xml/route.js"), "utf8");
+    const indexApiSrc = fs.readFileSync(path.resolve(process.cwd(), "app/api/admin/indexnow/route.js"), "utf8");
+    const settingsFormSrc = fs.readFileSync(path.resolve(process.cwd(), "components/AdminSettingsForm.js"), "utf8");
+
+    assert.ok(layoutSrc.includes('"msvalidate.01"') && layoutSrc.includes("bingbot"), "RootLayout must emit Bing verification & bingbot directives");
+    assert.ok(homeSrc.includes("buildHomeWebPageLd") && homeSrc.includes("Official Store"), "HomePage must render WebPage JSON-LD and Official Store title");
+    assert.ok(heroSrc.includes("hero-h1-brand") && heroSrc.includes("h1HasBrand"), "HeroShowcase must ensure exact brand name appears inside Homepage H1");
+    assert.ok(
+      robotsSrc.includes('"Bingbot"') && robotsSrc.includes('"msnbot"') && robotsSrc.includes('"DuckDuckBot"') && robotsSrc.includes('"Slurp"'),
+      "robots.js must explicitly welcome Bing, DuckDuckGo, Yahoo & Google crawlers"
+    );
+    assert.ok(sitemapSrc.includes("images:") && sitemapSrc.includes("availability=ready-made"), "sitemap.js must include product images and ready-made catalog");
+    assert.ok(bingXmlSrc.includes("<users>") && indexApiSrc.includes("submitUrlsToIndexNow"), "BingSiteAuth.xml & Admin IndexNow endpoint must be wired");
+    assert.ok(
+      settingsFormSrc.includes('id="st-bing-verify"') && settingsFormSrc.includes('id="submit-indexnow-btn"'),
+      "AdminSettingsForm must expose Bing verification input and 1-click IndexNow submit button"
     );
   });
 });

@@ -5,6 +5,7 @@ import { CACHE_TAGS, invalidateCacheTags, safeRevalidatePath } from "@/lib/cache
 import { ok, fail, readJson } from "@/lib/api";
 import { getStoreSettings } from "@/lib/settings";
 import { sendBackInStockEmail } from "@/lib/email";
+import { notifyIndexNowSafe } from "@/lib/indexnow";
 
 async function getId(ctx) {
   const { id } = await ctx.params;
@@ -53,6 +54,9 @@ export async function PUT(request, ctx) {
     safeRevalidatePath("/");
     safeRevalidatePath("/shop");
     safeRevalidatePath(`/product/${product.slug}`);
+    if (product.active) {
+      notifyIndexNowSafe(["/", "/shop", "/shop?availability=ready-made", `/product/${encodeURIComponent(product.slug)}`]);
+    }
     return ok({ product });
   } catch {
     return fail("Product not found.", 404);

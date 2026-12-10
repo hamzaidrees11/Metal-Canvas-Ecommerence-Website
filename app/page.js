@@ -1,9 +1,10 @@
 import { findHomeCatalog } from "@/lib/catalog";
 import { getStoreSettings } from "@/lib/settings";
 import { getSiteContent } from "@/lib/site-content";
-import { getCanonicalBase } from "@/lib/seo";
+import { buildHomeWebPageLd, getCanonicalBase } from "@/lib/seo";
 import HomeCatalogSection from "@/components/HomeCatalogSection";
 import HeroShowcase from "@/components/HeroShowcase";
+import JsonLd from "@/components/JsonLd";
 import { CashIcon, ShieldIcon, SparkIcon, TruckIcon } from "@/components/Icons";
 
 export const dynamic = "force-dynamic";
@@ -13,9 +14,9 @@ export async function generateMetadata() {
   const settings = await getStoreSettings();
   const siteName = settings.storeName || "Metal Canvas";
   const host = base.replace(/^https?:\/\/(www\.)?/i, "");
-  const title = `${siteName} — Handcrafted Metal Shelves, Wall Art & Custom Decor Pakistan`;
+  const title = `${siteName} — Official Store | Metal Shelves & Custom Decor`;
   const description =
-    `${siteName} (${host}) — shop ready-made and 100% custom handcrafted metal shelves, steel & walnut wall racks, sculptures, jali room partitions, Islamic calligraphy, clocks, and house name plates with nationwide delivery across Pakistan.`;
+    `Official website of ${siteName} (www.${host}) — shop ready-made and 100% custom handcrafted metal shelves, steel & wood wall racks, furniture, home decor, and bespoke metalwork with nationwide delivery across Pakistan.`;
 
   return {
     title: { absolute: title },
@@ -48,8 +49,12 @@ export default async function HomePage() {
     getSiteContent(),
   ]);
 
+  const base = getCanonicalBase(process.env);
+  const homeWebPageLd = buildHomeWebPageLd({ settings, content, baseUrl: base });
+
   return (
     <>
+      <JsonLd data={homeWebPageLd} />
       {content.hero.show && (
         <HeroShowcase hero={content.hero} storeName={settings.storeName} />
       )}

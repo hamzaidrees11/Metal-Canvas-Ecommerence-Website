@@ -19,6 +19,10 @@ export default function AdminSettingsForm({ initial, smtpStatus, paymentGateway,
   const [cloudBusy, setCloudBusy] = useState(false);
   const [cloudResult, setCloudResult] = useState(null);
 
+  // Instant IndexNow (Bing / DuckDuckGo / Yahoo / Yandex) submit state
+  const [indexBusy, setIndexBusy] = useState(false);
+  const [indexResult, setIndexResult] = useState(null);
+
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   async function submit(e) {
@@ -100,6 +104,25 @@ export default function AdminSettingsForm({ initial, smtpStatus, paymentGateway,
     }
   }
 
+  async function submitIndexNow() {
+    setIndexBusy(true);
+    setIndexResult(null);
+    try {
+      const res = await fetch("/api/admin/indexnow", { method: "POST" });
+      const data = await res.json();
+      setIndexResult({
+        ok: Boolean(data.ok),
+        message: data.ok
+          ? data.message
+          : data.error || "Could not submit URLs to IndexNow.",
+      });
+    } catch {
+      setIndexResult({ ok: false, message: "Network error while contacting IndexNow." });
+    } finally {
+      setIndexBusy(false);
+    }
+  }
+
   return (
     <div style={{ display: "grid", gap: "1.5rem", maxWidth: 860 }}>
       <form className="panel" onSubmit={submit} style={{ display: "grid", gap: "1.25rem" }}>
@@ -162,6 +185,33 @@ export default function AdminSettingsForm({ initial, smtpStatus, paymentGateway,
             <span className="hint">
               Enter your real Bank Name, Account Title, Account Number, and IBAN — customers transfer directly into this account and submit their IBFT / Raast TID for your verification.
             </span>
+          </div>
+        </div>
+
+        <h2 style={{ fontSize: "1.25rem", margin: "0.5rem 0 0" }}>Search Engine Ownership Verification (Bing &amp; Google)</h2>
+        <div className="form-grid">
+          <div className="field">
+            <label htmlFor="st-bing-verify">Bing Webmaster Verification Code (<code>msvalidate.01</code>)</label>
+            <input
+              id="st-bing-verify"
+              className="input"
+              placeholder="Paste the content code from Bing Webmaster Tools"
+              value={form.bingVerification || ""}
+              onChange={set("bingVerification")}
+            />
+            <span className="hint">
+              Verifies <code>www.metalcanvas.me</code> on Bing, Edge, DuckDuckGo &amp; Yahoo (enables both meta tag and <code>/BingSiteAuth.xml</code>).
+            </span>
+          </div>
+          <div className="field">
+            <label htmlFor="st-google-verify">Google Search Console Code (optional override)</label>
+            <input
+              id="st-google-verify"
+              className="input"
+              placeholder="Already active by default — paste only to replace"
+              value={form.googleVerification || ""}
+              onChange={set("googleVerification")}
+            />
           </div>
         </div>
 
@@ -306,28 +356,51 @@ export default function AdminSettingsForm({ initial, smtpStatus, paymentGateway,
           </div>
           <div>
             <dt>Google Search Console Tag</dt>
-            <dd>{seoStatus?.googleVerified ? "Configured ✓" : "Set GOOGLE_SITE_VERIFICATION (optional)"}</dd>
+            <dd>{seoStatus?.googleVerified ? "Configured ✓" : "Set code above"}</dd>
           </div>
           <div>
-            <dt>Bing / ChatGPT Webmaster Tag</dt>
-            <dd>{seoStatus?.bingVerified ? "Configured ✓" : "Set BING_SITE_VERIFICATION (optional)"}</dd>
+            <dt>Bing / Edge / DuckDuckGo Tag</dt>
+            <dd>
+              {seoStatus?.bingVerified || form.bingVerification
+                ? "Configured ✓"
+                : "Paste Bing code above or import from Google Search Console at bing.com/webmasters"}
+            </dd>
+          </div>
+          <div>
+            <dt>IndexNow Key (Instant Bing Indexing)</dt>
+            <dd>Active ✓</dd>
           </div>
         </dl>
 
-        <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+        <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "center" }}>
+          <button
+            type="button"
+            className="btn btn-brass btn-sm"
+            disabled={indexBusy}
+            onClick={submitIndexNow}
+            id="submit-indexnow-btn"
+          >
+            {indexBusy ? "Submitting to Bing & Search Engines…" : "Submit Site to Bing & Search Engines Now (IndexNow)"}
+          </button>
+          <a href="/admin/customize" className="btn btn-ghost btn-sm">
+            Add Google Business / Social Links (sameAs) →
+          </a>
           <a href="/sitemap.xml" target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">
             View sitemap.xml ↗
           </a>
           <a href="/robots.txt" target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">
             View robots.txt ↗
           </a>
-          <a href="/llms.txt" target="_blank" rel="noreferrer" className="btn btn-brass btn-sm">
-            View llms.txt (AI Index) ↗
-          </a>
-          <a href="/llms-full.txt" target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">
-            View llms-full.txt ↗
+          <a href="/llms.txt" target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">
+            View llms.txt ↗
           </a>
         </div>
+
+        {indexResult && (
+          <div className={`alert ${indexResult.ok ? "alert-success" : "alert-error"}`} style={{ fontSize: "0.88rem" }}>
+            <strong>{indexResult.ok ? "IndexNow Success:" : "IndexNow Notice:"}</strong> {indexResult.message}
+          </div>
+        )}
       </section>
     </div>
   );

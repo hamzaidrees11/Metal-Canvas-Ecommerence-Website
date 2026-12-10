@@ -1,9 +1,9 @@
 export default function manifest() {
   return {
-    name: "Metal Canvas — Decorative Metal Shelves, Art Pieces & Custom Metalwork",
+    name: "Metal Canvas — Official Metal Shelves, Decor & Custom Metalwork",
     short_name: "Metal Canvas",
     description:
-      "Handcrafted decorative metal shelves, sculptures, tabletop stands, jali partitions, calligraphy, and custom metalwork made in Lahore, delivered across Pakistan.",
+      "Official Metal Canvas (www.metalcanvas.me) store — handcrafted decorative metal shelves, furniture, home decor, and custom metalwork delivered across Pakistan.",
     start_url: "/",
     display: "standalone",
     background_color: "#f6f2eb",
