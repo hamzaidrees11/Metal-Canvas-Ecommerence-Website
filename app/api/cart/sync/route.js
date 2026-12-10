@@ -69,21 +69,12 @@ export async function POST(request) {
       price = v.price;
       stock = v.stock;
       resolvedImage = v.image || gallery[vIdx] || p.image;
-    } else if (gallery.length > 1) {
-      // Preserve customer's selected colour/style photo if it belongs to this product's verified gallery
-      const matchedIdx = item.image ? gallery.indexOf(item.image) : -1;
-      if (matchedIdx >= 0) {
-        resolvedImage = gallery[matchedIdx];
-        if (!variantLabel) {
-          variantLabel = matchedIdx === 0 ? "Option 1 (Main)" : `Option ${matchedIdx + 1}`;
-          changed = true;
-        }
-      } else {
-        resolvedImage = gallery[0] || p.image;
-        if (!variantLabel) {
-          variantLabel = "Option 1 (Main)";
-          changed = true;
-        }
+    } else {
+      // Product has no admin-defined variants — never auto-generate option labels from gallery photos
+      resolvedImage = p.image;
+      if (variantLabel) {
+        variantLabel = null;
+        changed = true;
       }
     }
 

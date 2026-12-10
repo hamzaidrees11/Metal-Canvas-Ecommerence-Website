@@ -1,4 +1,13 @@
-import { Fraunces, Manrope } from "next/font/google";
+import {
+  DM_Sans,
+  Fraunces,
+  Inter,
+  Manrope,
+  Montserrat,
+  Open_Sans,
+  Plus_Jakarta_Sans,
+  Poppins,
+} from "next/font/google";
 import { preconnect, prefetchDNS } from "react-dom";
 import "./globals.css";
 import { getStoreSettings } from "@/lib/settings";
@@ -10,6 +19,37 @@ import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import JsonLd from "@/components/JsonLd";
 
+const inter = Inter({
+  variable: "--font-inter",
+  subsets: ["latin"],
+  display: "swap",
+});
+const plusJakarta = Plus_Jakarta_Sans({
+  variable: "--font-plus-jakarta",
+  subsets: ["latin"],
+  display: "swap",
+});
+const dmSans = DM_Sans({
+  variable: "--font-dm-sans",
+  subsets: ["latin"],
+  display: "swap",
+});
+const poppins = Poppins({
+  variable: "--font-poppins",
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  display: "swap",
+});
+const montserrat = Montserrat({
+  variable: "--font-montserrat",
+  subsets: ["latin"],
+  display: "swap",
+});
+const openSans = Open_Sans({
+  variable: "--font-open-sans",
+  subsets: ["latin"],
+  display: "swap",
+});
 const fraunces = Fraunces({
   variable: "--font-fraunces",
   subsets: ["latin"],
@@ -21,6 +61,17 @@ const manrope = Manrope({
   subsets: ["latin"],
   display: "swap",
 });
+
+const FONT_VARS_CLASS = [
+  inter.variable,
+  plusJakarta.variable,
+  dmSans.variable,
+  poppins.variable,
+  montserrat.variable,
+  openSans.variable,
+  fraunces.variable,
+  manrope.variable,
+].join(" ");
 
 export const dynamic = "force-dynamic";
 
@@ -125,7 +176,7 @@ export default async function RootLayout({ children }) {
   const globalSchemas = buildOrganizationAndWebsiteLd({ settings, content, baseUrl: base });
 
   return (
-    <html lang="en-PK" className={`${fraunces.variable} ${manrope.variable}`} style={themeVars} suppressHydrationWarning>
+    <html lang="en-PK" className={FONT_VARS_CLASS} style={themeVars} suppressHydrationWarning>
       <body suppressHydrationWarning>
         {globalSchemas.map((schema, i) => (
           <JsonLd key={i} data={schema} />

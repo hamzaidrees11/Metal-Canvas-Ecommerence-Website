@@ -47,7 +47,6 @@ export default function ProductDetailClient({
     .filter((idx) => idx >= 0);
 
   const [activeIdx, setActiveIdx] = useState(0);
-  const [selectedPhotoIdx, setSelectedPhotoIdx] = useState(0);
   const [autoPlay, setAutoPlay] = useState(photoIndices.length > 1);
   const [videoPlaying, setVideoPlaying] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -163,11 +162,6 @@ export default function ProductDetailClient({
     if (pauseAuto) setAutoPlay(false);
     resetZoom();
     setActiveIdx(nextIdx);
-    const chosen = gallery[nextIdx];
-    if (chosen && !isVideoMediaUrl(chosen)) {
-      const pIdx = photoGallery.indexOf(chosen);
-      if (pIdx >= 0) setSelectedPhotoIdx(pIdx);
-    }
   }
 
   function goPrev() {
@@ -261,19 +255,11 @@ export default function ProductDetailClient({
     ? resolveVariantAvailability(activeVariant, product)
     : productFacets.availability;
 
-  // Chosen colour/variant photo & label sent to Cart & OrderItem so the exact selected colour is delivered
-  const hasPhotoChoice = variants.length === 0 && photoGallery.length > 1;
-  const safePhotoIdx = selectedPhotoIdx < photoGallery.length ? selectedPhotoIdx : 0;
+  // Only send variant photo & label when admin explicitly added product variants
   const selectedVariantImage = activeVariant
     ? activeVariant.image || photoGallery[selectedVariantIdx] || product.image
-    : photoGallery[safePhotoIdx] || product.image;
-  const selectedOptionLabel = activeVariant
-    ? activeVariant.label
-    : hasPhotoChoice
-    ? safePhotoIdx === 0
-      ? "Option 1 (Main)"
-      : `Option ${safePhotoIdx + 1}`
-    : null;
+    : product.image;
+  const selectedOptionLabel = activeVariant ? activeVariant.label : null;
 
   const lineSubtotal = activePrice * qty;
   const estShipping = shippingFor(lineSubtotal, freeShippingThreshold, shippingFee);
@@ -655,36 +641,6 @@ export default function ProductDetailClient({
                         </span>
                       </span>
                     </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {hasPhotoChoice && (
-          <div className="variant-group">
-            <span className="variant-group-label">
-              Select Colour / Variant Photo: <strong>{selectedOptionLabel}</strong>
-            </span>
-            <div className="checkout-color-grid" role="radiogroup" aria-label="Select colour or variant photo">
-              {photoGallery.map((src, i) => {
-                const lbl = i === 0 ? "Option 1 (Main)" : `Option ${i + 1}`;
-                const galleryIdx = gallery.indexOf(src);
-                return (
-                  <button
-                    key={`${src}-${i}`}
-                    type="button"
-                    role="radio"
-                    aria-checked={safePhotoIdx === i}
-                    className={`checkout-color-chip ${safePhotoIdx === i ? "selected" : ""}`}
-                    onClick={() => {
-                      setSelectedPhotoIdx(i);
-                      if (galleryIdx >= 0) selectGalleryIndex(galleryIdx, { pauseAuto: true });
-                    }}
-                  >
-                    <img src={optimizeImageUrl(src, 100)} alt="" loading="lazy" decoding="async" />
-                    <span>#{i + 1} · {lbl}</span>
                   </button>
                 );
               })}

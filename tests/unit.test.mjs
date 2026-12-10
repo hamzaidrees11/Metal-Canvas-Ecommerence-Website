@@ -45,7 +45,7 @@ import {
   optimizeImageUrl,
 } from "../lib/store.js";
 
-import { DEFAULT_SITE_CONTENT, THEME_PRESETS, mergeSiteContent } from "../lib/site-content-defaults.js";
+import { DEFAULT_SITE_CONTENT, FONT_PRESETS, THEME_PRESETS, mergeSiteContent } from "../lib/site-content-defaults.js";
 import { parseProductInput } from "../lib/catalog-validation.js";
 import { checkRateLimit, getClientIp, resetRateLimitKey } from "../lib/rate-limit-core.js";
 import {
@@ -785,7 +785,7 @@ describe("Unit 23: Colour & Variant Photo Picker Engine (lib/store.js)", () => {
     assert.equal(parsed[1].image, null);
   });
 
-  it("builds variant options when variants exist, photo options for multi-photo products, and none for single-photo items", () => {
+  it("builds variant options ONLY when explicit variants exist and returns none for multi-photo or single-photo items without variants", () => {
     const withVariants = buildProductColorOptions({
       image: "/images/a.jpg",
       images: JSON.stringify(["/images/b.jpg"]),
@@ -802,16 +802,13 @@ describe("Unit 23: Colour & Variant Photo Picker Engine (lib/store.js)", () => {
 
     const multiPhoto = buildProductColorOptions({
       image: "/images/main.jpg",
-      images: JSON.stringify(["/images/color2.jpg", "/images/color3.jpg"]),
+      images: JSON.stringify(["/images/angle2.jpg", "/images/angle3.jpg"]),
       price: 4500,
       stock: 8,
       variants: "[]",
     });
-    assert.equal(multiPhoto.mode, "photos");
-    assert.equal(multiPhoto.options.length, 3);
-    assert.equal(multiPhoto.options[0].label, "Option 1 (Main)");
-    assert.equal(multiPhoto.options[2].label, "Option 3");
-    assert.equal(multiPhoto.options[2].image, "/images/color3.jpg");
+    assert.equal(multiPhoto.mode, "none");
+    assert.equal(multiPhoto.options.length, 0);
 
     const single = buildProductColorOptions({ image: "/images/only.jpg", images: "[]", price: 3000, stock: 2, variants: "[]" });
     assert.equal(single.mode, "none");
@@ -1468,10 +1465,22 @@ describe("Unit 34: Product Videos & Animated Floating Hero/Product Slideshow", (
     assert.equal(parseProductImages(mockProduct).length, 2);
     assert.equal(parseProductVideos(mockProduct).length, 1);
 
-    // Colour picker options must NEVER include video URLs
-    const colorOpts = buildProductColorOptions(mockProduct);
-    assert.equal(colorOpts.options.length, 2);
-    assert.ok(colorOpts.options.every((o) => !isVideoMediaUrl(o.image)));
+    // Multi-photo products with no admin variants must NOT auto-generate fake options;
+    // explicit variants must never map to video URLs
+    const noVariantOpts = buildProductColorOptions(mockProduct);
+    assert.equal(noVariantOpts.mode, "none");
+    assert.equal(noVariantOpts.options.length, 0);
+
+    const variantOpts = buildProductColorOptions({
+      ...mockProduct,
+      variants: JSON.stringify([
+        { label: "Natural Oak", finish: "Oak", price: 5000, stock: 4 },
+        { label: "Walnut", finish: "Walnut", price: 5200, stock: 3 },
+      ]),
+    });
+    assert.equal(variantOpts.mode, "variants");
+    assert.equal(variantOpts.options.length, 2);
+    assert.ok(variantOpts.options.every((o) => !isVideoMediaUrl(o.image)));
 
     // Hero slideshow defaults merge cleanly
     const merged = mergeSiteContent({
@@ -2418,5 +2427,73 @@ describe("Unit 46: Strict Card & Bank Cross-Check Validation + Live Gateway Anti
     assert.ok(safepayCb.includes("verifySafepayTrackerSignature") && safepayCb.includes("settleVerifiedGatewayPayment"));
     assert.ok(safepayWh.includes("verifySafepayWebhookSignature") && safepayWh.includes("x-sfpy-signature"));
     assert.ok(stripeVerify.includes("verifyStripeCheckoutSession") && stripeVerify.includes("settleVerifiedGatewayPayment"));
+  });
+});
+
+describe("Unit 47: No Auto-Generated Product Options + Readable Sans-Serif Default & Admin Font Customizer", () => {
+  it("never fabricates 'Option 1 (Main)' options on PDP, Cart Sync, or Order Service when a product has no variants", () => {
+    const pdpSrc = fs.readFileSync(path.resolve(process.cwd(), "components/ProductDetailClient.js"), "utf8");
+    const cartSyncSrc = fs.readFileSync(path.resolve(process.cwd(), "app/api/cart/sync/route.js"), "utf8");
+    const orderServiceSrc = fs.readFileSync(path.resolve(process.cwd(), "lib/order-service.js"), "utf8");
+
+    assert.ok(
+      !pdpSrc.includes("Select Colour / Variant Photo") && !pdpSrc.includes("Option 1 (Main)"),
+      "ProductDetailClient must not render auto-generated photo option selectors when no variants exist"
+    );
+    assert.ok(
+      !cartSyncSrc.includes("Option 1 (Main)") && !cartSyncSrc.includes("Option ${"),
+      "Cart sync API must not invent Option 1 / Option N labels for products without variants"
+    );
+    assert.ok(
+      !orderServiceSrc.includes("Option 1 (Main)") && !orderServiceSrc.includes("Option ${"),
+      "Order service must not invent Option 1 / Option N labels for products without variants"
+    );
+  });
+
+  it("defaults to clean readable Inter sans-serif and exposes Admin Fonts Customizer with live preview", () => {
+    assert.equal(DEFAULT_SITE_CONTENT.theme.fontPreset, "inter");
+    for (const key of ["inter", "plus-jakarta", "dm-sans", "poppins", "montserrat", "editorial"]) {
+      assert.ok(FONT_PRESETS[key]?.display && FONT_PRESETS[key]?.body, `FONT_PRESETS must define ${key}`);
+    }
+    const merged = mergeSiteContent({ theme: { fontPreset: "dm-sans" } });
+    assert.equal(merged.theme.fontPreset, "dm-sans");
+
+    const layoutSrc = fs.readFileSync(path.resolve(process.cwd(), "app/layout.js"), "utf8");
+    const siteContentSrc = fs.readFileSync(path.resolve(process.cwd(), "lib/site-content.js"), "utf8");
+    const globalsSrc = fs.readFileSync(path.resolve(process.cwd(), "app/globals.css"), "utf8");
+    const customizerSrc = fs.readFileSync(path.resolve(process.cwd(), "components/AdminCustomizerClient.js"), "utf8");
+
+    assert.ok(
+      layoutSrc.includes("Inter") &&
+        layoutSrc.includes("Plus_Jakarta_Sans") &&
+        layoutSrc.includes("DM_Sans") &&
+        layoutSrc.includes("Poppins") &&
+        layoutSrc.includes("Montserrat") &&
+        layoutSrc.includes("Open_Sans") &&
+        layoutSrc.includes("FONT_VARS_CLASS"),
+      "app/layout.js must self-host all curated sans-serif & optional editorial Google Fonts and attach FONT_VARS_CLASS"
+    );
+    assert.ok(
+      siteContentSrc.includes("--font-display") &&
+        siteContentSrc.includes("--font-body") &&
+        siteContentSrc.includes("--heading-weight") &&
+        siteContentSrc.includes("--heading-tracking"),
+      "lib/site-content.js themeStyleFor must output full typography CSS variables"
+    );
+    assert.ok(
+      globalsSrc.includes("var(--font-inter)") &&
+        globalsSrc.includes("var(--heading-weight, 600)") &&
+        globalsSrc.includes(".font-preset-grid") &&
+        globalsSrc.includes(".font-live-preview"),
+      "app/globals.css must default to Inter sans-serif and style the Admin Font Customizer"
+    );
+    assert.ok(
+      customizerSrc.includes('id: "fonts"') &&
+        customizerSrc.includes('id="cz-fonts-panel"') &&
+        customizerSrc.includes('id="cz-font-live-preview"') &&
+        customizerSrc.includes("document.documentElement") &&
+        customizerSrc.includes("FONT_PRESETS"),
+      "AdminCustomizerClient must expose a Fonts section with instant live verification preview"
+    );
   });
 });

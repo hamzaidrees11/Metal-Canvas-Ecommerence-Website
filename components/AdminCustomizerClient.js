@@ -1,15 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { THEME_PRESETS } from "@/lib/site-content-defaults";
+import { FONT_PRESETS, THEME_PRESETS } from "@/lib/site-content-defaults";
 import { fetchJson } from "@/lib/fetch-safe";
 import { isVideoMediaUrl, optimizeImageUrl } from "@/lib/store";
 import BrandLogo from "./BrandLogo";
 
 const TABS = [
   { id: "theme", label: "Logo, Theme & Banner" },
+  { id: "fonts", label: "Fonts" },
   { id: "hero", label: "Hero Section" },
   { id: "dual", label: "Ready Made & Custom Cards" },
   { id: "workshop", label: "Trust Bar & Workshop" },
@@ -87,6 +88,30 @@ export default function AdminCustomizerClient({
   const [newHeroSlideUrl, setNewHeroSlideUrl] = useState("");
   const [statusMsg, setStatusMsg] = useState("");
   const [error, setError] = useState("");
+
+  const activeFontKey = content.theme?.fontPreset && FONT_PRESETS[content.theme.fontPreset] ? content.theme.fontPreset : "inter";
+  const activeFont = FONT_PRESETS[activeFontKey] || FONT_PRESETS.inter;
+
+  // Live instant preview on the browser document whenever admin picks a font preset to verify
+  useEffect(() => {
+    const root = document.documentElement;
+    const prevDisplay = root.style.getPropertyValue("--font-display");
+    const prevBody = root.style.getPropertyValue("--font-body");
+    const prevWeight = root.style.getPropertyValue("--heading-weight");
+    const prevTrack = root.style.getPropertyValue("--heading-tracking");
+
+    root.style.setProperty("--font-display", activeFont.display);
+    root.style.setProperty("--font-body", activeFont.body);
+    root.style.setProperty("--heading-weight", activeFont.headingWeight);
+    root.style.setProperty("--heading-tracking", activeFont.headingTracking);
+
+    return () => {
+      if (prevDisplay) root.style.setProperty("--font-display", prevDisplay);
+      if (prevBody) root.style.setProperty("--font-body", prevBody);
+      if (prevWeight) root.style.setProperty("--heading-weight", prevWeight);
+      if (prevTrack) root.style.setProperty("--heading-tracking", prevTrack);
+    };
+  }, [activeFont.display, activeFont.body, activeFont.headingWeight, activeFont.headingTracking]);
 
   function updateSection(section, key, val) {
     setContent((prev) => ({ ...prev, [section]: { ...prev[section], [key]: val } }));
@@ -415,6 +440,20 @@ export default function AdminCustomizerClient({
           </div>
 
           <div style={{ borderTop: "1px solid var(--line)", paddingTop: "1.1rem", display: "grid", gap: "0.85rem" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+              <div>
+                <h2 style={{ fontSize: "1.25rem", margin: 0 }}>Website Font Style</h2>
+                <p className="muted" style={{ margin: "0.25rem 0 0", fontSize: "0.88rem" }}>
+                  Currently active: <strong>{activeFont.label}</strong>
+                </p>
+              </div>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setTab("fonts")}>
+                Change &amp; Preview Fonts →
+              </button>
+            </div>
+          </div>
+
+          <div style={{ borderTop: "1px solid var(--line)", paddingTop: "1.1rem", display: "grid", gap: "0.85rem" }}>
             <label className="checkbox">
               <input
                 type="checkbox"
@@ -431,6 +470,141 @@ export default function AdminCustomizerClient({
                 value={content.announcement.text}
                 onChange={(e) => updateSection("announcement", "text", e.target.value)}
               />
+            </div>
+          </div>
+        </section>
+      )}
+
+      {tab === "fonts" && (
+        <section className="panel" id="cz-fonts-panel" style={{ display: "grid", gap: "1.25rem" }}>
+          <div>
+            <span className="eyebrow">Typography &amp; Readability</span>
+            <h2 style={{ fontSize: "1.35rem", margin: "0.25rem 0 0" }}>Website Fonts Studio</h2>
+            <p className="muted" style={{ margin: "0.3rem 0 0", fontSize: "0.9rem" }}>
+              Choose a clean, high-readability font for your entire website (headings, menu, product cards, prices, and checkout).
+              Click any font to preview the overall look live right away, then click <strong>Save all page changes</strong> to apply across the store.
+            </p>
+          </div>
+
+          <div className="font-preset-grid" role="radiogroup" aria-label="Website font preset">
+            {Object.entries(FONT_PRESETS).map(([key, fp]) => {
+              const selected = activeFontKey === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  id={`cz-font-${key}`}
+                  className={`font-preset-card ${selected ? "active" : ""}`}
+                  onClick={() => updateSection("theme", "fontPreset", key)}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.4rem" }}>
+                    <span className="eyebrow" style={{ fontSize: "0.66rem" }}>{fp.category}</span>
+                    {selected && <span className="badge badge-PAID">Selected</span>}
+                  </div>
+                  <strong
+                    style={{
+                      fontFamily: fp.display,
+                      fontWeight: Number(fp.headingWeight),
+                      letterSpacing: fp.headingTracking,
+                      fontSize: "1.22rem",
+                      lineHeight: 1.2,
+                      color: "var(--ink)",
+                    }}
+                  >
+                    {storeName}
+                  </strong>
+                  <span style={{ fontFamily: fp.body, fontSize: "0.86rem", fontWeight: 600, color: "var(--ink-2)" }}>
+                    {fp.label}
+                  </span>
+                  <span style={{ fontFamily: fp.body, fontSize: "0.78rem", color: "var(--muted)", lineHeight: 1.45 }}>
+                    {fp.description}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div
+            className="font-live-preview"
+            id="cz-font-live-preview"
+            style={{
+              fontFamily: activeFont.body,
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem", borderBottom: "1px solid var(--line)", paddingBottom: "0.75rem" }}>
+              <span
+                style={{
+                  fontFamily: activeFont.display,
+                  fontWeight: Number(activeFont.headingWeight),
+                  letterSpacing: activeFont.headingTracking,
+                  fontSize: "1.25rem",
+                }}
+              >
+                {storeName}
+              </span>
+              <span style={{ display: "flex", gap: "1rem", fontSize: "0.86rem", color: "var(--ink-2)", fontWeight: 500 }}>
+                <span>All Products</span>
+                <span>Ready-Made</span>
+                <span>Custom Order</span>
+              </span>
+              <span className="badge">Live Preview · {activeFont.sampleNames}</span>
+            </div>
+
+            <div style={{ display: "grid", gap: "0.45rem" }}>
+              <span className="eyebrow">Live Website Look Verification</span>
+              <h3
+                style={{
+                  fontFamily: activeFont.display,
+                  fontWeight: Number(activeFont.headingWeight),
+                  letterSpacing: activeFont.headingTracking,
+                  fontSize: "clamp(1.35rem, 2.8vw, 2rem)",
+                  margin: 0,
+                }}
+              >
+                Handcrafted Metal Shelves &amp; Solid Wood Decor
+              </h3>
+              <p className="muted" style={{ fontFamily: activeFont.body, maxWidth: "60ch", fontSize: "0.94rem" }}>
+                Clean, sharp typography makes product names, PKR prices, dimensions, and checkout forms effortless to read on every phone and laptop screen.
+              </p>
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: "1rem",
+                flexWrap: "wrap",
+                padding: "0.9rem 1rem",
+                borderRadius: "var(--radius)",
+                background: "var(--surface)",
+                border: "1px solid var(--line)",
+              }}
+            >
+              <div>
+                <div style={{ fontSize: "0.72rem", textTransform: "uppercase", letterSpacing: "0.1em", color: "var(--muted)", fontWeight: 700 }}>
+                  Ready-Made
+                </div>
+                <div
+                  style={{
+                    fontFamily: activeFont.display,
+                    fontWeight: Number(activeFont.headingWeight),
+                    fontSize: "1.06rem",
+                    marginTop: "0.15rem",
+                  }}
+                >
+                  Handmade Solid Wood Serving Tray
+                </div>
+                <div style={{ fontSize: "0.95rem", fontWeight: 700, marginTop: "0.2rem" }}>
+                  Rs 4,500 <s style={{ color: "var(--muted)", fontWeight: 500, fontSize: "0.84rem", marginLeft: "0.35rem" }}>Rs 5,500</s>
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: "0.5rem" }}>
+                <span className="btn btn-sm" style={{ pointerEvents: "none" }}>Add to cart</span>
+                <span className="btn btn-brass btn-sm" style={{ pointerEvents: "none" }}>Checkout</span>
+              </div>
             </div>
           </div>
         </section>
