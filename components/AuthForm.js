@@ -16,12 +16,20 @@ export default function AuthForm({
   next = "/",
   initialEmail = "",
   justVerified = false,
+  checkoutRequired = false,
   customEyebrow = "",
   customHeading = "",
 }) {
   const isRegister = mode === "register";
   const isVerifyPage = mode === "verify";
   const router = useRouter();
+  const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
+  const isCheckoutFlow = Boolean(
+    checkoutRequired || safeNext === "/checkout" || safeNext.startsWith("/checkout?")
+  );
+  const nextQuery = safeNext !== "/" ? `?next=${encodeURIComponent(safeNext)}` : "";
+  const registerHref = `/register${nextQuery}`;
+  const loginHref = `/login${nextQuery}`;
 
   const [form, setForm] = useState({
     name: "",
@@ -157,7 +165,6 @@ export default function AuthForm({
       return setError(reqErr || "Incorrect email or password.");
     }
 
-    const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
     const target = data.user?.role === "ADMIN" && safeNext === "/" ? "/admin" : safeNext;
     router.push(target);
     router.refresh();
@@ -335,7 +342,7 @@ export default function AuthForm({
               ? `Resend OTP in ${cooldown}s`
               : "Resend OTP code"}
           </button>
-          <Link href="/register" className="text-btn">
+          <Link href={registerHref} className="text-btn">
             Change email / details
           </Link>
         </div>
@@ -357,7 +364,33 @@ export default function AuthForm({
 
       {!isRegister && justVerified && (
         <div className="alert alert-success" role="status" id="login-verified-banner">
-          ✓ Verification successful! Your account has been created — please enter your email and password below to log in.
+          ✓ Verification successful! Your account has been created — please enter your email and password below to log in
+          {isCheckoutFlow ? " and complete your checkout." : "."}
+        </div>
+      )}
+
+      {!isRegister && isCheckoutFlow && !justVerified && (
+        <div className="demo-box" id="checkout-login-notice" role="status" style={{ display: "grid", gap: "0.55rem" }}>
+          <div>
+            <strong>Login required to checkout</strong>
+            <p className="muted" style={{ margin: "0.2rem 0 0", fontSize: "0.88rem" }}>
+              Please log in to complete your order — your cart items are safely saved.
+            </p>
+          </div>
+          <Link
+            href={registerHref}
+            className="btn btn-ghost btn-sm"
+            id="checkout-create-account-cta"
+            style={{ justifySelf: "start" }}
+          >
+            New customer? Create a new account →
+          </Link>
+        </div>
+      )}
+
+      {isRegister && isCheckoutFlow && (
+        <div className="demo-box" id="register-checkout-notice" role="status" style={{ fontSize: "0.88rem" }}>
+          <strong>Step 1 of Checkout:</strong> Create your account &amp; verify your email OTP — your cart items will stay saved for checkout.
         </div>
       )}
 
@@ -533,15 +566,15 @@ export default function AuthForm({
         {isRegister ? (
           <>
             Already have an account?{" "}
-            <Link href="/login" className="link">
+            <Link href={loginHref} className="link">
               Log in
             </Link>
           </>
         ) : (
           <>
             New to Metal Canvas?{" "}
-            <Link href="/register" className="link">
-              Create an account
+            <Link href={registerHref} className="link">
+              Create a new account
             </Link>
           </>
         )}

@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { getStoreSettings } from "@/lib/settings";
@@ -10,8 +11,10 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Checkout" };
 
 export default async function CheckoutPage() {
-  const [user, settings, deviceId, reqHeaders] = await Promise.all([
-    getCurrentUser(),
+  const user = await getCurrentUser();
+  if (!user) redirect("/login?next=/checkout&reason=checkout");
+
+  const [settings, deviceId, reqHeaders] = await Promise.all([
     getStoreSettings(),
     getDeviceIdFromCookies(),
     headers(),

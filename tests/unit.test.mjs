@@ -2876,3 +2876,122 @@ describe("Unit 53: Account Registration Integrity Filters (Name, Email, Strong P
     );
   });
 });
+
+describe("Unit 54: Mandatory Login Before Checkout & New Account Return Flow", () => {
+  it("redirects unauthenticated visitors from /checkout to /login?next=/checkout&reason=checkout and blocks guest POST /api/orders with 401", () => {
+    const checkoutPageSrc = fs.readFileSync(path.resolve(process.cwd(), "app/checkout/page.js"), "utf8");
+    const checkoutFormSrc = fs.readFileSync(path.resolve(process.cwd(), "app/checkout/CheckoutForm.js"), "utf8");
+    const ordersApiSrc = fs.readFileSync(path.resolve(process.cwd(), "app/api/orders/route.js"), "utf8");
+
+    assert.ok(
+      checkoutPageSrc.includes('redirect("/login?next=/checkout&reason=checkout")') &&
+        checkoutPageSrc.includes("if (!user)"),
+      "/checkout must server-redirect unauthenticated users to /login?next=/checkout&reason=checkout"
+    );
+    assert.ok(
+      !checkoutFormSrc.includes("check out below as a guest") &&
+        checkoutFormSrc.includes("status === 401") &&
+        checkoutFormSrc.includes('/login?next=/checkout&reason=checkout'),
+      "CheckoutForm must remove guest checkout prompt and redirect to login on expired 401 sessions"
+    );
+    assert.ok(
+      ordersApiSrc.includes("if (!user)") && ordersApiSrc.includes("401"),
+      "POST /api/orders must require an authenticated user and return HTTP 401 to guests"
+    );
+  });
+
+  it("shows Login-required notice with Create a new account CTA on /login and preserves next=/checkout across Register, Verify OTP, and Login", () => {
+    const loginPageSrc = fs.readFileSync(path.resolve(process.cwd(), "app/login/page.js"), "utf8");
+    const registerPageSrc = fs.readFileSync(path.resolve(process.cwd(), "app/register/page.js"), "utf8");
+    const authFormSrc = fs.readFileSync(path.resolve(process.cwd(), "components/AuthForm.js"), "utf8");
+
+    assert.ok(
+      loginPageSrc.includes("checkoutRequired") && registerPageSrc.includes("checkoutRequired"),
+      "Login and Register pages must pass checkoutRequired context when redirected from checkout"
+    );
+    assert.ok(
+      authFormSrc.includes('id="checkout-login-notice"') &&
+        authFormSrc.includes('id="checkout-create-account-cta"') &&
+        authFormSrc.includes('id="register-checkout-notice"') &&
+        authFormSrc.includes("const registerHref = `/register${nextQuery}`") &&
+        authFormSrc.includes("const loginHref = `/login${nextQuery}`") &&
+        authFormSrc.includes("href={registerHref}") &&
+        authFormSrc.includes("href={loginHref}"),
+      "AuthForm must display checkout login prompt with Create a new account CTA and preserve ?next=/checkout through the entire Login/Register/OTP flow"
+    );
+  });
+});
+
+describe("Unit 55: Street Address Integrity (Blocks Name, Email & Phone Number in Address)", () => {
+  it("rejects customer name, email, phone/mobile number, digits-only, and city-only values while accepting real Pakistani addresses", async () => {
+    const { validateStreetAddress } = await import("../lib/auth-validation.js");
+    const ctx = {
+      name: "Hamza Idrees",
+      email: "hamza.idrees@gmail.com",
+      phone: "03001234567",
+      accountName: "Muhammad Hamza",
+      accountEmail: "owner.hamza@outlook.com",
+      accountPhone: "+923117654321",
+      city: "Lahore",
+      province: "Punjab",
+    };
+
+    // Rejects name / account name / name-only text
+    assert.equal(validateStreetAddress("Hamza Idrees", ctx).ok, false);
+    assert.equal(validateStreetAddress("hamza idrees", ctx).ok, false);
+    assert.equal(validateStreetAddress("Muhammad Hamza", ctx).ok, false);
+    assert.equal(validateStreetAddress("Hamza", ctx).ok, false);
+    assert.equal(validateStreetAddress("Idrees Hamza", ctx).ok, false);
+    assert.equal(validateStreetAddress("Near Hamza Idrees", ctx).ok, false);
+
+    // Rejects email / any email / email username
+    assert.equal(validateStreetAddress("hamza.idrees@gmail.com", ctx).ok, false);
+    assert.equal(validateStreetAddress("someone@yahoo.com", ctx).ok, false);
+    assert.equal(validateStreetAddress("House 12, hamza.idrees@gmail.com", ctx).ok, false);
+    assert.equal(validateStreetAddress("hamza.idrees", ctx).ok, false);
+    assert.equal(validateStreetAddress("owner.hamza", ctx).ok, false);
+
+    // Rejects own phone number, any Pakistani mobile, or landline/generic phone number
+    assert.equal(validateStreetAddress("03001234567", ctx).ok, false);
+    assert.equal(validateStreetAddress("+92 300 123 4567", ctx).ok, false);
+    assert.equal(validateStreetAddress("0300-1234567", ctx).ok, false);
+    assert.equal(validateStreetAddress("House 12, Call 0321-9876543", ctx).ok, false);
+    assert.equal(validateStreetAddress("House 12, 7654321", ctx).ok, false);
+    assert.equal(validateStreetAddress("042-35761999", ctx).ok, false);
+    assert.equal(validateStreetAddress("1234567890", ctx).ok, false);
+
+    // Rejects city/province alone
+    assert.equal(validateStreetAddress("Lahore", ctx).ok, false);
+    assert.equal(validateStreetAddress("Lahore, Punjab", ctx).ok, false);
+
+    // Accepts genuine Pakistani street addresses (including neighborhood names sharing a word)
+    assert.equal(validateStreetAddress("House 12, Street 4, Block B, Gulberg III", ctx).ok, true);
+    assert.equal(validateStreetAddress("Flat 3B, Al-Rehman Tower, Main Boulevard, Johar Town", ctx).ok, true);
+    assert.equal(validateStreetAddress("Plot 45-C, Phase 6, DHA", ctx).ok, true);
+    assert.equal(validateStreetAddress("House 14, Street 3, Hamza Town, Raiwind Road", ctx).ok, true);
+    assert.equal(validateStreetAddress("Chak 224 RB, Near Main Bazaar", ctx).ok, true);
+  });
+
+  it("enforces validateStreetAddress across CheckoutForm, order-service, AccountProfileForm, profile API, and ProductDetailClient", () => {
+    const checkoutSrc = fs.readFileSync(path.resolve(process.cwd(), "app/checkout/CheckoutForm.js"), "utf8");
+    const orderServiceSrc = fs.readFileSync(path.resolve(process.cwd(), "lib/order-service.js"), "utf8");
+    const profileApiSrc = fs.readFileSync(path.resolve(process.cwd(), "app/api/account/profile/route.js"), "utf8");
+    const profileFormSrc = fs.readFileSync(path.resolve(process.cwd(), "components/AccountProfileForm.js"), "utf8");
+    const pdpSrc = fs.readFileSync(path.resolve(process.cwd(), "components/ProductDetailClient.js"), "utf8");
+
+    assert.ok(
+      checkoutSrc.includes("validateStreetAddress") && checkoutSrc.includes('id="co-address-error"'),
+      "CheckoutForm must validate street address live and on submit"
+    );
+    assert.ok(
+      orderServiceSrc.includes("validateStreetAddress"),
+      "order-service.js must enforce validateStreetAddress server-side before creating an order"
+    );
+    assert.ok(
+      profileApiSrc.includes("validateStreetAddress") &&
+        profileFormSrc.includes("validateStreetAddress") &&
+        pdpSrc.includes("validateStreetAddress"),
+      "Account profile and PDP express checkout must enforce the same street address integrity rules"
+    );
+  });
+});

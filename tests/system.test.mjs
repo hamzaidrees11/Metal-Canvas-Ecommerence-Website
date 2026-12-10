@@ -132,8 +132,9 @@ describe("System 4: Security, Privacy & Admin Page Access Controls", () => {
     assert.ok(!html.includes("Admin demo login"), "SECURITY FAIL: demo login box still present on /login");
   });
 
-  it("redirects unauthenticated visitors away from /account and ALL 12 Admin Panel routes", async () => {
+  it("redirects unauthenticated visitors away from /checkout, /account, and ALL 12 Admin Panel routes", async () => {
     const protectedRoutes = [
+      "/checkout",
       "/account",
       "/admin",
       "/admin/customize",

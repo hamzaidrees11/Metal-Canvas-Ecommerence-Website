@@ -20,15 +20,19 @@ export async function GET(request) {
   return ok({ orders });
 }
 
-// POST /api/orders -> place an order (guest or logged in, supports Card / COD / Bank Transfer)
+// POST /api/orders -> place an order (authenticated accounts only; supports Card / COD / Bank Transfer)
 export async function POST(request) {
+  const user = await getCurrentUser();
+  if (!user) {
+    return fail("Please log in or create an account before checking out.", 401);
+  }
+
   const ip = getClientIp(request);
-  const rl = checkRateLimit(`order:${ip}`, { limit: 15, windowMs: 15 * 60_000 });
+  const rl = checkRateLimit(`order:${user.id}:${ip}`, { limit: 15, windowMs: 15 * 60_000 });
   if (!rl.allowed) return fail(`Too many order attempts. Please try again in ${rl.retryAfterSeconds}s.`, 429);
 
-  const [body, user, settings, existingDeviceId] = await Promise.all([
+  const [body, settings, existingDeviceId] = await Promise.all([
     readJson(request),
-    getCurrentUser(),
     getStoreSettings(),
     getDeviceIdFromCookies(),
   ]);

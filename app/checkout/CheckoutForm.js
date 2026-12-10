@@ -18,6 +18,7 @@ import {
 import { detectCardBrand, expectedCvvLength, formatCardLabel, formatCardNumber, validateCardInput } from "@/lib/card-utils";
 import { PAKISTAN_BANKS, extractBankAccountNumber, validateBankTransferInput } from "@/lib/payment-validation";
 import { getCitiesForProvince, validateCityInProvince } from "@/lib/pakistan-locations";
+import { validateStreetAddress } from "@/lib/auth-validation";
 import { fetchJson, makeIdempotencyKey } from "@/lib/fetch-safe";
 
 export default function CheckoutForm({
@@ -63,6 +64,7 @@ export default function CheckoutForm({
   const [senderName, setSenderName] = useState(user?.name || "");
   const [paymentRef, setPaymentRef] = useState("");
   const [bankTouched, setBankTouched] = useState(false);
+  const [addressTouched, setAddressTouched] = useState(false);
   const [copiedMethod, setCopiedMethod] = useState("");
   const [couponInput, setCouponInput] = useState("");
   const [manualCoupon, setManualCoupon] = useState(null);
@@ -157,6 +159,19 @@ export default function CheckoutForm({
   const provinceCities = form.province ? getCitiesForProvince(form.province) : [];
   const cityCheck =
     form.province && form.city.trim().length >= 2 ? validateCityInProvince(form.city, form.province) : null;
+  const addressCheck =
+    addressTouched || form.address.trim().length > 0
+      ? validateStreetAddress(form.address, {
+          name: form.name,
+          email: form.email,
+          phone: form.phone,
+          accountName: user?.name || "",
+          accountEmail: user?.email || "",
+          accountPhone: user?.phone || "",
+          city: form.city,
+          province: form.province,
+        })
+      : null;
   const selected = availablePaymentMethods.find((m) => m.id === effectiveMethod);
   const cardBrand = detectCardBrand(newCard.number);
   const reqCvvLen = expectedCvvLength(cardBrand);
@@ -242,7 +257,7 @@ export default function CheckoutForm({
     setError("");
     setExpressBusy(true);
     if (!idemKeyRef.current) idemKeyRef.current = makeIdempotencyKey("express");
-    const { ok, data, error: reqErr } = await fetchJson("/api/orders/express", {
+    const { ok, status, data, error: reqErr } = await fetchJson("/api/orders/express", {
       method: "POST",
       headers: { "Idempotency-Key": idemKeyRef.current },
       body: JSON.stringify({
@@ -261,6 +276,10 @@ export default function CheckoutForm({
     });
     if (!ok) {
       setExpressBusy(false);
+      if (status === 401) {
+        router.push("/login?next=/checkout&reason=checkout");
+        return;
+      }
       setShowFullForm(true);
       return setError(reqErr || "Express checkout could not complete.");
     }
@@ -283,7 +302,18 @@ export default function CheckoutForm({
     if (!PROVINCES.includes(form.province)) return setError("Please select your province first.");
     const locCheck = validateCityInProvince(form.city, form.province);
     if (!locCheck.ok) return setError(locCheck.error);
-    if (form.address.trim().length < 5) return setError("Please enter your complete delivery address (house #, street, block/area).");
+    setAddressTouched(true);
+    const addrCheck = validateStreetAddress(form.address, {
+      name: form.name,
+      email: form.email,
+      phone: form.phone,
+      accountName: user?.name || "",
+      accountEmail: user?.email || "",
+      accountPhone: user?.phone || "",
+      city: form.city,
+      province: form.province,
+    });
+    if (!addrCheck.ok) return setError(addrCheck.error);
     if (form.notes.trim().length < 2) return setError("Please enter a nearby landmark or delivery instructions in Order notes.");
 
     if (effectiveMethod === "BANK") {
@@ -305,7 +335,7 @@ export default function CheckoutForm({
 
     setLoading(true);
     if (!idemKeyRef.current) idemKeyRef.current = makeIdempotencyKey("order");
-    const { ok, data, error: reqErr } = await fetchJson("/api/orders", {
+    const { ok, status, data, error: reqErr } = await fetchJson("/api/orders", {
       method: "POST",
       headers: { "Idempotency-Key": idemKeyRef.current },
       body: JSON.stringify({
@@ -330,6 +360,10 @@ export default function CheckoutForm({
     });
     if (!ok) {
       setLoading(false);
+      if (status === 401) {
+        router.push("/login?next=/checkout&reason=checkout");
+        return;
+      }
       return setError(reqErr || "Something went wrong. Please try again.");
     }
     clear();
@@ -396,16 +430,6 @@ export default function CheckoutForm({
               </Link>
             </div>
           </section>
-        )}
-
-        {!user && (
-          <div className="demo-box">
-            Want <strong>1-Click Checkout</strong> on every order?{" "}
-            <Link href="/login?next=/checkout" className="link">
-              Log in or Sign up
-            </Link>{" "}
-            to save your {cardEnabled ? "card & delivery address" : "delivery address"} — or check out below as a guest.
-          </div>
         )}
 
         {showFullForm && (
@@ -527,11 +551,24 @@ export default function CheckoutForm({
                     className="input"
                     required
                     minLength={5}
+                    maxLength={300}
                     placeholder="House #, street, block / sector, mohalla / area"
                     value={form.address}
-                    onChange={set("address")}
+                    onChange={(e) => {
+                      setForm((f) => ({ ...f, address: e.target.value }));
+                      if (error) setError("");
+                    }}
+                    onBlur={() => setAddressTouched(true)}
                     autoComplete="street-address"
+                    aria-invalid={Boolean(addressCheck && !addressCheck.ok)}
                   />
+                  {addressCheck && !addressCheck.ok ? (
+                    <span className="hint" id="co-address-error" role="alert" style={{ color: "var(--danger)", marginTop: "0.2rem" }}>
+                      {addressCheck.error}
+                    </span>
+                  ) : (
+                    <span className="hint">Enter house #, street, and block/area (do not enter your name, email, or phone number).</span>
+                  )}
                 </div>
                 <div className="field full">
                   <label htmlFor="co-notes">Nearby landmark &amp; delivery notes *</label>

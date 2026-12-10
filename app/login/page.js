@@ -17,8 +17,10 @@ export default async function LoginPage({ searchParams }) {
   const rawNext = typeof params.next === "string" ? params.next : "";
   const next = rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "/";
   const justVerified = params.verified === "1";
+  const reason = typeof params.reason === "string" ? params.reason.trim().toLowerCase() : "";
+  const checkoutRequired = reason === "checkout" || next === "/checkout" || next.startsWith("/checkout?");
 
-  if (user) redirect(user.role === "ADMIN" ? "/admin" : next);
+  if (user) redirect(user.role === "ADMIN" && next === "/" ? "/admin" : next);
 
   const authPages = content?.authPages || {};
   const rawImg = authPages.loginImage || "/images/calligraphy_gold.jpg";
@@ -40,6 +42,7 @@ export default async function LoginPage({ searchParams }) {
           mode="login"
           next={next}
           justVerified={justVerified}
+          checkoutRequired={checkoutRequired}
           customEyebrow={authPages.loginEyebrow}
           customHeading={authPages.loginHeading}
         />

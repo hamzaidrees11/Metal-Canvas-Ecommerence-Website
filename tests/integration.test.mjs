@@ -199,7 +199,7 @@ describe("Integration 5: Auth, Checkout, Tracking, Custom Studio & Reviews Input
     assert.equal((await api("/api/custom-requests")).status, 401);
   });
 
-  it("rejects malformed order payloads (empty cart, bad phone, missing TID, invalid province)", async () => {
+  it("blocks unauthenticated POST /api/orders with HTTP 401 (account required before checkout)", async () => {
     const baseOrder = {
       name: "Test User",
       email: "test@example.com",
@@ -210,19 +210,7 @@ describe("Integration 5: Auth, Checkout, Tracking, Custom Studio & Reviews Input
       paymentMethod: "COD",
       items: [],
     };
-    assert.equal((await api("/api/orders", { method: "POST", body: JSON.stringify(baseOrder) })).status, 400);
-    assert.equal(
-      (await api("/api/orders", { method: "POST", body: JSON.stringify({ ...baseOrder, phone: "12345" }) })).status,
-      400
-    );
-    assert.equal(
-      (await api("/api/orders", { method: "POST", body: JSON.stringify({ ...baseOrder, province: "California" }) })).status,
-      400
-    );
-    assert.equal(
-      (await api("/api/orders", { method: "POST", body: JSON.stringify({ ...baseOrder, paymentMethod: "EASYPAISA", paymentRef: "" }) })).status,
-      400
-    );
+    assert.equal((await api("/api/orders", { method: "POST", body: JSON.stringify(baseOrder) })).status, 401);
   });
 
   it("validates Guest Order & Custom Request Tracking, Custom Studio, Reviews & Contact negative cases", async () => {

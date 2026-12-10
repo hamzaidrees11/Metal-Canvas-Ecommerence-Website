@@ -16,7 +16,8 @@ export default async function RegisterPage({ searchParams }) {
   const params = sp || {};
   const rawNext = typeof params.next === "string" ? params.next : "";
   const next = rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "/";
-  if (user) redirect(user.role === "ADMIN" ? "/admin" : next);
+  const checkoutRequired = next === "/checkout" || next.startsWith("/checkout?");
+  if (user) redirect(user.role === "ADMIN" && next === "/" ? "/admin" : next);
 
   const authPages = content?.authPages || {};
   const rawImg = authPages.registerImage || "/images/tree_of_life.jpg";
@@ -37,6 +38,7 @@ export default async function RegisterPage({ searchParams }) {
         <AuthForm
           mode="register"
           next={next}
+          checkoutRequired={checkoutRequired}
           customEyebrow={authPages.registerEyebrow}
           customHeading={authPages.registerHeading}
         />

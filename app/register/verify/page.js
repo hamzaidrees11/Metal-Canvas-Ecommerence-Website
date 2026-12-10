@@ -21,7 +21,7 @@ export default async function RegisterVerifyPage({ searchParams }) {
   const next = rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "/";
   const email = typeof params.email === "string" ? params.email.trim().toLowerCase() : "";
 
-  if (user) redirect(user.role === "ADMIN" ? "/admin" : next);
+  if (user) redirect(user.role === "ADMIN" && next === "/" ? "/admin" : next);
 
   const authPages = content?.authPages || {};
   const rawImg = authPages.registerImage || "/images/tree_of_life.jpg";
