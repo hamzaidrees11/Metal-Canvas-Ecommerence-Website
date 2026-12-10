@@ -741,7 +741,7 @@ export default function CustomRequestOnlinePanel({
           <input
             type="text"
             className="input"
-            style={{ flex: 1, minWidth: 220, height: 42 }}
+            style={{ flex: "1 1 180px", minWidth: 0, height: 42 }}
             placeholder="Write a message to our workshop team…"
             value={msgText}
             onChange={(e) => setMsgText(e.target.value)}

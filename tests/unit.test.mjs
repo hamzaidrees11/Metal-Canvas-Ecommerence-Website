@@ -3608,3 +3608,33 @@ describe("Unit 61: Official PDF File Attachments on Customer & Admin Emails (No 
     );
   });
 });
+
+describe("Unit 62: Fluid Responsive Viewport Containment (Mobile, Gmail WebView & Resized Displays)", () => {
+  it("prevents horizontal clipping on Admin shell, Custom Order panels, Receipt sheets, buttons, and emails", () => {
+    const read = (rel) => fs.readFileSync(path.resolve(process.cwd(), rel), "utf8");
+    const css = read("app/globals.css");
+    const adminClient = read("components/AdminCustomOrdersClient.js");
+    const customerPanel = read("components/CustomRequestOnlinePanel.js");
+    const emailSrc = read("lib/email.js");
+
+    assert.ok(
+      css.includes("grid-template-columns: 230px minmax(0, 1fr);") &&
+        css.includes("grid-template-columns: 300px minmax(0, 1fr);") &&
+        css.includes("Fluid Viewport Containment") &&
+        css.includes("overflow-wrap: anywhere;") &&
+        css.includes(".admin-side {\n    padding: 0.75rem;\n    min-width: 0;\n    width: 100%;\n    max-width: 100%;\n    overflow: hidden;\n  }"),
+      "globals.css must enforce minmax(0, 1fr) grids, contained .admin-side, and fluid wrapping across all viewports"
+    );
+    assert.ok(
+      !adminClient.includes("minWidth: 200") &&
+        !adminClient.includes("minWidth: 220") &&
+        !customerPanel.includes("minWidth: 220"),
+      "Admin and Customer custom panels must not use rigid inline minWidth values that overflow narrow displays"
+    );
+    assert.ok(
+      emailSrc.includes("width:100%;max-width:600px;box-sizing:border-box") &&
+        emailSrc.includes("word-break:break-all"),
+      "Email layout and PDF attachment card must scale cleanly inside narrow mobile Gmail screens"
+    );
+  });
+});

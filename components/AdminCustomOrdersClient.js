@@ -937,7 +937,7 @@ function CustomRequestCard({ req: initialReq }) {
                 <input
                   type="text"
                   className="input receipt-input"
-                  style={{ flex: 1, minWidth: 200 }}
+                  style={{ flex: "1 1 180px", minWidth: 0, width: "100%" }}
                   placeholder="Add new expense category (e.g. Powder Coating Vendor, Wood Top, Installation)…"
                   value={newSectionTitle}
                   onChange={(e) => setNewSectionTitle(e.target.value)}
@@ -1113,7 +1113,7 @@ function CustomRequestCard({ req: initialReq }) {
                 <input
                   type="text"
                   className="input"
-                  style={{ flex: 1, minWidth: 220, height: 40 }}
+                  style={{ flex: "1 1 180px", minWidth: 0, height: 40 }}
                   placeholder="Write an update or question to the customer (emailed automatically)…"
                   value={msgText}
                   onChange={(e) => setMsgText(e.target.value)}
