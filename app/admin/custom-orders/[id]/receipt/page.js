@@ -33,6 +33,9 @@ export default async function AdminCustomOrderReceiptPage({ params }) {
           <Link href="/admin/custom-orders" className="btn btn-ghost btn-sm">
             ← Back to custom orders
           </Link>
+          <a href={`/api/custom-requests/${req.id}/pdf`} className="btn btn-brass btn-sm">
+            Download PDF ↓
+          </a>
           {receipt && <PrintButton />}
         </div>
       </div>

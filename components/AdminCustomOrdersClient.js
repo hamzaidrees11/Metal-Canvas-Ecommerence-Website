@@ -363,11 +363,18 @@ function CustomRequestCard({ req: initialReq }) {
             <strong className="price">{liveQuoteNum > 0 ? formatPKR(liveQuoteNum) : "Not quoted yet"}</strong>
           </div>
           <div className="row-actions" style={{ flexWrap: "wrap" }}>
+            <a
+              href={`/api/custom-requests/${req.id}/pdf`}
+              className="btn btn-brass btn-sm"
+              id={`download-receipt-pdf-${req.id}`}
+            >
+              Download PDF ↓
+            </a>
             {hasSavedReceipt && (
               <Link
                 href={`/admin/custom-orders/${req.id}/receipt`}
                 target="_blank"
-                className="btn btn-brass btn-sm"
+                className="btn btn-ghost btn-sm"
                 id={`open-receipt-${req.id}`}
               >
                 Original Receipt ↗

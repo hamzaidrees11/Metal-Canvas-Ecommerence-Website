@@ -10,6 +10,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import zlib from "node:zlib";
 
 import {
   DEFAULT_STORE,
@@ -88,6 +89,13 @@ import {
 import { VERIFIED_REVIEW_ORDER_STATUSES, classifyReviewEligibility } from "../lib/reviews-core.js";
 import { resolveConfiguredAdmin, syncAdminAccount } from "../lib/admin-sync-core.js";
 import { CUSTOM_STAGE_STEPS, getCustomStageProgress } from "../lib/custom-stages.js";
+import { composeAdminNotesWithReceipt } from "../lib/custom-receipt.js";
+import {
+  customReceiptPdfFilename,
+  generateCustomReceiptPdf,
+  generateOrderInvoicePdf,
+  orderInvoicePdfFilename,
+} from "../lib/receipt-pdf.js";
 
 describe("Unit 1: Pricing, Currency & Shipping Module (lib/store.js)", () => {
   it("formats Pakistani Rupee amounts consistently", () => {
@@ -2541,9 +2549,12 @@ describe("Unit 48: Simplified Custom Order Form (Title, Description, Reference P
       apiSrc.includes("sanitizeCustomReferenceLink") && apiSrc.includes("composeCustomBrief"),
       "POST /api/custom-requests must validate referenceLink and compose brief safely"
     );
+    const pdfSrc = fs.readFileSync(path.resolve(process.cwd(), "lib/receipt-pdf.js"), "utf8");
     assert.ok(
-      adminSrc.includes("splitCustomBrief") && trackerSrc.includes("splitCustomBrief") && emailSrc.includes("splitCustomBrief"),
-      "Admin panel, Customer tracker, and Emails must render split description and clickable reference link"
+      adminSrc.includes("splitCustomBrief") &&
+        trackerSrc.includes("splitCustomBrief") &&
+        (emailSrc.includes("splitCustomBrief") || pdfSrc.includes("splitCustomBrief")),
+      "Admin panel, Customer tracker, and PDF email attachments must render split description and clickable reference link"
     );
   });
 });
@@ -3313,12 +3324,14 @@ describe("Unit 59: Customizable Custom Order Official Receipt Builder (Materials
         customerPanel.includes("window.print()"),
       "Both Admin receipt route and Customer portal must render & print the Official Metal Canvas Receipt"
     );
+    const pdfSrc = read("lib/receipt-pdf.js");
     assert.ok(
       patchApi.includes("sanitizeCustomReceipt") &&
         patchApi.includes("composeAdminNotesWithReceipt") &&
-        emailSrc.includes("ORIGINAL WORKSHOP RECEIPT") &&
+        pdfSrc.includes("ORIGINAL WORKSHOP RECEIPT") &&
+        emailSrc.includes("generateCustomReceiptPdf") &&
         emailSrc.includes("splitAdminNotesAndReceipt"),
-      "PATCH /api/custom-requests/[id] and sendCustomQuoteEmail must persist & email the itemized Original Receipt"
+      "PATCH /api/custom-requests/[id] and sendCustomQuoteEmail must persist & email the itemized Original Receipt as an official PDF attachment"
     );
   });
 });
@@ -3443,6 +3456,155 @@ describe("Unit 60: Custom Design Stage Pipeline, Admin 1-Click Approval & Easy C
         accountClient.includes("account-custom-mini-progress") &&
         formClient.includes("custom-confirm-code-box"),
       "Customer tracker, Account page, and Custom confirmation must provide clear stage progress and easy tracking"
+    );
+  });
+});
+
+function extractPdfText(pdfBuffer) {
+  const raw = pdfBuffer.toString("latin1");
+  const streams = [];
+  const marker = "stream\n";
+  let pos = 0;
+  while (true) {
+    const start = raw.indexOf(marker, pos);
+    if (start === -1) break;
+    const end = raw.indexOf("\nendstream", start + marker.length);
+    if (end === -1) break;
+    const compressed = pdfBuffer.subarray(start + marker.length, end);
+    try {
+      streams.push(zlib.inflateSync(compressed).toString("latin1"));
+    } catch {
+      streams.push(compressed.toString("latin1"));
+    }
+    pos = end + 10;
+  }
+  return streams
+    .join("\n")
+    .replace(/\\\(/g, "(")
+    .replace(/\\\)/g, ")")
+    .replace(/\\\\/g, "\\");
+}
+
+describe("Unit 61: Official PDF File Attachments on Customer & Admin Emails (No Open Details in Email Body)", () => {
+  it("generates valid A4 Custom Original Receipt PDFs and Store Order Invoice PDFs with full itemized details", () => {
+    const receipt = {
+      receiptNo: "MCR-261210-9988",
+      shippingCity: "Islamabad",
+      shippingCost: 1800,
+      discount: 300,
+      estimatedDays: "6-8 working days",
+      receiptNote: "1-year rust-proof powder-coat warranty.",
+      sections: [
+        {
+          id: "materials",
+          title: "Materials & Consumables",
+          items: [
+            { name: "MS Square Pipe 18-Gauge", unit: "ft", qty: 20, unitPrice: 250 },
+            { name: "Welding Rods & Cutting Disc", unit: "lot", qty: 1, unitPrice: 1200 },
+          ],
+        },
+        {
+          id: "machinery",
+          title: "Machinery, Electricity & Workshop Expenses",
+          items: [{ name: "Electricity & Welding Machine Usage", unit: "hrs", qty: 5, unitPrice: 400 }],
+        },
+        {
+          id: "services",
+          title: "Fabrication & Workshop Service Charges",
+          items: [{ name: "Fabrication & Finishing Labor", unit: "job", qty: 1, unitPrice: 3500 }],
+        },
+      ],
+    };
+
+    const customReq = {
+      requestNo: "CR-261210-9988",
+      name: "Bilal Ahmed",
+      phone: "03001234567",
+      email: "bilal@example.com",
+      city: "Islamabad",
+      itemType: "Custom Industrial Bookshelf",
+      description: "5-tier matte black steel and walnut bookshelf 72x36x12 inches.",
+      status: "QUOTED",
+      paymentStatus: "UNPAID",
+      quotedPrice: 13200,
+      adminNotes: composeAdminNotesWithReceipt("Powder-coat matte black confirmed.", receipt),
+      createdAt: "2026-12-10T10:00:00.000Z",
+    };
+
+    const customPdf = generateCustomReceiptPdf({ request: customReq, settings: DEFAULT_STORE });
+    assert.ok(Buffer.isBuffer(customPdf) && customPdf.length > 800, "Custom receipt PDF must be a valid non-empty Buffer");
+    assert.ok(customPdf.subarray(0, 8).toString("latin1").startsWith("%PDF-1.4"), "Must start with %PDF-1.4 header");
+    assert.ok(customPdf.subarray(customPdf.length - 12).toString("latin1").includes("%%EOF"), "Must end with %%EOF");
+    assert.equal(customReceiptPdfFilename(customReq), "MetalCanvas-Original-Receipt-CR-261210-9988.pdf");
+
+    const customPdfText = extractPdfText(customPdf);
+    assert.ok(
+      customPdfText.includes("ORIGINAL WORKSHOP RECEIPT") &&
+        customPdfText.includes("Bilal Ahmed") &&
+        customPdfText.includes("MS Square Pipe 18-Gauge") &&
+        customPdfText.includes("Electricity & Welding Machine Usage") &&
+        customPdfText.includes("Fabrication & Finishing Labor") &&
+        customPdfText.includes("Delivery / Shipping (Islamabad)") &&
+        customPdfText.includes("Rs 13,200") &&
+        customPdfText.includes("Stage 1: 60% Mandatory Advance"),
+      "Custom Original Receipt PDF must contain full itemized sections, city delivery cost, grand total, and 60/40 schedule"
+    );
+
+    const storeOrder = {
+      orderNo: "MC-261210-7766",
+      name: "Ayesha Khan",
+      phone: "03211234567",
+      email: "ayesha@example.com",
+      address: "House 12, Street 4, DHA Phase 5",
+      city: "Lahore",
+      province: "Punjab",
+      paymentMethod: "COD",
+      paymentStatus: "UNPAID",
+      status: "CONFIRMED",
+      subtotal: 9500,
+      discount: 500,
+      couponCode: "WELCOME",
+      shipping: 0,
+      total: 9000,
+      items: [{ name: "Geometric Floating Corner Shelf", variantLabel: "Matte Black", quantity: 2, price: 4750 }],
+      createdAt: "2026-12-10T11:00:00.000Z",
+    };
+
+    const orderPdf = generateOrderInvoicePdf({ order: storeOrder, settings: DEFAULT_STORE });
+    assert.ok(Buffer.isBuffer(orderPdf) && orderPdf.length > 800, "Order invoice PDF must be a valid non-empty Buffer");
+    assert.equal(orderInvoicePdfFilename(storeOrder), "MetalCanvas-Invoice-MC-261210-7766.pdf");
+
+    const orderPdfText = extractPdfText(orderPdf);
+    assert.ok(
+      orderPdfText.includes("ORIGINAL ORDER INVOICE") &&
+        orderPdfText.includes("Ayesha Khan") &&
+        orderPdfText.includes("Geometric Floating Corner Shelf") &&
+        orderPdfText.includes("Rs 9,000"),
+      "Store Order Invoice PDF must include customer, items, and grand total"
+    );
+  });
+
+  it("attaches official PDF files to BOTH Customer & Admin emails without dumping open receipt tables in email bodies", () => {
+    const read = (rel) => fs.readFileSync(path.resolve(process.cwd(), rel), "utf8");
+    const emailSrc = read("lib/email.js");
+    const pdfRoute = read("app/api/custom-requests/[id]/pdf/route.js");
+
+    assert.ok(
+      emailSrc.includes("attachments = []") &&
+        emailSrc.includes('contentType: "application/pdf"') &&
+        emailSrc.includes("generateCustomReceiptPdf") &&
+        emailSrc.includes("generateOrderInvoicePdf") &&
+        emailSrc.includes("Official PDF Document Attached") &&
+        emailSrc.includes("Admin Copy") &&
+        !emailSrc.includes("<table style=") &&
+        !emailSrc.includes("<ul>${itemLines}</ul>"),
+      "lib/email.js must attach full PDFs for both Customer and Admin with concise email bodies (no inline itemized tables/lists)"
+    );
+    assert.ok(
+      pdfRoute.includes("generateCustomReceiptPdf") &&
+        pdfRoute.includes('"Content-Type": "application/pdf"') &&
+        pdfRoute.includes("attachment; filename="),
+      "GET /api/custom-requests/[id]/pdf must stream the official PDF with secure access checks"
     );
   });
 });

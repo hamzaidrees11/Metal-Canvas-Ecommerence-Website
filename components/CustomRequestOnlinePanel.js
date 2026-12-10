@@ -599,8 +599,14 @@ export default function CustomRequestOnlinePanel({
               </h3>
             </div>
             <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-              <button type="button" className="btn btn-brass btn-sm" onClick={() => window.print()}>
-                Print / Save Receipt (PDF)
+              <a
+                href={`/api/custom-requests/${encodeURIComponent(req.requestNo)}/pdf${contact ? `?contact=${encodeURIComponent(contact)}` : ""}`}
+                className="btn btn-brass btn-sm"
+              >
+                Download PDF ↓
+              </a>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => window.print()}>
+                Print Receipt
               </button>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowReceipt((v) => !v)}>
                 {showReceipt ? "Hide Receipt ↑" : "View Full Receipt ↓"}
