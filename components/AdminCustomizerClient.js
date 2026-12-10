@@ -458,6 +458,9 @@ export default function AdminCustomizerClient({
                 value={content.announcement.text}
                 onChange={(e) => updateSection("announcement", "text", e.target.value)}
               />
+              <span className="hint">
+                Displays in a single line at the top and scrolls continuously from right to left across desktop &amp; mobile.
+              </span>
             </div>
           </div>
         </section>

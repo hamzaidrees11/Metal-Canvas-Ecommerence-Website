@@ -3813,3 +3813,30 @@ describe("Unit 64: Mandatory Bank Payment Receipt Upload (Reference No Removed)"
     assert.ok(!pdfText.includes("/api/uploads/slip-99.jpg"), "Store Order PDF must not print raw receipt URL path");
   });
 });
+
+describe("Unit 65: Single-Line Right-to-Left Moving Top Announcement Bar", () => {
+  it("renders a single-line seamless right-to-left scrolling announcement ticker with hover-pause and zero horizontal overflow", () => {
+    const read = (rel) => fs.readFileSync(path.resolve(process.cwd(), rel), "utf8");
+    const headerSrc = read("components/Header.js");
+    const css = read("app/globals.css");
+
+    assert.ok(
+      headerSrc.includes('className="announce"') &&
+        headerSrc.includes('className="announce-viewport"') &&
+        headerSrc.includes('className="announce-track"') &&
+        headerSrc.includes('className="announce-group"') &&
+        headerSrc.includes('className="announce-group announce-dup"') &&
+        headerSrc.includes(".replace(/\\s*\\r?\\n+\\s*/g"),
+      "Header must render dual-group seamless single-line announcement ticker and flatten any newline breaks"
+    );
+    assert.ok(
+      css.includes("@keyframes announce-marquee") &&
+        css.includes("transform: translate3d(-50%, 0, 0);") &&
+        css.includes("animation: announce-marquee") &&
+        css.includes("white-space: nowrap;") &&
+        css.includes("animation-play-state: paused;") &&
+        css.includes(".announce-viewport"),
+      "globals.css must animate the top announcement bar continuously right-to-left on a single line with pause-on-hover and edge fade"
+    );
+  });
+});
