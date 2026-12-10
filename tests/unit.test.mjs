@@ -2664,13 +2664,15 @@ describe("Unit 50: Top Header Layout (Top-Left Browse by Category + Home, Shop, 
       browseSrc.includes("MenuIcon") &&
         browseSrc.includes("Browse by Category") &&
         browseSrc.includes("createPortal") &&
+        browseSrc.includes('pathname === "/"') &&
+        browseSrc.includes("if (isHome) return null") &&
         browseSrc.includes('id="browse-category-drawer"') &&
         browseSrc.includes('id="cat-drawer-all-products"') &&
         !browseSrc.includes("Ready-Made (In Stock)") &&
         !browseSrc.includes("Custom Design Studio") &&
         !browseSrc.includes("Track Order") &&
         !browseSrc.includes("My Account"),
-      "BrowseCategoryMenu must show ONLY All Products plus active admin-added categories without extra menu clutter"
+      "BrowseCategoryMenu must hide on the Home page and show ONLY All Products plus active admin-added categories on inner pages"
     );
     assert.ok(
       adminCatSrc.includes('id="cat-reset-all"') && resetApiSrc.includes('"all-products"'),

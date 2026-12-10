@@ -8,8 +8,9 @@ import { CloseIcon, MenuIcon } from "./Icons";
 
 export default function BrowseCategoryMenu({ categories = [] }) {
   const pathname = usePathname();
+  const isHome = pathname === "/";
   const [openPath, setOpenPath] = useState(null);
-  const open = openPath === pathname;
+  const open = !isHome && openPath === pathname;
 
   function closeDrawer() {
     setOpenPath(null);
@@ -32,6 +33,8 @@ export default function BrowseCategoryMenu({ categories = [] }) {
       window.removeEventListener("keydown", onKey);
     };
   }, [open]);
+
+  if (isHome) return null;
 
   // Filter out any base "All Products" category so it never duplicates the primary All Products link
   const customCategories = (Array.isArray(categories) ? categories : []).filter(
