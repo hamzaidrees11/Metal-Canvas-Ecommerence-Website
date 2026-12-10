@@ -117,7 +117,17 @@ export default function HeroShowcase({ hero, storeName = "Metal Canvas" }) {
           {hero.subtitle && <p className="fade-up d2">{hero.subtitle}</p>}
           <div className="hero-actions fade-up d3">
             {hero.primaryCtaText && (
-              <Link href={hero.primaryCtaHref || "/shop?category=ready-made"} className="btn btn-brass" id="hero-shop">
+              <Link
+                href={
+                  !hero.primaryCtaHref ||
+                  hero.primaryCtaHref === "/shop?category=ready-made" ||
+                  hero.primaryCtaHref === "/shop?availability=ready-made"
+                    ? "/shop"
+                    : hero.primaryCtaHref
+                }
+                className="btn btn-brass"
+                id="hero-shop"
+              >
                 {hero.primaryCtaText} <ArrowIcon size={18} />
               </Link>
             )}

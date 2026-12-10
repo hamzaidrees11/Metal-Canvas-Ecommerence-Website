@@ -50,8 +50,8 @@ export default async function AboutPage() {
           <h2>{a.section2Title}</h2>
           <p>{a.section2Body}</p>
           <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", marginTop: "0.5rem" }}>
-            <Link href="/shop?category=ready-made" className="btn btn-sm">
-              Shop Ready Made
+            <Link href="/shop" className="btn btn-sm">
+              Shop All Products
             </Link>
             <Link href="/custom-design" className="btn btn-brass btn-sm">
               Open Custom Design Studio
