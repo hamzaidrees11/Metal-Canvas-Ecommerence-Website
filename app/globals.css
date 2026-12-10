@@ -5332,6 +5332,23 @@ p {
   background: var(--bg);
 }
 
+.products-browse-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  margin-bottom: 1rem;
+}
+
+.products-browse-bar .browse-cat-btn {
+  width: auto;
+  height: 38px;
+  padding: 0 0.95rem;
+}
+
+.products-browse-bar .browse-cat-label {
+  display: inline;
+}
+
 .nav a.active {
   color: var(--ink);
   font-weight: 600;

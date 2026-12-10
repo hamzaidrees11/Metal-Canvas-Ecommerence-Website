@@ -1,7 +1,9 @@
 import Link from "next/link";
-import { findShopCatalogWithFacets } from "@/lib/catalog";
+import { findShopCatalogWithFacets, getCategoryTree } from "@/lib/catalog";
+import { getStoreSettings } from "@/lib/settings";
 import { buildBreadcrumbLd, buildCollectionItemListLd, getCanonicalBase } from "@/lib/seo";
 import { buildShopUrl } from "@/lib/catalog-taxonomy";
+import BrowseCategoryMenu from "@/components/BrowseCategoryMenu";
 import ProductCard from "@/components/ProductCard";
 import ShopToolbar from "@/components/ShopToolbar";
 import JsonLd from "@/components/JsonLd";
@@ -48,8 +50,25 @@ export default async function ShopPage({ searchParams }) {
     limit: 12,
   };
 
-  const result = await findShopCatalogWithFacets(rawOpts);
+  const [result, settings] = await Promise.all([
+    findShopCatalogWithFacets(rawOpts),
+    getStoreSettings(),
+  ]);
   const { products, total, page, totalPages, filters } = result;
+  const browseCategories = settings.showBrowseCategories
+    ? ((await getCategoryTree())?.activeRoots || []).map((r) => ({
+        id: r.id,
+        name: r.name,
+        slug: r.slug,
+        totalProducts: r.totalProducts ?? 0,
+        children: (r.children || []).map((ch) => ({
+          id: ch.id,
+          name: ch.name,
+          slug: ch.slug,
+          count: ch._count?.products ?? 0,
+        })),
+      }))
+    : [];
 
   const isReadyOnly =
     filters.availability.length === 1 && filters.availability[0] === "ready-made";
@@ -109,6 +128,12 @@ export default async function ShopPage({ searchParams }) {
           filters={filters}
           count={total}
         />
+
+        {settings.showBrowseCategories && (
+          <div className="products-browse-bar">
+            <BrowseCategoryMenu categories={browseCategories} />
+          </div>
+        )}
 
         {products.length > 0 ? (
           <>

@@ -2121,8 +2121,8 @@ describe("Unit 41: 3-Layer Product Catalog, Dynamic Visibility, Multi-Facet Filt
       headerSrc.includes('"Home"') &&
         headerSrc.includes('"Shop"') &&
         headerSrc.includes('"Custom Design"') &&
-        headerSrc.includes("BrowseCategoryMenu"),
-      "Header must render Home, Shop, Custom Design tabs and top-left BrowseCategoryMenu"
+        !headerSrc.includes("BrowseCategoryMenu"),
+      "Header must render clean Home, Shop, Custom Design tabs without BrowseCategoryMenu"
     );
     assert.ok(cardSrc.includes("Ready to Ship") && cardSrc.includes("card-swatches"), "ProductCard must render Ready to Ship badge & color swatches");
     assert.ok(pdpSrc.includes("Ready-Made (In Stock)") && pdpSrc.includes("Made-to-Order"), "PDP variant selector must distinguish Ready-Made vs Made-to-Order");
@@ -2281,18 +2281,18 @@ describe("Unit 45: Ultra-Simple 3-View Navigation (All Products, Ready-Made, Cus
       headerSrc.includes('"Home"') &&
         headerSrc.includes('"Shop"') &&
         headerSrc.includes('"Custom Design"') &&
-        headerSrc.includes("BrowseCategoryMenu") &&
+        !headerSrc.includes("BrowseCategoryMenu") &&
         !headerSrc.includes("Shop by Category"),
-      "Header must expose Home, Shop, Custom Design tabs and top-left BrowseCategoryMenu"
+      "Header must expose clean Home, Shop, Custom Design tabs without inline category menus"
     );
     assert.ok(!footerSrc.includes("getCategoryTree"), "Footer must use simple 3-link Shop navigation without nested categories");
     assert.ok(
       !shopSrc.includes("ShopFilterSidebar") &&
-        !shopSrc.includes("getCategoryTree") &&
         shopSrc.includes("All Products") &&
+        shopSrc.includes("settings.showBrowseCategories") &&
         !shopSrc.includes("filter-ready-made") &&
         !shopSrc.includes("filter-custom-order"),
-      "Shop page must show clean All Products catalog without duplicate Ready-Made / Custom Order buttons or filter sidebar"
+      "Shop page must show clean All Products catalog with Browse by Category hidden unless enabled in Admin"
     );
     assert.ok(
       toolbarSrc.includes('id="shop-search"') &&
@@ -2626,18 +2626,19 @@ describe("Unit 49: Multi-Engine Exact-Brand SEO (Bing, Edge, DuckDuckGo, Yahoo, 
   });
 });
 
-describe("Unit 50: Top Header Layout (Top-Left Browse by Category + Home, Shop, Custom Design, Login, Register, Wishlist, Cart)", () => {
-  it("renders top-left 3-lines Browse by Category drawer, Home/Shop/Custom Design tabs, Login/Register, Wishlist, and Cart across desktop and mobile", () => {
+describe("Unit 50: Clean Top Header + Admin-Togglable Browse by Category Before Products", () => {
+  it("keeps Browse by Category out of Header across all pages and renders it left-side before products ONLY when enabled in Admin Categories", () => {
     const headerSrc = fs.readFileSync(path.resolve(process.cwd(), "components/Header.js"), "utf8");
     const navSrc = fs.readFileSync(path.resolve(process.cwd(), "components/HeaderNav.js"), "utf8");
     const actionsSrc = fs.readFileSync(path.resolve(process.cwd(), "components/HeaderActions.js"), "utf8");
     const browseSrc = fs.readFileSync(path.resolve(process.cwd(), "components/BrowseCategoryMenu.js"), "utf8");
+    const shopSrc = fs.readFileSync(path.resolve(process.cwd(), "app/shop/page.js"), "utf8");
+    const homeCatalogSrc = fs.readFileSync(path.resolve(process.cwd(), "components/HomeCatalogSection.js"), "utf8");
+    const settingsSrc = fs.readFileSync(path.resolve(process.cwd(), "lib/settings.js"), "utf8");
     const cssSrc = fs.readFileSync(path.resolve(process.cwd(), "app/globals.css"), "utf8");
 
-    // BrandLogo sits on the far top-left with the 3-lines Browse by Category button right beside it
-    const browseIdx = headerSrc.indexOf("<BrowseCategoryMenu");
-    const logoIdx = headerSrc.indexOf('id="nav-logo"');
-    assert.ok(logoIdx > 0 && browseIdx > logoIdx, "BrandLogo must stay on the far top-left with Browse by Category beside it");
+    // Header has BrandLogo on far top-left with ZERO Browse by Category button on any page
+    assert.ok(headerSrc.includes('id="nav-logo"') && !headerSrc.includes("BrowseCategoryMenu"), "Header must not render BrowseCategoryMenu on home or internal pages");
 
     // Primary tabs: Home, Shop, Custom Design
     assert.ok(
@@ -2657,22 +2658,35 @@ describe("Unit 50: Top Header Layout (Top-Left Browse by Category + Home, Shop, 
       "HeaderActions must show Login, Register, Wishlist, and Cart without a duplicate right-side hamburger icon"
     );
 
-    // Browse by Category drawer uses 3-lines MenuIcon, portal overlay, and stays minimal: ONLY All Products + active admin categories
+    // Browse by Category is OFF by default in settings, toggleable in Admin Categories, and renders left-side before products when enabled
     const adminCatSrc = fs.readFileSync(path.resolve(process.cwd(), "components/AdminCategoriesClient.js"), "utf8");
     const resetApiSrc = fs.readFileSync(path.resolve(process.cwd(), "app/api/categories/reset/route.js"), "utf8");
+    assert.ok(
+      settingsSrc.includes('"showBrowseCategories"') && settingsSrc.includes('map.showBrowseCategories === "true"'),
+      "lib/settings.js must default showBrowseCategories to false (OFF) until admin enables it"
+    );
+    assert.ok(
+      adminCatSrc.includes('id="cat-toggle-browse-btn"') && adminCatSrc.includes("showBrowseCategories"),
+      "Admin Categories must expose a 1-click Enable/Hide Browse by Category toggle"
+    );
+    assert.ok(
+      shopSrc.includes("settings.showBrowseCategories") &&
+        shopSrc.includes("products-browse-bar") &&
+        homeCatalogSrc.includes("showBrowseCategories") &&
+        homeCatalogSrc.includes("products-browse-bar"),
+      "Browse by Category must render on the left side right before products start when enabled"
+    );
     assert.ok(
       browseSrc.includes("MenuIcon") &&
         browseSrc.includes("Browse by Category") &&
         browseSrc.includes("createPortal") &&
-        browseSrc.includes('pathname === "/"') &&
-        browseSrc.includes("if (isHome) return null") &&
         browseSrc.includes('id="browse-category-drawer"') &&
         browseSrc.includes('id="cat-drawer-all-products"') &&
         !browseSrc.includes("Ready-Made (In Stock)") &&
         !browseSrc.includes("Custom Design Studio") &&
         !browseSrc.includes("Track Order") &&
         !browseSrc.includes("My Account"),
-      "BrowseCategoryMenu must hide on the Home page and show ONLY All Products plus active admin-added categories on inner pages"
+      "BrowseCategoryMenu must show ONLY All Products plus active admin-added categories without extra menu clutter"
     );
     assert.ok(
       adminCatSrc.includes('id="cat-reset-all"') && resetApiSrc.includes('"all-products"'),
@@ -2685,8 +2699,8 @@ describe("Unit 50: Top Header Layout (Top-Left Browse by Category + Home, Shop, 
       "HeaderNav must render a sleek mobile top tabs strip for Home, Shop, Custom Design, Login, and Register"
     );
     assert.ok(
-      cssSrc.includes(".browse-cat-btn") && cssSrc.includes(".cat-drawer-panel") && cssSrc.includes(".mobile-top-tabs"),
-      "globals.css must style the top-left Browse by Category button, left drawer, and mobile top tabs"
+      cssSrc.includes(".products-browse-bar") && cssSrc.includes(".cat-drawer-panel") && cssSrc.includes(".mobile-top-tabs"),
+      "globals.css must style the left products-browse-bar, left drawer, and mobile top tabs"
     );
   });
 });

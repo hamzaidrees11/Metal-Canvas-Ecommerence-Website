@@ -2,36 +2,20 @@ import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth";
 import { getStoreSettings } from "@/lib/settings";
 import { getSiteContent } from "@/lib/site-content";
-import { getCategoryTree } from "@/lib/catalog";
 import BrandLogo from "./BrandLogo";
-import BrowseCategoryMenu from "./BrowseCategoryMenu";
 import HeaderNav from "./HeaderNav";
 import HeaderActions from "./HeaderActions";
 
 export default async function Header() {
-  const [user, settings, content, categoryTree] = await Promise.all([
+  const [user, settings, content] = await Promise.all([
     getCurrentUser(),
     getStoreSettings(),
     getSiteContent(),
-    getCategoryTree(),
   ]);
 
   const safeUser = user
     ? { id: user.id, name: user.name, email: user.email, role: user.role }
     : null;
-
-  const activeCategories = (categoryTree?.activeRoots || []).map((r) => ({
-    id: r.id,
-    name: r.name,
-    slug: r.slug,
-    totalProducts: r.totalProducts ?? 0,
-    children: (r.children || []).map((ch) => ({
-      id: ch.id,
-      name: ch.name,
-      slug: ch.slug,
-      count: ch._count?.products ?? 0,
-    })),
-  }));
 
   const primaryNav = [
     { href: "/", label: "Home" },
@@ -50,7 +34,6 @@ export default async function Header() {
             <Link href="/" className="logo" id="nav-logo" aria-label={`${settings.storeName} home`}>
               <BrandLogo brand={content.brand} storeName={settings.storeName} />
             </Link>
-            <BrowseCategoryMenu categories={activeCategories} />
           </div>
           <HeaderNav items={primaryNav} />
           <HeaderActions user={safeUser} />

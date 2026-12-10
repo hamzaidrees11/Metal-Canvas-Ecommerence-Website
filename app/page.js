@@ -1,4 +1,4 @@
-import { findHomeCatalog } from "@/lib/catalog";
+import { findHomeCatalog, getCategoryTree } from "@/lib/catalog";
 import { getStoreSettings } from "@/lib/settings";
 import { getSiteContent } from "@/lib/site-content";
 import { buildHomeWebPageLd, getCanonicalBase } from "@/lib/seo";
@@ -48,6 +48,20 @@ export default async function HomePage() {
     getStoreSettings(),
     getSiteContent(),
   ]);
+  const browseCategories = settings.showBrowseCategories
+    ? ((await getCategoryTree())?.activeRoots || []).map((r) => ({
+        id: r.id,
+        name: r.name,
+        slug: r.slug,
+        totalProducts: r.totalProducts ?? 0,
+        children: (r.children || []).map((ch) => ({
+          id: ch.id,
+          name: ch.name,
+          slug: ch.slug,
+          count: ch._count?.products ?? 0,
+        })),
+      }))
+    : [];
 
   const base = getCanonicalBase(process.env);
   const homeWebPageLd = buildHomeWebPageLd({ settings, content, baseUrl: base });
@@ -85,6 +99,8 @@ export default async function HomePage() {
           subCategories={[]}
           products={serializableProducts}
           noTopPadding={false}
+          showBrowseCategories={Boolean(settings.showBrowseCategories)}
+          browseCategories={browseCategories}
         />
       )}
     </>

@@ -5,11 +5,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { fetchJson } from "@/lib/fetch-safe";
 
-export default function AdminCategoriesClient({ initialCategories }) {
+export default function AdminCategoriesClient({ initialCategories, initialShowBrowseCategories = false }) {
   const router = useRouter();
   const formRef = useRef(null);
   const nameInputRef = useRef(null);
   const [categories, setCategories] = useState(initialCategories);
+  const [showBrowse, setShowBrowse] = useState(Boolean(initialShowBrowseCategories));
+  const [toggleBusy, setToggleBusy] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({ name: "", parentId: "", sortOrder: "0", description: "", image: "" });
   const [uploading, setUploading] = useState(false);
@@ -229,10 +231,66 @@ export default function AdminCategoriesClient({ initialCategories }) {
 
   const hasNonBaseCategories = categories.some((c) => c.slug !== "all-products");
 
+  async function toggleBrowseCategories() {
+    if (toggleBusy) return;
+    const nextVal = !showBrowse;
+    setToggleBusy(true);
+    setError("");
+    setStatusMsg("");
+    const { ok, error: reqErr } = await fetchJson("/api/settings", {
+      method: "PUT",
+      body: JSON.stringify({ showBrowseCategories: nextVal }),
+    });
+    setToggleBusy(false);
+    if (!ok) return setError(reqErr || "Could not update Browse by Category setting.");
+    setShowBrowse(nextVal);
+    setStatusMsg(
+      nextVal
+        ? "✓ Browse by Category is now ENABLED — it appears on the left side right before your products start."
+        : "✓ Browse by Category is now HIDDEN across the entire website."
+    );
+    router.refresh();
+  }
+
   const visibleRows = showEmpty || usedRows.length === 0 ? orderedRows : orderedRows.filter((r) => (r._count?.products || 0) > 0);
 
   return (
     <div style={{ display: "grid", gap: "1.5rem" }}>
+      <div
+        className="panel"
+        id="cat-browse-toggle-card"
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: "1rem",
+          flexWrap: "wrap",
+          borderColor: showBrowse ? "var(--brass)" : undefined,
+        }}
+      >
+        <div style={{ display: "grid", gap: "0.25rem", maxWidth: 620 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+            <strong style={{ fontSize: "1.02rem" }}>Storefront “Browse by Category” Button</strong>
+            <span className={`badge ${showBrowse ? "badge-PAID" : "badge-PENDING"}`}>
+              {showBrowse ? "ENABLED (VISIBLE)" : "HIDDEN (OFF)"}
+            </span>
+          </div>
+          <p className="muted" style={{ margin: 0, fontSize: "0.86rem" }}>
+            Keep this OFF while your catalog is small. Whenever you have more products &amp; categories, turn it ON and
+            the <strong>☰ Browse by Category</strong> button will appear on the left side right before products start
+            on your Shop &amp; Home product sections.
+          </p>
+        </div>
+        <button
+          type="button"
+          className={`btn btn-sm ${showBrowse ? "btn-ghost" : "btn-brass"}`}
+          id="cat-toggle-browse-btn"
+          disabled={toggleBusy}
+          onClick={toggleBrowseCategories}
+        >
+          {toggleBusy ? "Updating…" : showBrowse ? "Hide Browse by Category" : "Enable Browse by Category"}
+        </button>
+      </div>
       <form
         ref={formRef}
         className="panel"

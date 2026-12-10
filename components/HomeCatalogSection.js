@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import ProductCard from "./ProductCard";
+import BrowseCategoryMenu from "./BrowseCategoryMenu";
 
 export default function HomeCatalogSection({
   eyebrow = "Featured Pieces",
@@ -10,6 +11,8 @@ export default function HomeCatalogSection({
   subCategories = [],
   products = [],
   noTopPadding = true,
+  showBrowseCategories = false,
+  browseCategories = [],
 }) {
   const [activeSlug, setActiveSlug] = useState("");
 
@@ -67,6 +70,12 @@ export default function HomeCatalogSection({
                 {c.name} <span>{c.count}</span>
               </button>
             ))}
+          </div>
+        )}
+
+        {showBrowseCategories && (
+          <div className="products-browse-bar">
+            <BrowseCategoryMenu categories={browseCategories} />
           </div>
         )}
 
