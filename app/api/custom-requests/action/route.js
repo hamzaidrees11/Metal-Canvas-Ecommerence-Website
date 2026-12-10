@@ -38,10 +38,17 @@ async function saveCardIfRequested(user, validatedNewCard) {
     .catch(() => null);
 }
 
-async function authorizeCustomMilestone({ body, user, cr, amountPkr, stageLabel, entityType }) {
+async function authorizeCustomMilestone({ body, user, cr, amountPkr, stageLabel, entityType, settings }) {
   const paymentMethod = String(body.paymentMethod || "").toUpperCase();
+  const cardEnabled = Boolean(settings?.cardPaymentEnabled);
   if (!["CARD", "BANK"].includes(paymentMethod)) {
-    return { error: "Choose Card or Bank Transfer to pay online.", status: 400 };
+    return {
+      error: cardEnabled ? "Choose Card or Bank Transfer to pay online." : "Please pay via Bank Transfer.",
+      status: 400,
+    };
+  }
+  if (paymentMethod === "CARD" && !cardEnabled) {
+    return { error: "Credit / Debit Card payments are currently disabled. Please pay via Bank Transfer.", status: 400 };
   }
 
   let paymentRef = String(body.paymentRef || "").trim();
@@ -205,6 +212,7 @@ export async function POST(request) {
       amountPkr: advanceAmount,
       stageLabel: "60% Mandatory Advance",
       entityType: "custom_advance",
+      settings,
     });
     if (auth.error) return fail(auth.error, auth.status);
 
@@ -285,6 +293,7 @@ export async function POST(request) {
       amountPkr: balanceAmount,
       stageLabel: "40% Final Balance",
       entityType: "custom_balance",
+      settings,
     });
     if (auth.error) return fail(auth.error, auth.status);
 

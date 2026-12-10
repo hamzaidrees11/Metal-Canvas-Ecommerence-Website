@@ -31,7 +31,8 @@ export default function CheckoutForm({
   const { items, ready, subtotal, clear, syncWithServer, productOptions, updateOption } = useCart();
   const router = useRouter();
   const paymentMethods = buildPaymentMethods(settings);
-  const cardGatewayLive = Boolean(paymentGateway?.live);
+  const cardEnabled = Boolean(settings?.cardPaymentEnabled);
+  const cardGatewayLive = Boolean(cardEnabled && paymentGateway?.live);
 
   const defaultCard = savedCards.find((c) => c.isDefault) || savedCards[0] || null;
   const hasCompleteAddress = Boolean(user?.address && user?.city && user?.province && isValidPakPhone(user?.phone));
@@ -95,7 +96,16 @@ export default function CheckoutForm({
 
   const { codAllowed, advanceOnlyItems } = evaluateCartCodEligibility(items);
   const availablePaymentMethods = codAllowed ? paymentMethods : paymentMethods.filter((m) => m.id !== "COD");
-  const effectiveMethod = !codAllowed && method === "COD" ? (cardGatewayLive ? "CARD" : "BANK") : method;
+  const effectiveMethod =
+    !codAllowed && method === "COD"
+      ? cardGatewayLive
+        ? "CARD"
+        : "BANK"
+      : !cardEnabled && method === "CARD"
+      ? codAllowed
+        ? "COD"
+        : "BANK"
+      : method;
 
   useEffect(() => {
     idemKeyRef.current = makeIdempotencyKey("order");
@@ -394,7 +404,7 @@ export default function CheckoutForm({
             <Link href="/login?next=/checkout" className="link">
               Log in or Sign up
             </Link>{" "}
-            to save your card &amp; delivery address — or check out below as a guest.
+            to save your {cardEnabled ? "card & delivery address" : "delivery address"} — or check out below as a guest.
           </div>
         )}
 
@@ -424,8 +434,8 @@ export default function CheckoutForm({
                   />
                 </div>
                 <div className="field">
-                  <label htmlFor="co-email">Email (for order receipt &amp; tracking) *</label>
-                  <input id="co-email" className="input" type="email" required value={form.email} onChange={set("email")} autoComplete="email" />
+                  <label htmlFor="co-email">Email address *</label>
+                  <input id="co-email" className="input" type="email" required placeholder="For order receipt & tracking" value={form.email} onChange={set("email")} autoComplete="email" />
                 </div>
                 <div className="field">
                   <label htmlFor="co-province">Province *</label>
@@ -544,7 +554,14 @@ export default function CheckoutForm({
                 <div className="demo-box" id="cod-advance-only-notice" style={{ marginBottom: "0.9rem", fontSize: "0.88rem" }}>
                   <strong>Advance Payment Required:</strong> Cash on Delivery (COD) is not enabled for{" "}
                   <strong>{advanceOnlyItems.join(", ")}</strong>. Please complete advance payment via{" "}
-                  <strong>Credit / Debit Card</strong> or <strong>Bank Transfer</strong> to process your order.
+                  {cardEnabled ? (
+                    <>
+                      <strong>Credit / Debit Card</strong> or <strong>Bank Transfer</strong>
+                    </>
+                  ) : (
+                    <strong>Bank Transfer</strong>
+                  )}{" "}
+                  to process your order.
                 </div>
               )}
               <div className="pay-options" role="radiogroup">

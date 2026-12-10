@@ -136,11 +136,12 @@ export default async function ProductPage({ params }) {
         reviewCount={reviewCount}
         freeShippingThreshold={settings.freeShippingThreshold}
         shippingFee={settings.shippingFee}
+        cardPaymentEnabled={Boolean(settings.cardPaymentEnabled)}
         expressProfile={
           user
             ? {
                 loggedIn: true,
-                ready: Boolean(hasAddress && defaultCard),
+                ready: Boolean(settings.cardPaymentEnabled && hasAddress && defaultCard),
                 name: user.name,
                 email: user.email,
                 phone: user.phone || "",
@@ -148,8 +149,8 @@ export default async function ProductPage({ params }) {
                 city: user.city || "",
                 province: user.province || "Punjab",
                 postalCode: user.postalCode || "",
-                defaultCard,
-                savedCards,
+                defaultCard: settings.cardPaymentEnabled ? defaultCard : null,
+                savedCards: settings.cardPaymentEnabled ? savedCards : [],
               }
             : null
         }

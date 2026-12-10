@@ -2749,3 +2749,35 @@ describe("Unit 51: Explicit Add to Cart & Add to Wishlist Actions on Every Produ
     );
   });
 });
+
+describe("Unit 52: Admin ON/OFF Toggle for Credit / Debit Card Payment Option", () => {
+  it("hides Credit / Debit Card cleanly across payment methods, checkout, custom quotes, footer, and APIs when disabled", () => {
+    const offMethods = buildPaymentMethods({ bankNote: "Meezan IBAN", cardPaymentEnabled: false });
+    assert.deepEqual(offMethods.map((m) => m.id), ["COD", "BANK"]);
+
+    const onMethods = buildPaymentMethods({ bankNote: "Meezan IBAN", cardPaymentEnabled: true });
+    assert.deepEqual(onMethods.map((m) => m.id), ["CARD", "COD", "BANK"]);
+
+    const settingsSrc = fs.readFileSync(path.resolve(process.cwd(), "lib/settings.js"), "utf8");
+    const adminSettingsSrc = fs.readFileSync(path.resolve(process.cwd(), "components/AdminSettingsForm.js"), "utf8");
+    const checkoutSrc = fs.readFileSync(path.resolve(process.cwd(), "app/checkout/CheckoutForm.js"), "utf8");
+    const customPanelSrc = fs.readFileSync(path.resolve(process.cwd(), "components/CustomRequestOnlinePanel.js"), "utf8");
+    const customActionSrc = fs.readFileSync(path.resolve(process.cwd(), "app/api/custom-requests/action/route.js"), "utf8");
+    const expressApiSrc = fs.readFileSync(path.resolve(process.cwd(), "app/api/orders/express/route.js"), "utf8");
+    const footerSrc = fs.readFileSync(path.resolve(process.cwd(), "components/Footer.js"), "utf8");
+
+    assert.ok(
+      settingsSrc.includes('"cardPaymentEnabled"') && settingsSrc.includes('map.cardPaymentEnabled === "true"'),
+      "lib/settings.js must default cardPaymentEnabled to false (OFF) until admin enables it"
+    );
+    assert.ok(
+      adminSettingsSrc.includes('id="st-toggle-card-btn"') && adminSettingsSrc.includes("toggleCardPayments"),
+      "AdminSettingsForm must expose a 1-click Enable/Disable Card Option toggle"
+    );
+    assert.ok(checkoutSrc.includes("settings?.cardPaymentEnabled"), "CheckoutForm must respect cardPaymentEnabled");
+    assert.ok(customPanelSrc.includes("settings?.cardPaymentEnabled"), "CustomRequestOnlinePanel must hide Card tab when disabled");
+    assert.ok(customActionSrc.includes("!cardEnabled"), "Custom payment API must reject Card when disabled");
+    assert.ok(expressApiSrc.includes("!settings.cardPaymentEnabled"), "Express API must reject Card when disabled");
+    assert.ok(footerSrc.includes("settings.cardPaymentEnabled"), "Footer must hide Credit / Debit Card pill when disabled");
+  });
+});

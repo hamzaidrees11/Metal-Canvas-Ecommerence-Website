@@ -45,7 +45,11 @@ export default async function CheckoutPage() {
       <header className="page-head">
         <span className="eyebrow">Secure Checkout</span>
         <h1 style={{ marginTop: "0.5rem" }}>Checkout</h1>
-        <p className="lead">Delivery anywhere in Pakistan. Pay securely with Credit / Debit Card, Cash on Delivery, or Bank Transfer.</p>
+        <p className="lead">
+          {settings.cardPaymentEnabled
+            ? "Delivery anywhere in Pakistan. Pay securely with Credit / Debit Card, Cash on Delivery, or Bank Transfer."
+            : "Delivery anywhere in Pakistan. Pay securely with Cash on Delivery or Bank Transfer."}
+        </p>
       </header>
       <CheckoutForm
         user={

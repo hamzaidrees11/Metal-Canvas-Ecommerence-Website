@@ -38,6 +38,9 @@ export async function POST(request) {
   }
 
   const paymentMethod = body.paymentMethod === "COD" ? "COD" : "CARD";
+  if (paymentMethod === "CARD" && !settings.cardPaymentEnabled) {
+    return fail("Credit / Debit Card payments are currently disabled.", 400);
+  }
   const chosenCardId = body.savedCardId || defaultCard?.id || null;
 
   if (paymentMethod === "CARD" && !chosenCardId) {

@@ -36,8 +36,10 @@ export default function CustomRequestOnlinePanel({
   const router = useRouter();
   const [req, setReq] = useState(initialRequest);
   const defaultCard = savedCards.find((c) => c.isDefault) || savedCards[0] || null;
+  const cardEnabled = Boolean(settings?.cardPaymentEnabled);
 
   const [payMethod, setPayMethod] = useState("BANK");
+  const activePayMethod = !cardEnabled && payMethod === "CARD" ? "BANK" : payMethod;
   const [selectedCardId, setSelectedCardId] = useState(defaultCard ? String(defaultCard.id) : "new");
   const [newCard, setNewCard] = useState({ holderName: req.name || "", number: "", expMonth: "", expYear: "", cvv: "" });
   const [saveCard, setSaveCard] = useState(Boolean(loggedIn));
@@ -80,15 +82,15 @@ export default function CustomRequestOnlinePanel({
     setPayErr("");
     setPaySuccess("");
 
-    const useSaved = payMethod === "CARD" && selectedCardId !== "new";
-    if (payMethod === "CARD" && !useSaved) {
+    const useSaved = activePayMethod === "CARD" && selectedCardId !== "new";
+    if (activePayMethod === "CARD" && !useSaved) {
       const cardCheck = validateCardInput(newCard);
       if (!cardCheck.valid) {
         setPayErr(cardCheck.error);
         return;
       }
     }
-    if (payMethod === "BANK") {
+    if (activePayMethod === "BANK") {
       const bankCheck = validateBankTransferInput({ senderBank, senderName, paymentRef }, { requireSenderDetails: true });
       if (!bankCheck.ok) {
         setPayErr(bankCheck.error);
@@ -105,13 +107,13 @@ export default function CustomRequestOnlinePanel({
           action,
           requestNo: req.requestNo,
           contact,
-          paymentMethod: payMethod,
+          paymentMethod: activePayMethod,
           paymentRef,
-          senderBank: payMethod === "BANK" ? senderBank : "",
-          senderName: payMethod === "BANK" ? senderName : "",
+          senderBank: activePayMethod === "BANK" ? senderBank : "",
+          senderName: activePayMethod === "BANK" ? senderName : "",
           savedCardId: useSaved ? Number(selectedCardId) : null,
-          card: payMethod === "CARD" && !useSaved ? newCard : null,
-          saveCard: Boolean(loggedIn && payMethod === "CARD" && !useSaved && saveCard),
+          card: activePayMethod === "CARD" && !useSaved ? newCard : null,
+          saveCard: Boolean(loggedIn && activePayMethod === "CARD" && !useSaved && saveCard),
         }),
       });
       if (!ok) {
@@ -458,23 +460,25 @@ export default function CustomRequestOnlinePanel({
             </p>
           </div>
 
-          <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-            {[
-              { id: "BANK", label: "Bank Transfer" },
-              { id: "CARD", label: defaultCard ? "⚡ Credit / Debit Card" : "Credit / Debit Card" },
-            ].map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                className={`btn btn-sm ${payMethod === m.id ? "btn-brass" : "btn-ghost"}`}
-                onClick={() => setPayMethod(m.id)}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
+          {cardEnabled && (
+            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+              {[
+                { id: "BANK", label: "Bank Transfer" },
+                { id: "CARD", label: defaultCard ? "⚡ Credit / Debit Card" : "Credit / Debit Card" },
+              ].map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  className={`btn btn-sm ${activePayMethod === m.id ? "btn-brass" : "btn-ghost"}`}
+                  onClick={() => setPayMethod(m.id)}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          )}
 
-          {payMethod === "CARD" && (
+          {cardEnabled && activePayMethod === "CARD" && (
             <div style={{ display: "grid", gap: "0.65rem" }}>
               {savedCards.length > 0 && (
                 <div style={{ display: "grid", gap: "0.4rem" }}>
@@ -545,7 +549,7 @@ export default function CustomRequestOnlinePanel({
             </div>
           )}
 
-          {payMethod === "BANK" && (() => {
+          {activePayMethod === "BANK" && (() => {
             const bankNoteText = settings.bankNote || "Send via Bank Transfer and enter your details below.";
             const bankAccountOnly = extractBankAccountNumber(bankNoteText);
             async function copyCustomBankAccount() {

@@ -84,7 +84,7 @@ export default async function Footer() {
             © {new Date().getFullYear()} {settings.storeName}. {content.footer.copyrightNote}
           </span>
           <div className="pay-pills" aria-label="Payment methods">
-            <span>Credit / Debit Card</span>
+            {settings.cardPaymentEnabled && <span>Credit / Debit Card</span>}
             <span>Cash on Delivery</span>
             <span>Bank Transfer</span>
           </div>

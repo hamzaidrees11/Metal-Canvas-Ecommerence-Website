@@ -22,6 +22,7 @@ export default function AdminSettingsForm({ initial, smtpStatus, paymentGateway,
   // Instant IndexNow (Bing / DuckDuckGo / Yahoo / Yandex) submit state
   const [indexBusy, setIndexBusy] = useState(false);
   const [indexResult, setIndexResult] = useState(null);
+  const [cardToggleBusy, setCardToggleBusy] = useState(false);
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
@@ -123,6 +124,33 @@ export default function AdminSettingsForm({ initial, smtpStatus, paymentGateway,
     }
   }
 
+  async function toggleCardPayments() {
+    if (cardToggleBusy) return;
+    const nextVal = !Boolean(form.cardPaymentEnabled);
+    setCardToggleBusy(true);
+    setError("");
+    setSaved(false);
+    try {
+      const res = await fetch("/api/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cardPaymentEnabled: nextVal }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Could not update Card payment setting.");
+      } else {
+        setForm((f) => ({ ...f, cardPaymentEnabled: Boolean(data.settings?.cardPaymentEnabled) }));
+        setSaved(true);
+        router.refresh();
+      }
+    } catch {
+      setError("Network error while updating Card payment setting.");
+    } finally {
+      setCardToggleBusy(false);
+    }
+  }
+
   return (
     <div style={{ display: "grid", gap: "1.5rem", maxWidth: 860 }}>
       <form className="panel" onSubmit={submit} style={{ display: "grid", gap: "1.25rem" }}>
@@ -159,6 +187,43 @@ export default function AdminSettingsForm({ initial, smtpStatus, paymentGateway,
         </div>
 
         <h2 style={{ fontSize: "1.25rem", margin: "0.5rem 0 0" }}>Payment Options (Card, Cash on Delivery &amp; Bank Transfer)</h2>
+        <div
+          className="demo-box"
+          id="st-card-toggle-card"
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: "0.85rem",
+            flexWrap: "wrap",
+            borderColor: form.cardPaymentEnabled ? "var(--brass)" : undefined,
+          }}
+        >
+          <div style={{ display: "grid", gap: "0.25rem", flex: "1 1 280px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+              <strong>Credit / Debit Card Checkout Option:</strong>
+              <span className={`badge ${form.cardPaymentEnabled ? "badge-PAID" : "badge-PENDING"}`}>
+                {form.cardPaymentEnabled ? "ENABLED (VISIBLE)" : "DISABLED (HIDDEN)"}
+              </span>
+            </div>
+            <span className="muted" style={{ fontSize: "0.84rem" }}>
+              Keep this OFF until your Safepay or Stripe card gateway is fully configured. While OFF, Credit / Debit Card is completely hidden from Checkout, Custom Quotes, Product pages, and Footer.
+            </span>
+          </div>
+          <button
+            type="button"
+            className={`btn btn-sm ${form.cardPaymentEnabled ? "btn-ghost" : "btn-brass"}`}
+            id="st-toggle-card-btn"
+            disabled={cardToggleBusy}
+            onClick={toggleCardPayments}
+          >
+            {cardToggleBusy
+              ? "Updating…"
+              : form.cardPaymentEnabled
+              ? "Disable Card Option"
+              : "Enable Card Option"}
+          </button>
+        </div>
         {paymentGateway && (
           <div className="demo-box" style={{ fontSize: "0.88rem", display: "grid", gap: "0.35rem" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>

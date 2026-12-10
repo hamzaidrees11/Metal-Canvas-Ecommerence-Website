@@ -35,6 +35,7 @@ export default function ProductDetailClient({
   reviewCount,
   freeShippingThreshold,
   shippingFee = 250,
+  cardPaymentEnabled = false,
   expressProfile = null,
 }) {
   const { add, items, openDrawer } = useCart();
@@ -818,8 +819,12 @@ export default function ProductDetailClient({
           <div>
             <CashIcon />{" "}
             {product.allowCod
-              ? "Credit / Debit Card, Cash on Delivery (COD), or Bank Transfer"
-              : "Advance payment required (Credit / Debit Card or Bank Transfer)"}
+              ? cardPaymentEnabled
+                ? "Credit / Debit Card, Cash on Delivery (COD), or Bank Transfer"
+                : "Cash on Delivery (COD) or Bank Transfer"
+              : cardPaymentEnabled
+              ? "Advance payment required (Credit / Debit Card or Bank Transfer)"
+              : "Advance payment required (Bank Transfer)"}
           </div>
           <div>
             <ShieldIcon /> Rust-proof finish with 1-year warranty
