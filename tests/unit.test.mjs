@@ -3125,3 +3125,70 @@ describe("Unit 57: Clean Modern Admin Panel (Zero Dead Legacy Controls)", () => 
     );
   });
 });
+
+describe("Unit 58: Custom Order Maximum Integrity (All Sections Mandatory + Strict Workshop Filters)", () => {
+  it("validates custom titles, workshop descriptions, and hardened reference links against junk/inaccurate data", async () => {
+    const { validateCustomTitle, validateCustomDescription } = await import("../lib/auth-validation.js");
+    const ctx = { name: "Hamza Idrees", email: "hamza@gmail.com", phone: "03001234567" };
+
+    // Title rejections (short, digits-only, phone, email, repeated junk, dummy words, customer's own name)
+    assert.equal(validateCustomTitle("", ctx).ok, false);
+    assert.equal(validateCustomTitle("ab", ctx).ok, false);
+    assert.equal(validateCustomTitle("123456", ctx).ok, false);
+    assert.equal(validateCustomTitle("03001234567", ctx).ok, false);
+    assert.equal(validateCustomTitle("hamza@gmail.com", ctx).ok, false);
+    assert.equal(validateCustomTitle("aaaaa", ctx).ok, false);
+    assert.equal(validateCustomTitle("test dummy", ctx).ok, false);
+    assert.equal(validateCustomTitle("Hamza Idrees", ctx).ok, false);
+    // Valid titles
+    assert.equal(validateCustomTitle("Custom 3-Tier Corner Wall Shelf", ctx).ok, true);
+    assert.equal(validateCustomTitle("Walnut & Mild Steel Serving Tray", ctx).ok, true);
+
+    // Description rejections (too short, repeated chars, repeated words, dummy text, personal info)
+    assert.equal(validateCustomDescription("short desc", ctx).ok, false);
+    assert.equal(validateCustomDescription("aaaaaaaaaaaaaaaaaaaaaaaa", ctx).ok, false);
+    assert.equal(validateCustomDescription("test test test test test test", ctx).ok, false);
+    assert.equal(validateCustomDescription("shelf shelf shelf shelf shelf", ctx).ok, false);
+    assert.equal(validateCustomDescription("03001234567 03001234567 123456", ctx).ok, false);
+    // Valid workshop brief
+    assert.equal(
+      validateCustomDescription(
+        "3-tier matte black corner shelf, 36x12 inches, 1.5mm mild steel with solid walnut shelves, quantity 2",
+        ctx
+      ).ok,
+      true
+    );
+
+    // Hardened reference link rejects emails, localhost, and private IPs while accepting real public URLs
+    assert.equal(sanitizeCustomReferenceLink("hamza@gmail.com").ok, false);
+    assert.equal(sanitizeCustomReferenceLink("http://localhost:3000/img").ok, false);
+    assert.equal(sanitizeCustomReferenceLink("http://127.0.0.1/design").ok, false);
+    assert.equal(sanitizeCustomReferenceLink("https://192.168.1.5/photo").ok, false);
+    assert.equal(sanitizeCustomReferenceLink("https://www.pinterest.com/pin/987654321/").ok, true);
+  });
+
+  it("enforces mandatory Reference Photo, Province -> City cross-check, policy checkbox, and strict validators on CustomDesignForm & API", () => {
+    const formSrc = fs.readFileSync(path.resolve(process.cwd(), "app/custom-design/CustomDesignForm.js"), "utf8");
+    const apiSrc = fs.readFileSync(path.resolve(process.cwd(), "app/api/custom-requests/route.js"), "utf8");
+
+    assert.ok(
+      formSrc.includes("validateCustomTitle") &&
+        formSrc.includes("validateCustomDescription") &&
+        formSrc.includes('id="cd-province"') &&
+        formSrc.includes('id="cd-city"') &&
+        formSrc.includes("validateCityInProvince") &&
+        formSrc.includes('id="cd-upload-error"') &&
+        formSrc.includes('id="cd-policy-agree"') &&
+        formSrc.includes("images.length === 0"),
+      "CustomDesignForm must make all design & contact sections mandatory with live integrity validation"
+    );
+    assert.ok(
+      apiSrc.includes("validateCustomTitle") &&
+        apiSrc.includes("validateCustomDescription") &&
+        apiSrc.includes("validateCityInProvince") &&
+        apiSrc.includes("referenceImgs.length === 0") &&
+        apiSrc.includes("policyAgreed === false"),
+      "POST /api/custom-requests must enforce all mandatory sections and strict workshop filters server-side"
+    );
+  });
+});

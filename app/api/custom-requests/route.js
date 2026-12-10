@@ -3,11 +3,19 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { ok, fail, readJson } from "@/lib/api";
 import {
+  PROVINCES,
   composeCustomBrief,
   isAllowedUploadUrl,
   sanitizeCustomReferenceLink,
 } from "@/lib/store";
-import { validateEmail, validateFullName, validatePakPhone } from "@/lib/auth-validation";
+import {
+  validateCustomDescription,
+  validateCustomTitle,
+  validateEmail,
+  validateFullName,
+  validatePakPhone,
+} from "@/lib/auth-validation";
+import { validateCityInProvince } from "@/lib/pakistan-locations";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { getStoreSettings } from "@/lib/settings";
 import { sendCustomRequestEmail } from "@/lib/email";
@@ -46,6 +54,7 @@ export async function POST(request) {
   const name = String(body.name || "").trim();
   const email = String(body.email || "").trim().toLowerCase();
   const phone = String(body.phone || "").trim();
+  const province = String(body.province || "").trim();
   const city = String(body.city || "").trim();
   const itemType = String(body.title || body.itemType || "").trim();
   const dimensions = String(body.dimensions || "").trim() || null;
@@ -55,27 +64,50 @@ export async function POST(request) {
   const budget = String(body.budget || "").trim() || null;
   const rawDescription = String(body.description || "").trim();
 
-  if (!name || !email || !phone || !city || !itemType || !rawDescription) {
-    return fail("Title, description, name, email, mobile number, and city are required.");
+  if (!name || !email || !phone || !province || !city || !itemType || !rawDescription) {
+    return fail("All sections are required: title, description, reference photo, name, mobile number, email, province, and city.");
   }
   const nameCheck = validateFullName(name);
   if (!nameCheck.ok) return fail(nameCheck.error, 400);
-  if (itemType.length < 3) return fail("Please enter a clear title (at least 3 characters).");
   const emailCheck = validateEmail(email);
   if (!emailCheck.ok) return fail(emailCheck.error, 400);
   const phoneCheck = validatePakPhone(phone, { required: true });
   if (!phoneCheck.ok) return fail(phoneCheck.error, 400);
-  if (rawDescription.length < 10) return fail("Please describe your custom design in a bit more detail (10+ characters).");
+  if (!PROVINCES.includes(province)) {
+    return fail("Please select a valid province in Pakistan first.", 400);
+  }
+  const locCheck = validateCityInProvince(city, province);
+  if (!locCheck.ok) return fail(locCheck.error, 400);
+
+  const titleCheck = validateCustomTitle(itemType, {
+    name: nameCheck.value,
+    email: emailCheck.value,
+    phone: phoneCheck.value,
+  });
+  if (!titleCheck.ok) return fail(titleCheck.error, 400);
+
+  const descCheck = validateCustomDescription(rawDescription, {
+    name: nameCheck.value,
+    email: emailCheck.value,
+    phone: phoneCheck.value,
+  });
+  if (!descCheck.ok) return fail(descCheck.error, 400);
 
   const refLinkCheck = sanitizeCustomReferenceLink(body.referenceLink);
-  if (!refLinkCheck.ok) return fail(refLinkCheck.error);
-  const description = composeCustomBrief(rawDescription, refLinkCheck.url);
+  if (!refLinkCheck.ok) return fail(refLinkCheck.error, 400);
+  const description = composeCustomBrief(descCheck.value, refLinkCheck.url);
 
   const rawImgs = Array.isArray(body.referenceImgs) ? body.referenceImgs : [];
   const referenceImgs = rawImgs
     .filter((u) => isAllowedUploadUrl(u))
     .map((u) => u.trim().slice(0, 500))
     .slice(0, 3);
+  if (referenceImgs.length === 0) {
+    return fail("Please upload at least 1 reference photo, sketch, or model image so our workshop can craft the exact design.", 400);
+  }
+  if (body.policyAgreed === false) {
+    return fail("Please confirm the 60% advance / 40% balance custom order policy before submitting.", 400);
+  }
 
   const saved = await prisma.customRequest.create({
     data: {
@@ -85,8 +117,8 @@ export async function POST(request) {
       name: nameCheck.value.slice(0, 120),
       email: emailCheck.value.slice(0, 160),
       phone: phoneCheck.value.slice(0, 30),
-      city: city.slice(0, 80),
-      itemType: itemType.slice(0, 120),
+      city: `${locCheck.city}, ${province}`.slice(0, 80),
+      itemType: titleCheck.value.slice(0, 120),
       dimensions: dimensions ? dimensions.slice(0, 120) : null,
       material: material ? material.slice(0, 120) : null,
       finish: finish ? finish.slice(0, 120) : null,

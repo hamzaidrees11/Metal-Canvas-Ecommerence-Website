@@ -42,12 +42,22 @@ export default async function CustomDesignPage({ searchParams }) {
         <span className="eyebrow">Custom Design Studio</span>
         <h1 style={{ marginTop: "0.5rem" }}>Order a Custom Design</h1>
         <p className="lead">
-          Just enter a title, describe what you want made, and attach a reference photo or link — we&apos;ll send your
-          digital proof &amp; PKR quote online within 24 hours.
+          Complete all required design &amp; contact sections below (including at least 1 reference photo/sketch) so our
+          workshop receives accurate specs and crafts your exact product.
         </p>
       </header>
       <CustomDesignForm
-        user={user ? { name: user.name, email: user.email, phone: user.phone || "", city: user.city || "" } : null}
+        user={
+          user
+            ? {
+                name: user.name,
+                email: user.email,
+                phone: user.phone || "",
+                province: user.province || "",
+                city: user.city || "",
+              }
+            : null
+        }
         initialTitle={initialTitle}
       />
     </div>
