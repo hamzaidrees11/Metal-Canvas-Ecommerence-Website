@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { courierTrackingUrl, formatPKR, optimizeImageUrl, paymentLabel } from "@/lib/store";
+import { parseBankPaymentRef } from "@/lib/payment-validation";
 import { CheckIcon } from "@/components/Icons";
 import OrderActionsClient from "@/components/OrderActionsClient";
 
@@ -83,7 +84,28 @@ export default async function OrderPage({ params, searchParams }) {
               {paymentLabel(order.paymentMethod)}
               {order.cardLast4 ? ` (${order.cardBrand || "Card"} •••• ${order.cardLast4})` : ""}{" "}
               <span className={`badge badge-${order.paymentStatus}`}>{order.paymentStatus.replace("_", " ")}</span>
-              {order.paymentRef && <div className="muted">Ref / TID: {order.paymentRef}</div>}
+              {(() => {
+                const bankPay = parseBankPaymentRef(order.paymentRef);
+                if (!bankPay.summary && !bankPay.receiptUrl) return null;
+                return (
+                  <div style={{ display: "grid", gap: "0.25rem", marginTop: "0.25rem" }}>
+                    {bankPay.summary && <div className="muted">{bankPay.summary}</div>}
+                    {bankPay.receiptUrl && (
+                      <div>
+                        <a
+                          href={bankPay.receiptUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="link"
+                          style={{ fontSize: "0.84rem", fontWeight: 700 }}
+                        >
+                          View Uploaded Payment Receipt ↗
+                        </a>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </dd>
           </div>
           <div>

@@ -93,13 +93,14 @@ async function authorizeCustomMilestone({ body, user, cr, amountPkr, stageLabel,
       gatewayRedirectUrl = charge.redirectUrl;
     }
   } else {
+    const rawReceipt = String(body.receiptImage || "").trim();
     const bankCheck = validateBankTransferInput(
       {
         senderBank: body.senderBank || "",
         senderName: body.senderName || "",
-        paymentRef,
+        receiptImage: rawReceipt,
       },
-      { requireSenderDetails: Boolean(body.senderBank || body.senderName) }
+      { requireSenderDetails: true, requireReceipt: true, requireRef: false }
     );
     if (!bankCheck.ok) {
       return { error: bankCheck.error, status: 400 };
@@ -236,7 +237,7 @@ export async function POST(request) {
             ? `Quote approved & 60% mandatory advance (${formatPKR(advanceAmount)}) paid instantly (${auth.cardBrand} •••• ${auth.cardLast4}, Ref: ${auth.paymentRef}). Remaining 40% balance (${formatPKR(balanceAmount)}) due when product is ready.`
             : auth.gatewayRedirectUrl
               ? `Quote approved — redirected to live Card Gateway for 60% mandatory advance (${formatPKR(advanceAmount)}, Ref: ${auth.paymentRef}).`
-              : `Quote approved & 60% mandatory advance (${formatPKR(advanceAmount)}) submitted via Bank Transfer (${auth.paymentRef})${receiptAttachment ? " with payment receipt attached" : ""}. Remaining 40% balance (${formatPKR(balanceAmount)}) due when product is ready.`,
+              : `Quote approved & 60% mandatory advance (${formatPKR(advanceAmount)}) submitted via Bank Transfer (${body.senderBank || "Bank"} · ${body.senderName || cr.name}) with payment receipt attached. Remaining 40% balance (${formatPKR(balanceAmount)}) due when product is ready.`,
           attachmentUrl: receiptAttachment,
         },
       });
@@ -324,7 +325,7 @@ export async function POST(request) {
             ? `Remaining 40% final balance (${formatPKR(balanceAmount)}) paid instantly (${auth.cardBrand} •••• ${auth.cardLast4}, Ref: ${auth.paymentRef}). Total 100% (${formatPKR(cr.quotedPrice)}) paid — ready for dispatch!`
             : auth.gatewayRedirectUrl
               ? `Redirected to live Card Gateway for remaining 40% final balance (${formatPKR(balanceAmount)}, Ref: ${auth.paymentRef}).`
-              : `Remaining 40% final balance (${formatPKR(balanceAmount)}) submitted via Bank Transfer (${auth.paymentRef})${receiptAttachment ? " with payment receipt attached" : ""} for verification prior to dispatch.`,
+              : `Remaining 40% final balance (${formatPKR(balanceAmount)}) submitted via Bank Transfer (${body.senderBank || "Bank"} · ${body.senderName || cr.name}) with payment receipt attached for verification prior to dispatch.`,
           attachmentUrl: receiptAttachment,
         },
       });

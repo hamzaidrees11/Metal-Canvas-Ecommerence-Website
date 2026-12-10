@@ -573,12 +573,12 @@ describe("Unit 16: Production Performance (WebP/AVIF) & Idempotency Keys", () =>
   });
 });
 
-describe("Unit 17: Checkout Payment Reference & Card Inputs Regression Guard", () => {
-  it("scopes .pay-option CSS sizing to radio/checkbox only and keeps #co-payref outside radio <label>", () => {
+describe("Unit 17: Checkout Bank Payment Receipt & Card Inputs Regression Guard", () => {
+  it("scopes .pay-option CSS sizing to radio/checkbox only and keeps #co-pay-receipt outside radio <label>", () => {
     const css = fs.readFileSync(path.resolve(process.cwd(), "app/globals.css"), "utf8");
     assert.ok(
       !/\.pay-option\s+input\s*\{/.test(css),
-      "Unscoped .pay-option input {} breaks text inputs (#co-payref and card fields) by forcing 18x18px"
+      "Unscoped .pay-option input {} breaks form inputs (#co-pay-receipt and card fields) by forcing 18x18px"
     );
     assert.ok(
       css.includes('.pay-option input[type="radio"]'),
@@ -590,7 +590,10 @@ describe("Unit 17: Checkout Payment Reference & Card Inputs Regression Guard", (
       checkout.includes('className="pay-option-head"') && checkout.includes('className="pay-option-body"'),
       "CheckoutForm must separate clickable radio header (.pay-option-head) from editable inputs (.pay-option-body)"
     );
-    assert.ok(checkout.includes('id="co-payref"'), "CheckoutForm must render editable #co-payref transaction ID input");
+    assert.ok(
+      checkout.includes('id="co-pay-receipt"') && !checkout.includes('id="co-payref"'),
+      "CheckoutForm must render mandatory #co-pay-receipt upload input and NOT the removed #co-payref input"
+    );
   });
 });
 
@@ -3691,5 +3694,122 @@ describe("Unit 63: Simplified Single-Active-Step Customer Tracker, Bank Receipt 
         !accountPage.includes("SavedCardsManager"),
       "Action API must store uploaded payment receipt safely, Admin approval bar must display it, and /account must not render SavedCardsManager"
     );
+  });
+});
+
+describe("Unit 64: Mandatory Bank Payment Receipt Upload (Reference No Removed)", () => {
+  it("enforces mandatory receipt upload without Reference No / TID and parses bank refs cleanly", async () => {
+    const { validateBankTransferInput, parseBankPaymentRef } = await import("../lib/payment-validation.js");
+
+    const missingReceipt = validateBankTransferInput(
+      { senderBank: "Meezan Bank", senderName: "Muhammad Ali", receiptImage: "" },
+      { requireSenderDetails: true, requireReceipt: true, requireRef: false }
+    );
+    assert.equal(missingReceipt.ok, false);
+    assert.ok(missingReceipt.fieldErrors.receiptImage, "Missing payment receipt must fail validation");
+    assert.equal(missingReceipt.fieldErrors.paymentRef, undefined, "Reference No must not be required");
+
+    const badUrl = validateBankTransferInput(
+      { senderBank: "Meezan Bank", senderName: "Muhammad Ali", receiptImage: "https://evil.example/fake.png" },
+      { requireSenderDetails: true, requireReceipt: true, requireRef: false }
+    );
+    assert.equal(badUrl.ok, false);
+    assert.ok(badUrl.fieldErrors.receiptImage, "Non-upload external URLs must be rejected");
+
+    const validLocal = validateBankTransferInput(
+      { senderBank: "Meezan Bank", senderName: "Muhammad Ali", receiptImage: "/api/uploads/bank-slip-01.jpg" },
+      { requireSenderDetails: true, requireReceipt: true, requireRef: false }
+    );
+    assert.equal(validLocal.ok, true);
+    assert.equal(validLocal.formattedRef, "Meezan Bank · Muhammad Ali · Receipt: /api/uploads/bank-slip-01.jpg");
+
+    const validCloud = validateBankTransferInput(
+      {
+        senderBank: "HBL (Habib Bank)",
+        senderName: "Ayesha Khan",
+        receiptImage: "https://res.cloudinary.com/demo/image/upload/v12345/receipt.webp",
+      },
+      { requireSenderDetails: true, requireReceipt: true, requireRef: false }
+    );
+    assert.equal(validCloud.ok, true);
+
+    const parsedReceipt = parseBankPaymentRef(validLocal.formattedRef);
+    assert.equal(parsedReceipt.summary, "Meezan Bank · Muhammad Ali");
+    assert.equal(parsedReceipt.receiptUrl, "/api/uploads/bank-slip-01.jpg");
+
+    const parsedLegacy = parseBankPaymentRef("Meezan Bank · Muhammad Ali · TID: IBFT-84920194");
+    assert.equal(parsedLegacy.summary, "Meezan Bank · Muhammad Ali · TID: IBFT-84920194");
+    assert.equal(parsedLegacy.receiptUrl, "");
+
+    assert.deepEqual(parseBankPaymentRef(""), { summary: "", receiptUrl: "" });
+  });
+
+  it("removes Reference No input and enforces mandatory receipt upload across Checkout, Custom Orders, APIs, Admin views, and PDFs", async () => {
+    const read = (rel) => fs.readFileSync(path.resolve(process.cwd(), rel), "utf8");
+    const checkout = read("app/checkout/CheckoutForm.js");
+    const ordersApi = read("app/api/orders/route.js");
+    const orderService = read("lib/order-service.js");
+    const customPanel = read("components/CustomRequestOnlinePanel.js");
+    const customActionApi = read("app/api/custom-requests/action/route.js");
+    const adminOrders = read("app/admin/orders/page.js");
+    const adminOverview = read("app/admin/page.js");
+    const adminInvoice = read("app/admin/orders/[id]/invoice/page.js");
+    const orderPage = read("app/order/[orderNo]/page.js");
+    const trackClient = read("app/track/TrackOrderClient.js");
+
+    assert.ok(
+      checkout.includes('id="co-pay-receipt"') &&
+        checkout.includes("requireReceipt: true, requireRef: false") &&
+        checkout.includes('id="co-sender-bank"') &&
+        checkout.includes('id="co-sender-name"') &&
+        checkout.includes('id="co-copy-bank-account"') &&
+        !checkout.includes('id="co-payref"') &&
+        !checkout.includes("Bank Transfer Reference / IBFT / Raast TID"),
+      "Store Checkout must remove Reference No input, require payment receipt upload, and keep sender bank/title/copy account intact"
+    );
+    assert.ok(
+      ordersApi.includes("receiptImage: body.receiptImage") &&
+        orderService.includes("requireReceipt: true, requireRef: false"),
+      "Orders API and Order Service must enforce mandatory receipt upload for BANK orders"
+    );
+    assert.ok(
+      customPanel.includes("requireReceipt: true, requireRef: false") &&
+        !customPanel.includes("Bank Transfer Reference / IBFT / Raast TID") &&
+        customActionApi.includes("requireReceipt: true, requireRef: false"),
+      "Custom Orders UI & action API must remove Reference No input and require payment receipt upload"
+    );
+    for (const [label, src] of [
+      ["admin/orders", adminOrders],
+      ["admin overview", adminOverview],
+      ["admin invoice", adminInvoice],
+      ["order confirmation", orderPage],
+      ["track client", trackClient],
+    ]) {
+      assert.ok(src.includes("parseBankPaymentRef"), `${label} must parse bank payment refs to avoid raw receipt URLs`);
+    }
+
+    const { generateOrderInvoicePdf } = await import("../lib/receipt-pdf.js");
+    const pdfBuf = generateOrderInvoicePdf({
+      order: {
+        orderNo: "MC-261210-RCPT01",
+        name: "Muhammad Ali",
+        phone: "03001234567",
+        email: "ali@example.com",
+        address: "House 12, Street 4, DHA Phase 5",
+        city: "Lahore",
+        province: "Punjab",
+        paymentMethod: "BANK",
+        paymentStatus: "PENDING_VERIFICATION",
+        status: "PENDING",
+        paymentRef: "Meezan Bank · Muhammad Ali · Receipt: /api/uploads/slip-99.jpg",
+        subtotal: 8500,
+        shipping: 250,
+        total: 8750,
+        items: [{ name: "Corner Shelf", quantity: 1, price: 8500 }],
+      },
+    });
+    const pdfText = extractPdfText(pdfBuf);
+    assert.ok(pdfText.includes("Receipt Attached"), "Store Order PDF must print clean '(Receipt Attached)'");
+    assert.ok(!pdfText.includes("/api/uploads/slip-99.jpg"), "Store Order PDF must not print raw receipt URL path");
   });
 });

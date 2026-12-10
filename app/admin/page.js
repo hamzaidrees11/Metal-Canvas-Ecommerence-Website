@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { formatPKR, paymentLabel } from "@/lib/store";
+import { parseBankPaymentRef } from "@/lib/payment-validation";
 import { getSmtpStatus } from "@/lib/email";
 import { getStoreSettings } from "@/lib/settings";
 import {
@@ -327,7 +328,19 @@ export default async function AdminOverviewPage({ searchParams }) {
                   <td>
                     {paymentLabel(o.paymentMethod)}
                     {o.cardLast4 && <div className="muted" style={{ fontSize: "0.78rem" }}>{o.cardBrand || "Card"} •••• {o.cardLast4}</div>}
-                    {o.paymentRef && !o.cardLast4 && <div className="muted" style={{ fontSize: "0.78rem" }}>TID: {o.paymentRef}</div>}
+                    {o.paymentRef && !o.cardLast4 && (() => {
+                      const bankPay = parseBankPaymentRef(o.paymentRef);
+                      return (
+                        <div className="muted" style={{ fontSize: "0.78rem", display: "grid", gap: "0.15rem" }}>
+                          {bankPay.summary && <span>{bankPay.summary}</span>}
+                          {bankPay.receiptUrl && (
+                            <a href={bankPay.receiptUrl} target="_blank" rel="noreferrer" className="link" style={{ fontWeight: 700 }}>
+                              View Receipt ↗
+                            </a>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </td>
                   <td>
                     <span className={`badge badge-${o.status}`}>{o.status}</span>

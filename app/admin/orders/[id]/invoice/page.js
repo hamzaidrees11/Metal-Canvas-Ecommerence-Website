@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getStoreSettings } from "@/lib/settings";
 import { getSiteContent } from "@/lib/site-content";
 import { formatPKR, optimizeImageUrl, paymentLabel } from "@/lib/store";
+import { parseBankPaymentRef } from "@/lib/payment-validation";
 import BrandLogo from "@/components/BrandLogo";
 import PrintButton from "@/components/PrintButton";
 
@@ -67,7 +68,23 @@ export default async function AdminOrderInvoicePage({ params }) {
             <div style={{ fontSize: "0.78rem", textTransform: "uppercase", color: "#666", fontWeight: 700 }}>Payment &amp; Dispatch</div>
             <div>Method: <strong>{paymentLabel(order.paymentMethod)}</strong></div>
             <div>Payment Status: <strong>{order.paymentStatus.replace("_", " ")}</strong></div>
-            {order.paymentRef && <div>Transaction ID: {order.paymentRef}</div>}
+            {(() => {
+              const bankPay = parseBankPaymentRef(order.paymentRef);
+              if (!bankPay.summary && !bankPay.receiptUrl) return null;
+              return (
+                <>
+                  {bankPay.summary && <div>Payment Info: {bankPay.summary}</div>}
+                  {bankPay.receiptUrl && (
+                    <div>
+                      Payment Receipt: <strong>Attached</strong>{" "}
+                      <a href={bankPay.receiptUrl} target="_blank" rel="noreferrer" className="link no-print">
+                        (View Receipt ↗)
+                      </a>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
             <div>Order Status: <strong>{order.status}</strong></div>
             {order.trackingNo && (
               <div>

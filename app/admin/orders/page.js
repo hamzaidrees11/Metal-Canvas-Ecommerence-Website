@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { ORDER_STATUSES, formatPKR, optimizeImageUrl, paymentLabel } from "@/lib/store";
+import { parseBankPaymentRef } from "@/lib/payment-validation";
 import { getStoreSettings } from "@/lib/settings";
 import { buildOrderFilterWhere, summarizeSalesOrders } from "@/lib/sales-report";
 import OrderStatusControls from "@/components/OrderStatusControls";
@@ -198,7 +199,43 @@ export default async function AdminOrdersPage({ searchParams }) {
                     {paymentLabel(o.paymentMethod)}
                     {o.cardLast4 ? ` (${o.cardBrand || "Card"} •••• ${o.cardLast4})` : ""}{" "}
                     <span className={`badge badge-${o.paymentStatus}`}>{o.paymentStatus.replace("_", " ")}</span>
-                    {o.paymentRef && <div className="muted">Ref / TID: {o.paymentRef}</div>}
+                    {(() => {
+                      const bankPay = parseBankPaymentRef(o.paymentRef);
+                      if (!bankPay.summary && !bankPay.receiptUrl) return null;
+                      return (
+                        <div style={{ display: "grid", gap: "0.3rem", marginTop: "0.25rem" }}>
+                          {bankPay.summary && <div className="muted">Bank / Ref: {bankPay.summary}</div>}
+                          {bankPay.receiptUrl && (
+                            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+                              <a href={bankPay.receiptUrl} target="_blank" rel="noreferrer">
+                                <img
+                                  src={optimizeImageUrl(bankPay.receiptUrl, 160)}
+                                  alt="Uploaded bank payment receipt"
+                                  loading="lazy"
+                                  decoding="async"
+                                  style={{
+                                    width: 48,
+                                    height: 48,
+                                    objectFit: "cover",
+                                    borderRadius: 6,
+                                    border: "1px solid var(--line-strong)",
+                                  }}
+                                />
+                              </a>
+                              <a
+                                href={bankPay.receiptUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="link"
+                                style={{ fontSize: "0.82rem", fontWeight: 700 }}
+                              >
+                                View Payment Receipt ↗
+                              </a>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                     {o.couponCode && (
                       <div className="muted">
                         Coupon: <strong>{o.couponCode}</strong> (−{formatPKR(o.discount)})

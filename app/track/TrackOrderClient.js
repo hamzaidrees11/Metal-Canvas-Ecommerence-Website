@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { courierTrackingUrl, customStatusLabel, formatPKR, optimizeImageUrl, paymentLabel } from "@/lib/store";
+import { parseBankPaymentRef } from "@/lib/payment-validation";
 import CustomRequestOnlinePanel from "@/components/CustomRequestOnlinePanel";
 
 const ORDER_STEPS = [
@@ -269,6 +270,23 @@ export default function TrackOrderClient({
                 {order.cardLast4 ? ` (${order.cardBrand || "Card"} •••• ${order.cardLast4})` : ""}
               </span>
             </div>
+            {order.paymentRef && !order.cardLast4 && (() => {
+              const bankPay = parseBankPaymentRef(order.paymentRef);
+              if (!bankPay.summary && !bankPay.receiptUrl) return null;
+              return (
+                <div className="summary-row" style={{ alignItems: "flex-start", gap: "0.5rem", flexWrap: "wrap" }}>
+                  <span>Payment receipt</span>
+                  <span style={{ textAlign: "right" }}>
+                    {bankPay.summary && <div className="muted" style={{ fontSize: "0.82rem" }}>{bankPay.summary}</div>}
+                    {bankPay.receiptUrl && (
+                      <a href={bankPay.receiptUrl} target="_blank" rel="noreferrer" className="link" style={{ fontSize: "0.82rem", fontWeight: 700 }}>
+                        View Uploaded Payment Receipt ↗
+                      </a>
+                    )}
+                  </span>
+                </div>
+              );
+            })()}
             {order.discount > 0 && (
               <div className="summary-row" style={{ color: "var(--success)" }}>
                 <span>Discount ({order.couponCode})</span>

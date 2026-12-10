@@ -257,7 +257,7 @@ export default function AdminSettingsForm({ initial, smtpStatus, paymentGateway,
             <label htmlFor="st-bank">Store Owner Bank Account / IBAN Instructions (shown at Checkout &amp; Custom Quotes)</label>
             <textarea id="st-bank" className="textarea" rows={3} value={form.bankNote} onChange={set("bankNote")} />
             <span className="hint">
-              Enter your real Bank Name, Account Title, Account Number, and IBAN — customers transfer directly into this account and submit their IBFT / Raast TID for your verification.
+              Enter your real Bank Name, Account Title, Account Number, and IBAN — customers transfer directly into this account and upload their payment receipt screenshot for your verification.
             </span>
           </div>
         </div>

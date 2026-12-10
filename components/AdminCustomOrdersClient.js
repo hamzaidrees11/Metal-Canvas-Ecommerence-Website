@@ -23,6 +23,7 @@ import {
   splitAdminNotesAndReceipt,
 } from "@/lib/custom-receipt";
 import { CUSTOM_STAGE_STEPS, extractPaymentReceiptImages, getCustomStageProgress } from "@/lib/custom-stages";
+import { parseBankPaymentRef } from "@/lib/payment-validation";
 import { fetchJson } from "@/lib/fetch-safe";
 
 function uid(prefix = "row") {
@@ -329,9 +330,14 @@ function CustomRequestCard({ req: initialReq }) {
     router.refresh();
   }
 
-  const advRef = req.advancePaymentRef || req.paymentRef;
   const advMethod = req.advancePaymentMethod || req.paymentMethod;
-  const { advanceReceiptUrl, balanceReceiptUrl } = extractPaymentReceiptImages(messages);
+  const advParsed = parseBankPaymentRef(req.advancePaymentRef || req.paymentRef);
+  const balParsed = parseBankPaymentRef(req.balancePaymentRef);
+  const msgReceipts = extractPaymentReceiptImages(messages);
+  const advanceReceiptUrl = msgReceipts.advanceReceiptUrl || advParsed.receiptUrl;
+  const balanceReceiptUrl = msgReceipts.balanceReceiptUrl || balParsed.receiptUrl;
+  const advRef = advParsed.summary;
+  const balRef = balParsed.summary;
 
   return (
     <article
@@ -455,12 +461,10 @@ function CustomRequestCard({ req: initialReq }) {
               <div className="stage-action-summary">{stage.adminSummary}</div>
               {stage.pay.isAdvancePending && (advRef || advanceReceiptUrl) && (
                 <div className="stage-tid-pill">
-                  {advRef && (
-                    <div>
-                      <strong>60% Transfer Reference to Verify:</strong> {paymentLabel(advMethod)} · <code>{advRef}</code> ·{" "}
-                      <strong>{formatPKR(stage.pay.advanceAmount)}</strong>
-                    </div>
-                  )}
+                  <div>
+                    <strong>60% Bank Payment to Verify:</strong> {paymentLabel(advMethod)}
+                    {advRef ? ` · ${advRef}` : ""} · <strong>{formatPKR(stage.pay.advanceAmount)}</strong>
+                  </div>
                   {advanceReceiptUrl && (
                     <a href={advanceReceiptUrl} target="_blank" rel="noreferrer" className="link" style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", marginTop: "0.35rem", fontSize: "0.82rem" }}>
                       <img src={optimizeImageUrl(advanceReceiptUrl, 120)} alt="60% payment receipt" style={{ width: 42, height: 42, objectFit: "cover", borderRadius: 4, border: "1px solid var(--line)" }} />
@@ -469,14 +473,12 @@ function CustomRequestCard({ req: initialReq }) {
                   )}
                 </div>
               )}
-              {stage.pay.isBalancePending && (req.balancePaymentRef || balanceReceiptUrl) && (
+              {stage.pay.isBalancePending && (balRef || balanceReceiptUrl) && (
                 <div className="stage-tid-pill">
-                  {req.balancePaymentRef && (
-                    <div>
-                      <strong>40% Balance Reference to Verify:</strong> {paymentLabel(req.balancePaymentMethod)} ·{" "}
-                      <code>{req.balancePaymentRef}</code> · <strong>{formatPKR(stage.pay.balanceAmount)}</strong>
-                    </div>
-                  )}
+                  <div>
+                    <strong>40% Balance Payment to Verify:</strong> {paymentLabel(req.balancePaymentMethod)}
+                    {balRef ? ` · ${balRef}` : ""} · <strong>{formatPKR(stage.pay.balanceAmount)}</strong>
+                  </div>
                   {balanceReceiptUrl && (
                     <a href={balanceReceiptUrl} target="_blank" rel="noreferrer" className="link" style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", marginTop: "0.35rem", fontSize: "0.82rem" }}>
                       <img src={optimizeImageUrl(balanceReceiptUrl, 120)} alt="40% payment receipt" style={{ width: 42, height: 42, objectFit: "cover", borderRadius: 4, border: "1px solid var(--line)" }} />
@@ -713,7 +715,7 @@ function CustomRequestCard({ req: initialReq }) {
                   </div>
                   {advRef && (
                     <div className="muted" style={{ fontSize: "0.76rem", wordBreak: "break-all" }}>
-                      Ref: <code>{advRef}</code>
+                      {advRef}
                     </div>
                   )}
                   {advanceReceiptUrl && (
@@ -736,9 +738,9 @@ function CustomRequestCard({ req: initialReq }) {
                       : "Due When Product Ready"}
                     {req.balancePaymentMethod ? ` · ${paymentLabel(req.balancePaymentMethod)}` : ""}
                   </div>
-                  {req.balancePaymentRef && (
+                  {balRef && (
                     <div className="muted" style={{ fontSize: "0.76rem", wordBreak: "break-all" }}>
-                      Ref: <code>{req.balancePaymentRef}</code>
+                      {balRef}
                     </div>
                   )}
                   {balanceReceiptUrl && (

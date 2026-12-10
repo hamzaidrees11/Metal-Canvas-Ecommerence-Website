@@ -12,7 +12,7 @@ import {
   splitCustomBrief,
 } from "@/lib/store";
 import { detectCardBrand, formatCardLabel, formatCardNumber, validateCardInput } from "@/lib/card-utils";
-import { PAKISTAN_BANKS, extractBankAccountNumber, validateBankTransferInput } from "@/lib/payment-validation";
+import { PAKISTAN_BANKS, extractBankAccountNumber, parseBankPaymentRef, validateBankTransferInput } from "@/lib/payment-validation";
 import { sanitizeNameInput } from "@/lib/auth-validation";
 import { splitAdminNotesAndReceipt } from "@/lib/custom-receipt";
 import { CUSTOM_STAGE_STEPS, extractPaymentReceiptImages, getCustomStageProgress } from "@/lib/custom-stages";
@@ -56,7 +56,6 @@ export default function CustomRequestOnlinePanel({
   const [saveCard, setSaveCard] = useState(Boolean(loggedIn));
   const [senderBank, setSenderBank] = useState("");
   const [senderName, setSenderName] = useState(req.name || "");
-  const [paymentRef, setPaymentRef] = useState("");
   const [receiptImage, setReceiptImage] = useState("");
   const [uploadingReceipt, setUploadingReceipt] = useState(false);
   const [copiedBank, setCopiedBank] = useState(false);
@@ -85,7 +84,10 @@ export default function CustomRequestOnlinePanel({
   const openStepKey = manualOpenStep ?? currentStepKey;
 
   const advMethod = req.advancePaymentMethod || req.paymentMethod;
-  const advRef = req.advancePaymentRef || req.paymentRef;
+  const advParsed = parseBankPaymentRef(req.advancePaymentRef || req.paymentRef);
+  const balParsed = parseBankPaymentRef(req.balancePaymentRef);
+  const effectiveAdvanceReceipt = advanceReceiptUrl || advParsed.receiptUrl;
+  const effectiveBalanceReceipt = balanceReceiptUrl || balParsed.receiptUrl;
 
   function syncUpdate(nextReq) {
     setReq(nextReq);
@@ -154,13 +156,12 @@ export default function CustomRequestOnlinePanel({
       }
     }
     if (activePayMethod === "BANK") {
-      const bankCheck = validateBankTransferInput({ senderBank, senderName, paymentRef }, { requireSenderDetails: true });
+      const bankCheck = validateBankTransferInput(
+        { senderBank, senderName, receiptImage },
+        { requireSenderDetails: true, requireReceipt: true, requireRef: false }
+      );
       if (!bankCheck.ok) {
         setPayErr(bankCheck.error);
-        return;
-      }
-      if (!receiptImage) {
-        setPayErr("Please upload a clear screenshot or photo of your bank payment receipt along with your transfer reference.");
         return;
       }
     }
@@ -175,7 +176,6 @@ export default function CustomRequestOnlinePanel({
           requestNo: req.requestNo,
           contact,
           paymentMethod: activePayMethod,
-          paymentRef,
           receiptImage: activePayMethod === "BANK" ? receiptImage : "",
           senderBank: activePayMethod === "BANK" ? senderBank : "",
           senderName: activePayMethod === "BANK" ? senderName : "",
@@ -192,20 +192,19 @@ export default function CustomRequestOnlinePanel({
         window.location.href = data.gatewayRedirectUrl;
         return;
       }
-      setPaymentRef("");
       setReceiptImage("");
       syncUpdate(data.customRequest);
       if (activeStage === "ADVANCE") {
         setPaySuccess(
           activePayMethod === "CARD"
             ? `60% advance (${formatPKR(pay.advanceAmount)}) paid instantly! Workshop crafting can begin now.`
-            : `60% advance reference & receipt (${formatPKR(pay.advanceAmount)}) submitted! Crafting starts once our admin verifies your transfer.`
+            : `60% advance payment receipt (${formatPKR(pay.advanceAmount)}) submitted! Crafting starts once our admin verifies your payment.`
         );
       } else {
         setPaySuccess(
           activePayMethod === "CARD"
             ? `Remaining 40% balance (${formatPKR(pay.balanceAmount)}) paid! Your order is 100% paid and queued for delivery.`
-            : `Remaining 40% balance reference & receipt (${formatPKR(pay.balanceAmount)}) submitted for final verification.`
+            : `Remaining 40% balance payment receipt (${formatPKR(pay.balanceAmount)}) submitted for final verification.`
         );
       }
     } finally {
@@ -437,21 +436,11 @@ export default function CustomRequestOnlinePanel({
                 onChange={(e) => setSenderName(sanitizeNameInput(e.target.value))}
               />
             </div>
-            <div className="field full">
-              <label>Bank Transfer Reference / IBFT / Raast TID *</label>
-              <input
-                className="input"
-                required
-                placeholder="e.g. IBFT-84920194"
-                value={paymentRef}
-                onChange={(e) => setPaymentRef(e.target.value)}
-              />
-            </div>
 
-            {/* Bank Payment Receipt / Screenshot Upload */}
+            {/* Mandatory Bank Payment Receipt / Screenshot Upload */}
             <div className="field full">
               <label htmlFor={`pay-receipt-upload-${req.requestNo}`}>
-                Upload Bank Payment Receipt / Screenshot * (JPG, PNG, WebP)
+                Upload Bank Payment Receipt / Screenshot * (Required — JPG, PNG, WebP)
               </label>
               <input
                 id={`pay-receipt-upload-${req.requestNo}`}
@@ -479,7 +468,7 @@ export default function CustomRequestOnlinePanel({
                   </div>
                 </div>
               ) : (
-                <span className="hint">Attach your bank transfer slip or screenshot so our admin can verify your payment faster.</span>
+                <span className="hint">Mandatory: upload a clear photo or screenshot of your bank transfer receipt to submit payment.</span>
               )}
             </div>
           </div>
@@ -624,17 +613,17 @@ export default function CustomRequestOnlinePanel({
               <div className="muted" style={{ fontSize: "0.82rem" }}>
                 {pay.isAdvancePaid ? "✓ Paid & verified by workshop" : pay.isAdvancePending ? "⏳ Submitted — verification pending" : "Required to begin crafting"}
                 {advMethod ? ` · ${paymentLabel(advMethod)}` : ""}
-                {advRef ? ` · Ref: ${advRef}` : ""}
+                {advParsed.summary ? ` · ${advParsed.summary}` : ""}
               </div>
             </div>
             <a href={pdfDownloadUrl} className="btn btn-ghost btn-sm">
               Download PDF ↓
             </a>
           </div>
-          {advanceReceiptUrl && (
+          {effectiveAdvanceReceipt && (
             <div className="payment-receipt-preview">
-              <a href={advanceReceiptUrl} target="_blank" rel="noreferrer">
-                <img src={optimizeImageUrl(advanceReceiptUrl, 220)} alt="Uploaded 60% advance receipt" loading="lazy" decoding="async" />
+              <a href={effectiveAdvanceReceipt} target="_blank" rel="noreferrer">
+                <img src={optimizeImageUrl(effectiveAdvanceReceipt, 220)} alt="Uploaded 60% advance receipt" loading="lazy" decoding="async" />
               </a>
               <div>
                 <strong style={{ fontSize: "0.84rem" }}>Your Uploaded 60% Payment Receipt</strong>
@@ -707,7 +696,7 @@ export default function CustomRequestOnlinePanel({
                 {pay.isBalancePaid
                   ? "✓ 100% Paid & verified"
                   : pay.isBalancePending
-                  ? `⏳ Transfer submitted (${req.balancePaymentRef || "verifying"})`
+                  ? `⏳ Payment receipt submitted${balParsed.summary ? ` (${balParsed.summary})` : " — verifying"}`
                   : "Pay remaining 40% balance to dispatch your order"}
               </div>
             </div>
@@ -715,10 +704,10 @@ export default function CustomRequestOnlinePanel({
               Download PDF ↓
             </a>
           </div>
-          {balanceReceiptUrl && (
+          {effectiveBalanceReceipt && (
             <div className="payment-receipt-preview">
-              <a href={balanceReceiptUrl} target="_blank" rel="noreferrer">
-                <img src={optimizeImageUrl(balanceReceiptUrl, 220)} alt="Uploaded 40% balance receipt" loading="lazy" decoding="async" />
+              <a href={effectiveBalanceReceipt} target="_blank" rel="noreferrer">
+                <img src={optimizeImageUrl(effectiveBalanceReceipt, 220)} alt="Uploaded 40% balance receipt" loading="lazy" decoding="async" />
               </a>
               <div>
                 <strong style={{ fontSize: "0.84rem" }}>Your Uploaded 40% Balance Receipt</strong>

@@ -69,7 +69,8 @@ export default function CheckoutForm({
   const [saveCard, setSaveCard] = useState(Boolean(user));
   const [senderBank, setSenderBank] = useState("");
   const [senderName, setSenderName] = useState(user?.name || "");
-  const [paymentRef, setPaymentRef] = useState("");
+  const [receiptImage, setReceiptImage] = useState("");
+  const [uploadingReceipt, setUploadingReceipt] = useState(false);
   const [bankTouched, setBankTouched] = useState(false);
   const [nameTouched, setNameTouched] = useState(false);
   const [phoneTouched, setPhoneTouched] = useState(false);
@@ -200,7 +201,10 @@ export default function CheckoutForm({
       : null;
   const liveBankValidation =
     effectiveMethod === "BANK"
-      ? validateBankTransferInput({ senderBank, senderName, paymentRef }, { requireSenderDetails: true })
+      ? validateBankTransferInput(
+          { senderBank, senderName, receiptImage },
+          { requireSenderDetails: true, requireReceipt: true, requireRef: false }
+        )
       : null;
 
   const discount = appliedCoupon ? appliedCoupon.discount || 0 : 0;
@@ -246,6 +250,31 @@ export default function CheckoutForm({
       });
       setCouponMode("manual");
       setCouponInput(data.coupon.code);
+    }
+  }
+
+  async function uploadBankReceipt(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingReceipt(true);
+    setError("");
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const { ok, data, error: reqErr } = await fetchJson("/api/upload/custom", {
+        method: "POST",
+        body: fd,
+        timeoutMs: 30_000,
+      });
+      if (!ok) {
+        setError(reqErr || "Could not upload payment receipt. Please try JPG, PNG, or WebP (max 5 MB).");
+      } else {
+        setReceiptImage(data.url);
+        setBankTouched(true);
+      }
+    } finally {
+      setUploadingReceipt(false);
+      e.target.value = "";
     }
   }
 
@@ -313,7 +342,7 @@ export default function CheckoutForm({
 
   async function submit(e) {
     e.preventDefault();
-    if (loading || expressBusy) return;
+    if (loading || expressBusy || uploadingReceipt) return;
     setError("");
     setNameTouched(true);
     setPhoneTouched(true);
@@ -343,7 +372,10 @@ export default function CheckoutForm({
 
     if (effectiveMethod === "BANK") {
       setBankTouched(true);
-      const bankCheck = validateBankTransferInput({ senderBank, senderName, paymentRef }, { requireSenderDetails: true });
+      const bankCheck = validateBankTransferInput(
+        { senderBank, senderName, receiptImage },
+        { requireSenderDetails: true, requireReceipt: true, requireRef: false }
+      );
       if (!bankCheck.ok) {
         return setError(bankCheck.error);
       }
@@ -366,7 +398,7 @@ export default function CheckoutForm({
       body: JSON.stringify({
         ...form,
         paymentMethod: effectiveMethod,
-        paymentRef,
+        receiptImage: effectiveMethod === "BANK" ? receiptImage : "",
         senderBank: effectiveMethod === "BANK" ? senderBank : "",
         senderName: effectiveMethod === "BANK" ? senderName : "",
         savedCardId: usingSavedCard ? Number(selectedCardId) : null,
@@ -957,33 +989,56 @@ export default function CheckoutForm({
                             )}
                           </div>
                           <div className="field full">
-                            <label htmlFor="co-payref">Bank Transfer Reference / IBFT / Raast TID *</label>
+                            <label htmlFor="co-pay-receipt">
+                              Upload Bank Payment Receipt / Screenshot * (Required — JPG, PNG, WebP)
+                            </label>
                             <input
-                              id="co-payref"
-                              type="text"
-                              className="input"
-                              required
-                              autoComplete="off"
-                              maxLength={48}
-                              placeholder="e.g. IBFT-84920194 or 12-digit RRN/STAN"
-                              value={paymentRef}
-                              onChange={(e) => {
-                                setPaymentRef(e.target.value);
-                                setBankTouched(true);
-                                if (error) setError("");
-                              }}
+                              id="co-pay-receipt"
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp"
+                              onChange={uploadBankReceipt}
+                              disabled={uploadingReceipt || loading}
                             />
-                            {bankTouched && liveBankValidation?.fieldErrors?.paymentRef ? (
+                            {uploadingReceipt && <span className="hint">Uploading payment receipt…</span>}
+                            {receiptImage && (
+                              <div className="payment-receipt-preview">
+                                <a href={receiptImage} target="_blank" rel="noreferrer">
+                                  <img
+                                    src={optimizeImageUrl(receiptImage, 220)}
+                                    alt="Uploaded bank transfer receipt"
+                                    loading="lazy"
+                                    decoding="async"
+                                  />
+                                </a>
+                                <div style={{ display: "grid", gap: "0.25rem", minWidth: 0 }}>
+                                  <strong style={{ fontSize: "0.84rem", color: "var(--success)" }}>
+                                    ✓ Payment receipt attached
+                                  </strong>
+                                  <button
+                                    type="button"
+                                    className="text-btn"
+                                    style={{ justifySelf: "start", color: "var(--danger)", fontSize: "0.8rem" }}
+                                    onClick={() => {
+                                      setReceiptImage("");
+                                      setBankTouched(true);
+                                    }}
+                                  >
+                                    Remove / upload different receipt
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                            {bankTouched && liveBankValidation?.fieldErrors?.receiptImage ? (
                               <span className="hint" style={{ color: "var(--danger)", fontWeight: 600 }}>
-                                {liveBankValidation.fieldErrors.paymentRef}
+                                {liveBankValidation.fieldErrors.receiptImage}
                               </span>
                             ) : liveBankValidation?.ok ? (
                               <span className="hint" style={{ color: "var(--success)", fontWeight: 700 }}>
-                                ✓ Bank transfer details verified — store owner will confirm credit in bank before dispatch.
+                                ✓ Bank transfer receipt attached — store owner will verify credit in bank before dispatch.
                               </span>
                             ) : (
                               <span className="hint">
-                                Transfer {formatPKR(total)} to our bank account above, then enter your real IBFT / Raast TID (at least 6 characters with 4+ digits).
+                                Transfer {formatPKR(total)} to our bank account above, then upload a clear screenshot or photo of your payment receipt (required).
                               </span>
                             )}
                           </div>
@@ -1185,10 +1240,12 @@ export default function CheckoutForm({
             form="checkout-full-form"
             className="btn btn-brass btn-block"
             style={{ marginTop: "1.25rem" }}
-            disabled={loading}
+            disabled={loading || uploadingReceipt}
             id="place-order"
           >
-            {loading
+            {uploadingReceipt
+              ? "Uploading receipt…"
+              : loading
               ? "Processing…"
               : effectiveMethod === "CARD"
               ? `Pay instantly · ${formatPKR(total)}`
