@@ -2,7 +2,12 @@ import crypto from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { ok, fail, readJson } from "@/lib/api";
-import { CUSTOM_ITEM_TYPES, isAllowedUploadUrl, isValidPakPhone } from "@/lib/store";
+import {
+  composeCustomBrief,
+  isAllowedUploadUrl,
+  isValidPakPhone,
+  sanitizeCustomReferenceLink,
+} from "@/lib/store";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { getStoreSettings } from "@/lib/settings";
 import { sendCustomRequestEmail } from "@/lib/email";
@@ -42,20 +47,25 @@ export async function POST(request) {
   const email = String(body.email || "").trim().toLowerCase();
   const phone = String(body.phone || "").trim();
   const city = String(body.city || "").trim();
-  const itemType = String(body.itemType || CUSTOM_ITEM_TYPES[0]).trim();
+  const itemType = String(body.title || body.itemType || "").trim();
   const dimensions = String(body.dimensions || "").trim() || null;
   const material = String(body.material || "").trim() || null;
   const finish = String(body.finish || "").trim() || null;
   const quantity = Math.min(500, Math.max(1, parseInt(body.quantity, 10) || 1));
   const budget = String(body.budget || "").trim() || null;
-  const description = String(body.description || "").trim();
+  const rawDescription = String(body.description || "").trim();
 
-  if (!name || !email || !phone || !city || !description) {
-    return fail("Name, email, mobile number, city, and design details are required.");
+  if (!name || !email || !phone || !city || !itemType || !rawDescription) {
+    return fail("Title, description, name, email, mobile number, and city are required.");
   }
+  if (itemType.length < 3) return fail("Please enter a clear title (at least 3 characters).");
   if (!/^\S+@\S+\.\S+$/.test(email)) return fail("Please enter a valid email address.");
   if (!isValidPakPhone(phone)) return fail("Enter a valid Pakistani mobile number, e.g. 03001234567.");
-  if (description.length < 10) return fail("Please describe your custom design in a bit more detail (10+ characters).");
+  if (rawDescription.length < 10) return fail("Please describe your custom design in a bit more detail (10+ characters).");
+
+  const refLinkCheck = sanitizeCustomReferenceLink(body.referenceLink);
+  if (!refLinkCheck.ok) return fail(refLinkCheck.error);
+  const description = composeCustomBrief(rawDescription, refLinkCheck.url);
 
   const rawImgs = Array.isArray(body.referenceImgs) ? body.referenceImgs : [];
   const referenceImgs = rawImgs

@@ -13,6 +13,7 @@ import {
   optimizeImageUrl,
   parseJsonArray,
   paymentLabel,
+  splitCustomBrief,
 } from "@/lib/store";
 import { fetchJson } from "@/lib/fetch-safe";
 
@@ -36,6 +37,8 @@ function CustomRequestCard({ req }) {
   const [sendingMsg, setSendingMsg] = useState(false);
 
   const refImgs = parseJsonArray(req.referenceImgs);
+  const brief = splitCustomBrief(req.description);
+  const hasLegacySpecs = Boolean(req.dimensions || req.finish || req.budget || (req.quantity && req.quantity > 1));
   const liveQuoteNum = quotedPrice === "" ? 0 : Math.max(0, Math.round(Number(quotedPrice) || 0));
   const split = computeCustomPaymentSplit(liveQuoteNum);
 
@@ -158,14 +161,22 @@ function CustomRequestCard({ req }) {
               <div className="muted">{req.email} · {req.city}</div>
             </dd>
           </div>
-          <div>
-            <dt>Specifications</dt>
-            <dd>
-              <div><strong>Dimensions:</strong> {req.dimensions || "Not specified"}</div>
-              <div><strong>Finish:</strong> {req.finish || "Standard"}</div>
-              <div><strong>Qty:</strong> {req.quantity}{req.budget ? ` · Budget: ${req.budget}` : ""}</div>
-            </dd>
-          </div>
+          {hasLegacySpecs && (
+            <div>
+              <dt>Specifications</dt>
+              <dd>
+                {req.dimensions && <div><strong>Dimensions:</strong> {req.dimensions}</div>}
+                {req.finish && <div><strong>Finish:</strong> {req.finish}</div>}
+                {(req.quantity > 1 || req.budget) && (
+                  <div>
+                    {req.quantity > 1 ? <><strong>Qty:</strong> {req.quantity}</> : null}
+                    {req.quantity > 1 && req.budget ? " · " : ""}
+                    {req.budget ? <><strong>Budget:</strong> {req.budget}</> : null}
+                  </div>
+                )}
+              </dd>
+            </div>
+          )}
           {(req.advancePaymentMethod || req.paymentMethod) && (
             <div>
               <dt>Stage 1 · 60% Advance</dt>
@@ -193,8 +204,16 @@ function CustomRequestCard({ req }) {
           )}
         </div>
 
-        <div className="demo-box" style={{ padding: "0.65rem 0.85rem" }}>
-          <strong>Design brief:</strong> {req.description}
+        <div className="demo-box" style={{ padding: "0.65rem 0.85rem", whiteSpace: "pre-wrap" }}>
+          <strong>Design brief:</strong> {brief.text}
+          {brief.referenceLink && (
+            <div style={{ marginTop: "0.45rem" }}>
+              <strong>Reference link:</strong>{" "}
+              <a href={brief.referenceLink} target="_blank" rel="noopener noreferrer" className="link">
+                {brief.referenceLink} ↗
+              </a>
+            </div>
+          )}
         </div>
 
         {refImgs.length > 0 && (

@@ -21,7 +21,8 @@ export const metadata = {
 
 export default async function CustomDesignPage({ searchParams }) {
   const sp = await searchParams;
-  const initialType = typeof sp.type === "string" ? sp.type : "";
+  const initialTitle =
+    typeof sp.title === "string" ? sp.title : typeof sp.type === "string" ? sp.type : "";
   const [user, settings] = await Promise.all([getCurrentUser(), getStoreSettings()]);
   const base = getCanonicalBase(process.env);
 
@@ -39,16 +40,15 @@ export default async function CustomDesignPage({ searchParams }) {
       />
       <header className="page-head">
         <span className="eyebrow">Custom Design Studio</span>
-        <h1 style={{ marginTop: "0.5rem" }}>You imagine it. We forge it in steel.</h1>
+        <h1 style={{ marginTop: "0.5rem" }}>Order a Custom Design</h1>
         <p className="lead">
-          Beyond our ready-made collection, we custom-build decorative shelves, art pieces, console &amp; planter stands,
-          jali partitions, signage, and bespoke metal decor to your exact size and finish.
+          Just enter a title, describe what you want made, and attach a reference photo or link — we&apos;ll send your
+          digital proof &amp; PKR quote online within 24 hours.
         </p>
       </header>
       <CustomDesignForm
         user={user ? { name: user.name, email: user.email, phone: user.phone || "", city: user.city || "" } : null}
-        settings={settings}
-        initialType={initialType}
+        initialTitle={initialTitle}
       />
     </div>
   );

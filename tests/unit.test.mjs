@@ -23,6 +23,9 @@ import {
   evaluateCartCodEligibility,
   getCustomPaymentState,
   validateCustomTransition,
+  sanitizeCustomReferenceLink,
+  composeCustomBrief,
+  splitCustomBrief,
   courierTrackingUrl,
   shippingFor,
   formatPKR,
@@ -2494,6 +2497,59 @@ describe("Unit 47: No Auto-Generated Product Options + Readable Sans-Serif Defau
         customizerSrc.includes("document.documentElement") &&
         customizerSrc.includes("FONT_PRESETS"),
       "AdminCustomizerClient must expose a Fonts section with instant live verification preview"
+    );
+  });
+});
+
+describe("Unit 48: Simplified Custom Order Form (Title, Description, Reference Photo/Link — No Category Wall)", () => {
+  it("validates optional reference URLs safely and round-trips custom briefs cleanly", () => {
+    assert.equal(sanitizeCustomReferenceLink("").ok, true);
+    assert.equal(sanitizeCustomReferenceLink("").url, "");
+    assert.equal(sanitizeCustomReferenceLink("https://www.pinterest.com/pin/12345/").ok, true);
+    assert.equal(sanitizeCustomReferenceLink("www.pinterest.com/pin/12345").url, "https://www.pinterest.com/pin/12345");
+    assert.equal(sanitizeCustomReferenceLink("drive.google.com/file/d/abc").url, "https://drive.google.com/file/d/abc");
+
+    assert.equal(sanitizeCustomReferenceLink("javascript:alert(1)").ok, false);
+    assert.equal(sanitizeCustomReferenceLink("not-a-valid-url").ok, false);
+    assert.equal(sanitizeCustomReferenceLink("https://example.com/" + "a".repeat(500)).ok, false);
+
+    const combined = composeCustomBrief("3-tier matte black corner shelf, 36x12 inches, qty 2", "https://pinterest.com/pin/999");
+    const split = splitCustomBrief(combined);
+    assert.equal(split.text, "3-tier matte black corner shelf, 36x12 inches, qty 2");
+    assert.equal(split.referenceLink, "https://pinterest.com/pin/999");
+
+    const plainOnly = splitCustomBrief("Solid walnut and steel serving tray, 18x12 inches");
+    assert.equal(plainOnly.text, "Solid walnut and steel serving tray, 18x12 inches");
+    assert.equal(plainOnly.referenceLink, "");
+  });
+
+  it("removes category pills and extra spec clutter from CustomDesignForm while exposing Title, Description, Upload, and Reference Link", () => {
+    const formSrc = fs.readFileSync(path.resolve(process.cwd(), "app/custom-design/CustomDesignForm.js"), "utf8");
+    const apiSrc = fs.readFileSync(path.resolve(process.cwd(), "app/api/custom-requests/route.js"), "utf8");
+    const adminSrc = fs.readFileSync(path.resolve(process.cwd(), "components/AdminCustomOrdersClient.js"), "utf8");
+    const trackerSrc = fs.readFileSync(path.resolve(process.cwd(), "components/CustomRequestOnlinePanel.js"), "utf8");
+    const emailSrc = fs.readFileSync(path.resolve(process.cwd(), "lib/email.js"), "utf8");
+
+    assert.ok(
+      formSrc.includes('id="cd-title"') &&
+        formSrc.includes('id="cd-desc"') &&
+        formSrc.includes('id="cd-upload"') &&
+        formSrc.includes('id="cd-ref-link"') &&
+        !formSrc.includes("CUSTOM_ITEM_TYPES") &&
+        !formSrc.includes("CUSTOM_FINISHES") &&
+        !formSrc.includes('id="cd-dim"') &&
+        !formSrc.includes('id="cd-finish"') &&
+        !formSrc.includes('id="cd-qty"') &&
+        !formSrc.includes('id="cd-budget"'),
+      "CustomDesignForm must stay clean and simple with Title, Description, Reference Image, Reference Link, and Contact fields only"
+    );
+    assert.ok(
+      apiSrc.includes("sanitizeCustomReferenceLink") && apiSrc.includes("composeCustomBrief"),
+      "POST /api/custom-requests must validate referenceLink and compose brief safely"
+    );
+    assert.ok(
+      adminSrc.includes("splitCustomBrief") && trackerSrc.includes("splitCustomBrief") && emailSrc.includes("splitCustomBrief"),
+      "Admin panel, Customer tracker, and Emails must render split description and clickable reference link"
     );
   });
 });

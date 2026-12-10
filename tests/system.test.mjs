@@ -82,11 +82,14 @@ describe("System 2: Dynamic Live Categories, Products & UI Integrity", () => {
     assert.ok(html.includes("/track"), "Missing link to Track Order");
   });
 
-  it("Custom Design Studio renders all item types, finishes, and photo upload field", async () => {
+  it("Custom Design Studio renders simple Title, Description, Photo Upload, and Reference Link form without category wall", async () => {
     const html = await (await fetch(`${BASE}/custom-design`)).text();
-    assert.ok(html.includes("Decorative Shelf / Wall Rack"));
-    assert.ok(html.includes("Steel + Solid Walnut Wood"));
+    assert.ok(html.includes('id="cd-title"'));
+    assert.ok(html.includes('id="cd-desc"'));
     assert.ok(html.includes('id="cd-upload"'));
+    assert.ok(html.includes('id="cd-ref-link"'));
+    assert.ok(!html.includes("Decorative Shelf / Wall Rack"));
+    assert.ok(!html.includes("Steel + Solid Walnut Wood"));
   });
 });
 

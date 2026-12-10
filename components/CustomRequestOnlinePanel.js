@@ -10,6 +10,7 @@ import {
   getCustomPaymentState,
   optimizeImageUrl,
   paymentLabel,
+  splitCustomBrief,
 } from "@/lib/store";
 import { detectCardBrand, formatCardLabel, formatCardNumber, validateCardInput } from "@/lib/card-utils";
 import { PAKISTAN_BANKS, extractBankAccountNumber, validateBankTransferInput } from "@/lib/payment-validation";
@@ -57,6 +58,15 @@ export default function CustomRequestOnlinePanel({
   const activeStage = pay.canPayAdvance ? "ADVANCE" : pay.canPayBalance ? "BALANCE" : null;
   const activeAmount = activeStage === "ADVANCE" ? pay.advanceAmount : activeStage === "BALANCE" ? pay.balanceAmount : 0;
   const trackUrl = courierTrackingUrl(req.courier, req.trackingNo);
+  const brief = splitCustomBrief(req.description);
+  const hasMetaTiles = Boolean(
+    req.dimensions ||
+      req.finish ||
+      (req.quantity && req.quantity > 1) ||
+      req.advancePaymentMethod ||
+      req.paymentMethod ||
+      req.balancePaymentMethod
+  );
 
   function syncUpdate(nextReq) {
     setReq(nextReq);
@@ -284,49 +294,57 @@ export default function CustomRequestOnlinePanel({
         </div>
       )}
 
-      <div className="order-meta">
-        <div>
-          <dt>Dimensions</dt>
-          <dd>{req.dimensions || "To be advised"}</dd>
+      {hasMetaTiles && (
+        <div className="order-meta">
+          {req.dimensions && (
+            <div>
+              <dt>Dimensions</dt>
+              <dd>{req.dimensions}</dd>
+            </div>
+          )}
+          {req.finish && (
+            <div>
+              <dt>Finish</dt>
+              <dd>{req.finish}</dd>
+            </div>
+          )}
+          {req.quantity > 1 && (
+            <div>
+              <dt>Quantity</dt>
+              <dd>{req.quantity}</dd>
+            </div>
+          )}
+          {(req.advancePaymentMethod || req.paymentMethod) && (
+            <div>
+              <dt>60% Advance Payment</dt>
+              <dd>
+                {paymentLabel(req.advancePaymentMethod || req.paymentMethod)}
+                {req.cardLast4 && (req.advancePaymentMethod || req.paymentMethod) === "CARD"
+                  ? ` (${req.cardBrand || "Card"} •••• ${req.cardLast4})`
+                  : ""}
+                {(req.advancePaymentRef || req.paymentRef) ? (
+                  <div className="muted" style={{ fontSize: "0.8rem" }}>
+                    Ref: {req.advancePaymentRef || req.paymentRef}
+                  </div>
+                ) : null}
+              </dd>
+            </div>
+          )}
+          {req.balancePaymentMethod && (
+            <div>
+              <dt>40% Balance Payment</dt>
+              <dd>
+                {paymentLabel(req.balancePaymentMethod)}
+                {req.balancePaymentRef ? (
+                  <div className="muted" style={{ fontSize: "0.8rem" }}>
+                    Ref: {req.balancePaymentRef}
+                  </div>
+                ) : null}
+              </dd>
+            </div>
+          )}
         </div>
-        <div>
-          <dt>Finish</dt>
-          <dd>{req.finish || "Standard"}</dd>
-        </div>
-        <div>
-          <dt>Quantity</dt>
-          <dd>{req.quantity}</dd>
-        </div>
-        {(req.advancePaymentMethod || req.paymentMethod) && (
-          <div>
-            <dt>60% Advance Payment</dt>
-            <dd>
-              {paymentLabel(req.advancePaymentMethod || req.paymentMethod)}
-              {req.cardLast4 && (req.advancePaymentMethod || req.paymentMethod) === "CARD"
-                ? ` (${req.cardBrand || "Card"} •••• ${req.cardLast4})`
-                : ""}
-              {(req.advancePaymentRef || req.paymentRef) ? (
-                <div className="muted" style={{ fontSize: "0.8rem" }}>
-                  Ref: {req.advancePaymentRef || req.paymentRef}
-                </div>
-              ) : null}
-            </dd>
-          </div>
-        )}
-        {req.balancePaymentMethod && (
-          <div>
-            <dt>40% Balance Payment</dt>
-            <dd>
-              {paymentLabel(req.balancePaymentMethod)}
-              {req.balancePaymentRef ? (
-                <div className="muted" style={{ fontSize: "0.8rem" }}>
-                  Ref: {req.balancePaymentRef}
-                </div>
-              ) : null}
-            </dd>
-          </div>
-        )}
-      </div>
+      )}
 
       {req.trackingNo && (
         <div className="demo-box">
@@ -342,8 +360,16 @@ export default function CustomRequestOnlinePanel({
         </div>
       )}
 
-      <div className="demo-box">
-        <strong>Your design brief:</strong> {req.description}
+      <div className="demo-box" style={{ whiteSpace: "pre-wrap" }}>
+        <strong>Your design brief:</strong> {brief.text}
+        {brief.referenceLink && (
+          <div style={{ marginTop: "0.45rem" }}>
+            <strong>Reference link:</strong>{" "}
+            <a href={brief.referenceLink} target="_blank" rel="noopener noreferrer" className="link">
+              {brief.referenceLink} ↗
+            </a>
+          </div>
+        )}
       </div>
 
       {req.proofImage && (
