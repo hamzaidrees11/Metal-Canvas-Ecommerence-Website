@@ -14,6 +14,7 @@ import {
 } from "@/lib/store";
 import { detectCardBrand, formatCardLabel, formatCardNumber, validateCardInput } from "@/lib/card-utils";
 import { PAKISTAN_BANKS, extractBankAccountNumber, validateBankTransferInput } from "@/lib/payment-validation";
+import { sanitizeNameInput } from "@/lib/auth-validation";
 import { fetchJson } from "@/lib/fetch-safe";
 
 const CUSTOM_STEPS = [
@@ -510,7 +511,7 @@ export default function CustomRequestOnlinePanel({
                 <div className="form-grid">
                   <div className="field full">
                     <label>Cardholder name *</label>
-                    <input className="input" required value={newCard.holderName} onChange={(e) => setNewCard((c) => ({ ...c, holderName: e.target.value }))} />
+                    <input className="input" required maxLength={50} value={newCard.holderName} onChange={(e) => setNewCard((c) => ({ ...c, holderName: sanitizeNameInput(e.target.value) }))} />
                   </div>
                   <div className="field full">
                     <label style={{ display: "flex", justifyContent: "space-between" }}>
@@ -605,7 +606,7 @@ export default function CustomRequestOnlinePanel({
               </div>
               <div className="field">
                 <label>Sender Account Title *</label>
-                <input className="input" required placeholder="Name on sending account" value={senderName} onChange={(e) => setSenderName(e.target.value)} />
+                <input className="input" required maxLength={50} placeholder="Name on sending account" value={senderName} onChange={(e) => setSenderName(sanitizeNameInput(e.target.value))} />
               </div>
               <div className="field full">
                 <label>Bank Transfer Reference / IBFT / Raast TID *</label>

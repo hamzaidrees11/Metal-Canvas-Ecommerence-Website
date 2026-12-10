@@ -4,6 +4,7 @@ import { ok, fail, readJson } from "@/lib/api";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { getStoreSettings } from "@/lib/settings";
 import { sendContactNotificationEmail } from "@/lib/email";
+import { validateEmail, validateFullName, validatePakPhone } from "@/lib/auth-validation";
 
 export async function GET() {
   if (!(await requireAdmin())) return fail("Admin access required.", 403);
@@ -17,15 +18,21 @@ export async function POST(request) {
   if (!rl.allowed) return fail(`Too many messages sent. Please try again in ${rl.retryAfterSeconds}s.`, 429);
 
   const body = await readJson(request);
-  const name = String(body.name || "").trim();
-  const email = String(body.email || "").trim().toLowerCase();
-  const phone = String(body.phone || "").trim() || null;
+  const nameCheck = validateFullName(body.name);
+  if (!nameCheck.ok) return fail(nameCheck.error, 400);
+  const emailCheck = validateEmail(body.email);
+  if (!emailCheck.ok) return fail(emailCheck.error, 400);
+  const phoneCheck = validatePakPhone(body.phone, { required: false });
+  if (!phoneCheck.ok) return fail(phoneCheck.error, 400);
+
+  const name = nameCheck.value;
+  const email = emailCheck.value;
+  const phone = phoneCheck.value || null;
   const subject = String(body.subject || "General Inquiry").trim();
   const message = String(body.message || "").trim();
 
-  if (!name || !email || !message) return fail("Name, email and message are required.");
-  if (!/^\S+@\S+\.\S+$/.test(email)) return fail("Please enter a valid email address.");
-  if (message.length < 10) return fail("Please write a bit more detail (at least 10 characters).");
+  if (!message) return fail("Message is required.", 400);
+  if (message.length < 10) return fail("Please write a bit more detail (at least 10 characters).", 400);
 
   const saved = await prisma.contactMessage.create({
     data: {

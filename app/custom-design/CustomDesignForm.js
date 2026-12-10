@@ -2,7 +2,14 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
-import { isValidPakPhone, sanitizeCustomReferenceLink } from "@/lib/store";
+import { sanitizeCustomReferenceLink } from "@/lib/store";
+import {
+  sanitizeNameInput,
+  sanitizePhoneInput,
+  validateEmail,
+  validateFullName,
+  validatePakPhone,
+} from "@/lib/auth-validation";
 import { fetchJson, makeIdempotencyKey } from "@/lib/fetch-safe";
 
 export default function CustomDesignForm({ user, initialTitle = "" }) {
@@ -22,7 +29,16 @@ export default function CustomDesignForm({ user, initialTitle = "" }) {
   const [created, setCreated] = useState(null);
   const idemKeyRef = useRef("");
 
-  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const set = (k) => (e) => {
+    let val = e.target.value;
+    if (k === "name") val = sanitizeNameInput(val);
+    if (k === "phone") val = sanitizePhoneInput(val);
+    setForm((f) => ({ ...f, [k]: val }));
+    if (error) setError("");
+  };
+  const nameCheck = form.name.trim() ? validateFullName(form.name) : null;
+  const phoneCheck = form.phone.trim() ? validatePakPhone(form.phone, { required: true }) : null;
+  const emailCheck = form.email.trim() ? validateEmail(form.email) : null;
 
   async function uploadRef(e) {
     const file = e.target.files?.[0];
@@ -65,8 +81,17 @@ export default function CustomDesignForm({ user, initialTitle = "" }) {
     if (!linkCheck.ok) {
       return setError(linkCheck.error);
     }
-    if (!isValidPakPhone(form.phone)) {
-      return setError("Enter a valid Pakistani mobile number, e.g. 03001234567.");
+    const nameRes = validateFullName(form.name);
+    if (!nameRes.ok) {
+      return setError(nameRes.error);
+    }
+    const phoneRes = validatePakPhone(form.phone, { required: true });
+    if (!phoneRes.ok) {
+      return setError(phoneRes.error);
+    }
+    const emailRes = validateEmail(form.email);
+    if (!emailRes.ok) {
+      return setError(emailRes.error);
     }
 
     setSubmitting(true);
@@ -211,15 +236,57 @@ export default function CustomDesignForm({ user, initialTitle = "" }) {
           <div className="form-grid">
             <div className="field">
               <label htmlFor="cd-name">Full name *</label>
-              <input id="cd-name" className="input" required value={form.name} onChange={set("name")} />
+              <input
+                id="cd-name"
+                className="input"
+                required
+                minLength={3}
+                maxLength={50}
+                placeholder="Letters & spaces only"
+                value={form.name}
+                onChange={set("name")}
+              />
+              {nameCheck && !nameCheck.ok && (
+                <span className="hint" role="alert" style={{ color: "var(--danger)", marginTop: "0.2rem" }}>
+                  {nameCheck.error}
+                </span>
+              )}
             </div>
             <div className="field">
               <label htmlFor="cd-phone">Mobile number *</label>
-              <input id="cd-phone" className="input" required placeholder="03XX XXXXXXX" value={form.phone} onChange={set("phone")} />
+              <input
+                id="cd-phone"
+                className="input"
+                required
+                inputMode="tel"
+                maxLength={16}
+                placeholder="03XX XXXXXXX"
+                value={form.phone}
+                onChange={set("phone")}
+              />
+              {phoneCheck && !phoneCheck.ok && (
+                <span className="hint" role="alert" style={{ color: "var(--danger)", marginTop: "0.2rem" }}>
+                  {phoneCheck.error}
+                </span>
+              )}
             </div>
             <div className="field">
               <label htmlFor="cd-email">Email (for quote &amp; proof updates) *</label>
-              <input id="cd-email" type="email" className="input" required value={form.email} onChange={set("email")} />
+              <input
+                id="cd-email"
+                type="email"
+                className="input"
+                required
+                maxLength={254}
+                placeholder="e.g. name@gmail.com"
+                value={form.email}
+                onChange={set("email")}
+              />
+              {emailCheck && !emailCheck.ok && (
+                <span className="hint" role="alert" style={{ color: "var(--danger)", marginTop: "0.2rem" }}>
+                  {emailCheck.error}
+                </span>
+              )}
             </div>
             <div className="field">
               <label htmlFor="cd-city">City *</label>

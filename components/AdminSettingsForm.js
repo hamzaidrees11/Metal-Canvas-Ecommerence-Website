@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { sanitizePhoneInput } from "@/lib/auth-validation";
 
 export default function AdminSettingsForm({ initial, smtpStatus, paymentGateway, cloudinaryStatus, seoStatus }) {
   const router = useRouter();
@@ -166,7 +167,15 @@ export default function AdminSettingsForm({ initial, smtpStatus, paymentGateway,
           </div>
           <div className="field">
             <label htmlFor="st-phone">Support phone number</label>
-            <input id="st-phone" className="input" required value={form.phone} onChange={set("phone")} />
+            <input
+              id="st-phone"
+              className="input"
+              inputMode="tel"
+              maxLength={20}
+              required
+              value={form.phone}
+              onChange={(e) => setForm((f) => ({ ...f, phone: sanitizePhoneInput(e.target.value, 20) }))}
+            />
           </div>
           <div className="field">
             <label htmlFor="st-email">Store email (receives order, custom &amp; inquiry alerts)</label>
@@ -447,7 +456,7 @@ export default function AdminSettingsForm({ initial, smtpStatus, paymentGateway,
           >
             {indexBusy ? "Submitting to Bing & Search Engines…" : "Submit Site to Bing & Search Engines Now (IndexNow)"}
           </button>
-          <a href="/admin/customize" className="btn btn-ghost btn-sm">
+          <a href="/admin/customize?tab=about" className="btn btn-ghost btn-sm">
             Add Google Business / Social Links (sameAs) →
           </a>
           <a href="/sitemap.xml" target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">

@@ -2,8 +2,8 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { ok, fail, readJson } from "@/lib/api";
-import { PROVINCES, isValidPakPhone } from "@/lib/store";
-import { validateFullName, validatePassword, validateStreetAddress } from "@/lib/auth-validation";
+import { PROVINCES } from "@/lib/store";
+import { validateFullName, validatePakPhone, validatePassword, validateStreetAddress } from "@/lib/auth-validation";
 import { validateCityInProvince } from "@/lib/pakistan-locations";
 
 export async function PATCH(request) {
@@ -19,9 +19,9 @@ export async function PATCH(request) {
     data.name = nameCheck.value;
   }
   if (body.phone !== undefined) {
-    const phone = String(body.phone || "").trim();
-    if (phone && !isValidPakPhone(phone)) return fail("Enter a valid Pakistani mobile number, e.g. 03001234567.");
-    data.phone = phone || null;
+    const phoneCheck = validatePakPhone(body.phone, { required: false });
+    if (!phoneCheck.ok) return fail(phoneCheck.error, 400);
+    data.phone = phoneCheck.value || null;
   }
   if (body.address !== undefined) {
     const rawAddress = String(body.address || "").trim();

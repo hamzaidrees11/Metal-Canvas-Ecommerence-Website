@@ -18,7 +18,14 @@ import {
 import { detectCardBrand, expectedCvvLength, formatCardLabel, formatCardNumber, validateCardInput } from "@/lib/card-utils";
 import { PAKISTAN_BANKS, extractBankAccountNumber, validateBankTransferInput } from "@/lib/payment-validation";
 import { getCitiesForProvince, validateCityInProvince } from "@/lib/pakistan-locations";
-import { validateStreetAddress } from "@/lib/auth-validation";
+import {
+  sanitizeNameInput,
+  sanitizePhoneInput,
+  validateEmail,
+  validateFullName,
+  validatePakPhone,
+  validateStreetAddress,
+} from "@/lib/auth-validation";
 import { fetchJson, makeIdempotencyKey } from "@/lib/fetch-safe";
 
 export default function CheckoutForm({
@@ -64,6 +71,9 @@ export default function CheckoutForm({
   const [senderName, setSenderName] = useState(user?.name || "");
   const [paymentRef, setPaymentRef] = useState("");
   const [bankTouched, setBankTouched] = useState(false);
+  const [nameTouched, setNameTouched] = useState(false);
+  const [phoneTouched, setPhoneTouched] = useState(false);
+  const [emailTouched, setEmailTouched] = useState(false);
   const [addressTouched, setAddressTouched] = useState(false);
   const [copiedMethod, setCopiedMethod] = useState("");
   const [couponInput, setCouponInput] = useState("");
@@ -155,8 +165,17 @@ export default function CheckoutForm({
     };
   }, [autoCoupons.length, subtotal, form.email, form.phone, form.address, form.city, form.province]);
 
-  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const set = (k) => (e) => {
+    let val = e.target.value;
+    if (k === "name") val = sanitizeNameInput(val);
+    if (k === "phone") val = sanitizePhoneInput(val);
+    setForm((f) => ({ ...f, [k]: val }));
+    if (error) setError("");
+  };
   const provinceCities = form.province ? getCitiesForProvince(form.province) : [];
+  const nameCheck = nameTouched || form.name.trim().length > 0 ? validateFullName(form.name) : null;
+  const phoneCheck = phoneTouched || form.phone.trim().length > 0 ? validatePakPhone(form.phone, { required: true }) : null;
+  const emailCheck = emailTouched || form.email.trim().length > 0 ? validateEmail(form.email) : null;
   const cityCheck =
     form.province && form.city.trim().length >= 2 ? validateCityInProvince(form.city, form.province) : null;
   const addressCheck =
@@ -296,9 +315,15 @@ export default function CheckoutForm({
     e.preventDefault();
     if (loading || expressBusy) return;
     setError("");
-    if (form.name.trim().length < 2) return setError("Please enter your full name.");
-    if (!isValidPakPhone(form.phone)) return setError("Enter a valid Pakistani mobile number, e.g. 03001234567.");
-    if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) return setError("Please enter a valid email address.");
+    setNameTouched(true);
+    setPhoneTouched(true);
+    setEmailTouched(true);
+    const nameRes = validateFullName(form.name);
+    if (!nameRes.ok) return setError(nameRes.error);
+    const phoneRes = validatePakPhone(form.phone, { required: true });
+    if (!phoneRes.ok) return setError(phoneRes.error);
+    const emailRes = validateEmail(form.email);
+    if (!emailRes.ok) return setError(emailRes.error);
     if (!PROVINCES.includes(form.province)) return setError("Please select your province first.");
     const locCheck = validateCityInProvince(form.city, form.province);
     if (!locCheck.ok) return setError(locCheck.error);
@@ -442,7 +467,24 @@ export default function CheckoutForm({
               <div className="form-grid">
                 <div className="field full">
                   <label htmlFor="co-name">Full name *</label>
-                  <input id="co-name" className="input" required minLength={2} value={form.name} onChange={set("name")} autoComplete="name" />
+                  <input
+                    id="co-name"
+                    className="input"
+                    required
+                    minLength={3}
+                    maxLength={50}
+                    placeholder="Letters & spaces only, e.g. Muhammad Ali"
+                    value={form.name}
+                    onChange={set("name")}
+                    onBlur={() => setNameTouched(true)}
+                    autoComplete="name"
+                    aria-invalid={Boolean(nameCheck && !nameCheck.ok)}
+                  />
+                  {nameCheck && !nameCheck.ok && (
+                    <span className="hint" id="co-name-error" role="alert" style={{ color: "var(--danger)", marginTop: "0.2rem" }}>
+                      {nameCheck.error}
+                    </span>
+                  )}
                 </div>
                 <div className="field">
                   <label htmlFor="co-phone">Mobile number *</label>
@@ -451,15 +493,40 @@ export default function CheckoutForm({
                     className="input"
                     required
                     inputMode="tel"
+                    maxLength={16}
                     placeholder="03XX XXXXXXX"
                     value={form.phone}
                     onChange={set("phone")}
+                    onBlur={() => setPhoneTouched(true)}
                     autoComplete="tel"
+                    aria-invalid={Boolean(phoneCheck && !phoneCheck.ok)}
                   />
+                  {phoneCheck && !phoneCheck.ok && (
+                    <span className="hint" id="co-phone-error" role="alert" style={{ color: "var(--danger)", marginTop: "0.2rem" }}>
+                      {phoneCheck.error}
+                    </span>
+                  )}
                 </div>
                 <div className="field">
                   <label htmlFor="co-email">Email address *</label>
-                  <input id="co-email" className="input" type="email" required placeholder="For order receipt & tracking" value={form.email} onChange={set("email")} autoComplete="email" />
+                  <input
+                    id="co-email"
+                    className="input"
+                    type="email"
+                    required
+                    maxLength={254}
+                    placeholder="For order receipt & tracking"
+                    value={form.email}
+                    onChange={set("email")}
+                    onBlur={() => setEmailTouched(true)}
+                    autoComplete="email"
+                    aria-invalid={Boolean(emailCheck && !emailCheck.ok)}
+                  />
+                  {emailCheck && !emailCheck.ok && (
+                    <span className="hint" id="co-email-error" role="alert" style={{ color: "var(--danger)", marginTop: "0.2rem" }}>
+                      {emailCheck.error}
+                    </span>
+                  )}
                 </div>
                 <div className="field">
                   <label htmlFor="co-province">Province *</label>
@@ -694,7 +761,7 @@ export default function CheckoutForm({
                                 placeholder="Full name as printed on card"
                                 value={newCard.holderName}
                                 onChange={(e) => {
-                                  setNewCard((c) => ({ ...c, holderName: e.target.value }));
+                                  setNewCard((c) => ({ ...c, holderName: sanitizeNameInput(e.target.value) }));
                                   setCardTouched(true);
                                 }}
                                 autoComplete="cc-name"
@@ -878,7 +945,7 @@ export default function CheckoutForm({
                               placeholder="Name on sending bank account"
                               value={senderName}
                               onChange={(e) => {
-                                setSenderName(e.target.value);
+                                setSenderName(sanitizeNameInput(e.target.value));
                                 setBankTouched(true);
                                 if (error) setError("");
                               }}

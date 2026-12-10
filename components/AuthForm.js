@@ -5,8 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { fetchJson } from "@/lib/fetch-safe";
 import {
+  sanitizeNameInput,
+  sanitizePhoneInput,
   validateEmail,
   validateFullName,
+  validatePakPhone,
   validatePassword,
   validateRegistrationInput,
 } from "@/lib/auth-validation";
@@ -75,7 +78,9 @@ export default function AuthForm({
   }, [step, next, router]);
 
   const set = (k) => (e) => {
-    const val = e.target.value;
+    let val = e.target.value;
+    if (k === "name") val = sanitizeNameInput(val);
+    if (k === "phone") val = sanitizePhoneInput(val);
     setForm((f) => ({ ...f, [k]: val }));
     setFieldErrors((fe) => (fe[k] ? { ...fe, [k]: "" } : fe));
     if (error) setError("");
@@ -86,6 +91,7 @@ export default function AuthForm({
   // Live per-field checks for registration UI
   const liveName = isRegister ? validateFullName(form.name) : { ok: true, error: "" };
   const liveEmail = validateEmail(form.email);
+  const livePhone = isRegister ? validatePakPhone(form.phone, { required: false }) : { ok: true, error: "" };
   const livePassword = isRegister
     ? validatePassword(form.password, { name: form.name, email: form.email, phone: form.phone })
     : { ok: true, error: "", checks: {} };
@@ -96,7 +102,8 @@ export default function AuthForm({
 
   const nameError = fieldErrors.name || (isRegister && touched.name && !liveName.ok ? liveName.error : "");
   const emailError = fieldErrors.email || (touched.email && form.email.trim() && !liveEmail.ok ? liveEmail.error : "");
-  const phoneError = fieldErrors.phone || "";
+  const phoneError =
+    fieldErrors.phone || (isRegister && (touched.phone || form.phone.trim()) && !livePhone.ok ? livePhone.error : "");
   const passwordError =
     fieldErrors.password || (isRegister && touched.password && !livePassword.ok ? livePassword.error : "");
   const confirmError = fieldErrors.confirmPassword || liveConfirmErr;

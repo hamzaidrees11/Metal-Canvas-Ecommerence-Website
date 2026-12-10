@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { detectCardBrand, formatCardNumber, validateCardInput } from "@/lib/card-utils";
+import { sanitizeNameInput } from "@/lib/auth-validation";
 
 export default function SavedCardsManager({ initialCards = [], hasSavedAddress = false }) {
   const router = useRouter();
@@ -148,7 +149,7 @@ export default function SavedCardsManager({ initialCards = [], hasSavedAddress =
               required
               placeholder="e.g. Hamza Idrees"
               value={form.holderName}
-              onChange={(e) => setForm((f) => ({ ...f, holderName: e.target.value }))}
+              onChange={(e) => setForm((f) => ({ ...f, holderName: sanitizeNameInput(e.target.value) }))}
               autoComplete="cc-name"
             />
           </div>

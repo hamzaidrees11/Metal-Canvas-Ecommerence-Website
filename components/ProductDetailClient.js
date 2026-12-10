@@ -10,7 +10,6 @@ import { CashIcon, ShieldIcon, TruckIcon } from "./Icons";
 import {
   PROVINCES,
   formatPKR,
-  isValidPakPhone,
   isVideoMediaUrl,
   optimizeImageUrl,
   optimizeVideoUrl,
@@ -20,7 +19,14 @@ import {
 } from "@/lib/store";
 import { formatCardLabel } from "@/lib/card-utils";
 import { getCitiesForProvince, validateCityInProvince } from "@/lib/pakistan-locations";
-import { validateStreetAddress } from "@/lib/auth-validation";
+import {
+  sanitizeNameInput,
+  sanitizePhoneInput,
+  validateEmail,
+  validateFullName,
+  validatePakPhone,
+  validateStreetAddress,
+} from "@/lib/auth-validation";
 import { fetchJson, makeIdempotencyKey } from "@/lib/fetch-safe";
 import {
   extractProductFacets,
@@ -371,8 +377,17 @@ export default function ProductDetailClient({
     e.preventDefault();
     if (oneClickBusy || !hasSavedCard) return;
     setOneClickErr("");
-    if (!isValidPakPhone(quickForm.phone)) {
-      return setOneClickErr("Enter a valid Pakistani mobile number, e.g. 03001234567.");
+    const nameCheck = validateFullName(quickForm.name);
+    if (!nameCheck.ok) {
+      return setOneClickErr(nameCheck.error);
+    }
+    const phoneCheck = validatePakPhone(quickForm.phone, { required: true });
+    if (!phoneCheck.ok) {
+      return setOneClickErr(phoneCheck.error);
+    }
+    const emailCheck = validateEmail(quickForm.email);
+    if (!emailCheck.ok) {
+      return setOneClickErr(emailCheck.error);
     }
     const locCheck = validateCityInProvince(quickForm.city, quickForm.province);
     if (!locCheck.ok) {
@@ -881,11 +896,11 @@ export default function ProductDetailClient({
               <div className="form-grid">
                 <div className="field">
                   <label>Full name *</label>
-                  <input className="input" required value={quickForm.name} onChange={(e) => setQuickForm((f) => ({ ...f, name: e.target.value }))} />
+                  <input className="input" required minLength={3} maxLength={50} value={quickForm.name} onChange={(e) => setQuickForm((f) => ({ ...f, name: sanitizeNameInput(e.target.value) }))} />
                 </div>
                 <div className="field">
                   <label>Mobile *</label>
-                  <input className="input" required placeholder="03XX XXXXXXX" value={quickForm.phone} onChange={(e) => setQuickForm((f) => ({ ...f, phone: e.target.value }))} />
+                  <input className="input" required inputMode="tel" maxLength={16} placeholder="03XX XXXXXXX" value={quickForm.phone} onChange={(e) => setQuickForm((f) => ({ ...f, phone: sanitizePhoneInput(e.target.value) }))} />
                 </div>
                 <div className="field full">
                   <label>Email *</label>

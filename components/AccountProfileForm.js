@@ -4,7 +4,13 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { PROVINCES } from "@/lib/store";
 import { getCitiesForProvince, validateCityInProvince } from "@/lib/pakistan-locations";
-import { validateStreetAddress } from "@/lib/auth-validation";
+import {
+  sanitizeNameInput,
+  sanitizePhoneInput,
+  validateFullName,
+  validatePakPhone,
+  validateStreetAddress,
+} from "@/lib/auth-validation";
 
 export default function AccountProfileForm({ user }) {
   const router = useRouter();
@@ -21,8 +27,15 @@ export default function AccountProfileForm({ user }) {
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
 
-  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const set = (k) => (e) => {
+    let val = e.target.value;
+    if (k === "name") val = sanitizeNameInput(val);
+    if (k === "phone") val = sanitizePhoneInput(val);
+    setForm((f) => ({ ...f, [k]: val }));
+  };
   const provinceCities = form.province ? getCitiesForProvince(form.province) : [];
+  const nameCheck = form.name.trim() ? validateFullName(form.name) : null;
+  const phoneCheck = form.phone.trim() ? validatePakPhone(form.phone, { required: false }) : null;
   const cityCheck =
     form.province && form.city.trim().length >= 2 ? validateCityInProvince(form.city, form.province) : null;
   const addressCheck = form.address.trim()
@@ -42,6 +55,10 @@ export default function AccountProfileForm({ user }) {
     e.preventDefault();
     setError("");
     setSaved(false);
+    const nameRes = validateFullName(form.name);
+    if (!nameRes.ok) return setError(nameRes.error);
+    const phoneRes = validatePakPhone(form.phone, { required: false });
+    if (!phoneRes.ok) return setError(phoneRes.error);
     if (form.city.trim() || form.province) {
       const check = validateCityInProvince(form.city, form.province);
       if (!check.ok) return setError(check.error);
@@ -68,11 +85,21 @@ export default function AccountProfileForm({ user }) {
       <h2 style={{ fontSize: "1.25rem", margin: 0 }}>Edit profile &amp; saved address</h2>
       <div className="field">
         <label htmlFor="prof-name">Full name *</label>
-        <input id="prof-name" className="input" required value={form.name} onChange={set("name")} />
+        <input id="prof-name" className="input" required minLength={3} maxLength={50} value={form.name} onChange={set("name")} />
+        {nameCheck && !nameCheck.ok && (
+          <span className="hint" role="alert" style={{ color: "var(--danger)", marginTop: "0.2rem" }}>
+            {nameCheck.error}
+          </span>
+        )}
       </div>
       <div className="field">
         <label htmlFor="prof-phone">Mobile number</label>
-        <input id="prof-phone" className="input" placeholder="03XX XXXXXXX" value={form.phone} onChange={set("phone")} />
+        <input id="prof-phone" className="input" inputMode="tel" maxLength={16} placeholder="03XX XXXXXXX" value={form.phone} onChange={set("phone")} />
+        {phoneCheck && !phoneCheck.ok && (
+          <span className="hint" role="alert" style={{ color: "var(--danger)", marginTop: "0.2rem" }}>
+            {phoneCheck.error}
+          </span>
+        )}
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.65rem" }}>
         <div className="field">

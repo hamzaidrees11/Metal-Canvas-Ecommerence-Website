@@ -1,6 +1,7 @@
 import { requireAdmin } from "@/lib/auth";
 import { ok, fail, readJson } from "@/lib/api";
 import { getStoreSettings, saveStoreSettings } from "@/lib/settings";
+import { validateEmail } from "@/lib/auth-validation";
 
 export async function GET() {
   const settings = await getStoreSettings();
@@ -10,8 +11,15 @@ export async function GET() {
 export async function PUT(request) {
   if (!(await requireAdmin())) return fail("Admin access required.", 403);
   const body = await readJson(request);
-  if (body.email !== undefined && !/^\S+@\S+\.\S+$/.test(String(body.email).trim())) {
-    return fail("Please enter a valid store email address.");
+  if (body.email !== undefined) {
+    const emailCheck = validateEmail(body.email);
+    if (!emailCheck.ok) return fail(emailCheck.error);
+  }
+  if (body.phone !== undefined) {
+    const rawPhone = String(body.phone || "").trim();
+    if (!rawPhone || /[A-Za-z]/.test(rawPhone) || !/^[+\d\s-]{7,20}$/.test(rawPhone)) {
+      return fail("Support phone number cannot contain letters or text — digits only (e.g. +92 300 1234567).");
+    }
   }
   if (body.shippingFee !== undefined) {
     const fee = Number(body.shippingFee);

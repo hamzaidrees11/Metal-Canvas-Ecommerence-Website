@@ -5,9 +5,9 @@ import { ok, fail, readJson } from "@/lib/api";
 import {
   composeCustomBrief,
   isAllowedUploadUrl,
-  isValidPakPhone,
   sanitizeCustomReferenceLink,
 } from "@/lib/store";
+import { validateEmail, validateFullName, validatePakPhone } from "@/lib/auth-validation";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { getStoreSettings } from "@/lib/settings";
 import { sendCustomRequestEmail } from "@/lib/email";
@@ -58,9 +58,13 @@ export async function POST(request) {
   if (!name || !email || !phone || !city || !itemType || !rawDescription) {
     return fail("Title, description, name, email, mobile number, and city are required.");
   }
+  const nameCheck = validateFullName(name);
+  if (!nameCheck.ok) return fail(nameCheck.error, 400);
   if (itemType.length < 3) return fail("Please enter a clear title (at least 3 characters).");
-  if (!/^\S+@\S+\.\S+$/.test(email)) return fail("Please enter a valid email address.");
-  if (!isValidPakPhone(phone)) return fail("Enter a valid Pakistani mobile number, e.g. 03001234567.");
+  const emailCheck = validateEmail(email);
+  if (!emailCheck.ok) return fail(emailCheck.error, 400);
+  const phoneCheck = validatePakPhone(phone, { required: true });
+  if (!phoneCheck.ok) return fail(phoneCheck.error, 400);
   if (rawDescription.length < 10) return fail("Please describe your custom design in a bit more detail (10+ characters).");
 
   const refLinkCheck = sanitizeCustomReferenceLink(body.referenceLink);
@@ -78,9 +82,9 @@ export async function POST(request) {
       requestNo: makeRequestNo(),
       ...(idempotencyKey ? { idempotencyKey } : {}),
       userId: user?.id ?? null,
-      name: name.slice(0, 120),
-      email: email.slice(0, 160),
-      phone: phone.slice(0, 30),
+      name: nameCheck.value.slice(0, 120),
+      email: emailCheck.value.slice(0, 160),
+      phone: phoneCheck.value.slice(0, 30),
       city: city.slice(0, 80),
       itemType: itemType.slice(0, 120),
       dimensions: dimensions ? dimensions.slice(0, 120) : null,

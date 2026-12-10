@@ -4,6 +4,7 @@ import { getReviewEligibility } from "@/lib/reviews";
 import { CACHE_TAGS, invalidateCacheTags } from "@/lib/cache";
 import { ok, fail, readJson } from "@/lib/api";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { validateFullName } from "@/lib/auth-validation";
 
 async function getProductId(ctx) {
   const n = parseInt((await ctx.params).id, 10);
@@ -43,12 +44,13 @@ export async function POST(request, ctx) {
   }
 
   const body = await readJson(request);
-  const name = String(body.name || user.name || "").trim();
+  const nameCheck = validateFullName(body.name || user.name || "");
+  if (!nameCheck.ok) return fail(nameCheck.error, 400);
+  const name = nameCheck.value;
   const city = String(body.city || user.city || "").trim() || null;
   const rating = parseInt(body.rating, 10);
   const comment = String(body.comment || "").trim();
 
-  if (!name) return fail("Please enter your name.");
   if (!Number.isFinite(rating) || rating < 1 || rating > 5) return fail("Rating must be between 1 and 5 stars.");
   if (comment.length < 6) return fail("Please write at least a short review (6+ characters).");
 

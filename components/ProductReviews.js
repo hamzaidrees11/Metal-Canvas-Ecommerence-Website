@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { fetchJson } from "@/lib/fetch-safe";
+import { sanitizeNameInput, validateFullName } from "@/lib/auth-validation";
 
 export default function ProductReviews({
   productId,
@@ -29,10 +30,12 @@ export default function ProductReviews({
     if (saving || !canReview) return;
     setError("");
     setDone(false);
+    const nameCheck = validateFullName(name);
+    if (!nameCheck.ok) return setError(nameCheck.error);
     setSaving(true);
     const { ok, data, error: reqErr } = await fetchJson(`/api/products/${productId}/reviews`, {
       method: "POST",
-      body: JSON.stringify({ name, city, rating, comment }),
+      body: JSON.stringify({ name: nameCheck.value, city, rating, comment }),
     });
     setSaving(false);
     if (!ok) return setError(reqErr || "Could not post review.");
@@ -118,7 +121,16 @@ export default function ProductReviews({
             </div>
             <div className="field">
               <label htmlFor="rev-name">Display name *</label>
-              <input id="rev-name" className="input" required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+              <input
+                id="rev-name"
+                className="input"
+                required
+                minLength={3}
+                maxLength={50}
+                placeholder="Letters & spaces only"
+                value={name}
+                onChange={(e) => setName(sanitizeNameInput(e.target.value))}
+              />
             </div>
             <div className="field">
               <label htmlFor="rev-city">City (optional)</label>

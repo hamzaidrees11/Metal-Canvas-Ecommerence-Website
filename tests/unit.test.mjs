@@ -2995,3 +2995,133 @@ describe("Unit 55: Street Address Integrity (Blocks Name, Email & Phone Number i
     );
   });
 });
+
+describe("Unit 56: Site-Wide Input Integrity (No Strings in Phone, Letters+Spaces Only in Name, No Email/Phone/Name in Address)", () => {
+  it("sanitizes name and phone inputs live and strictly rejects strings in phone or digits/symbols in names", async () => {
+    const { sanitizeNameInput, sanitizePhoneInput, validatePakPhone, validateFullName } = await import(
+      "../lib/auth-validation.js"
+    );
+
+    // Name sanitizer strips numbers and special characters, preserving letters and spaces only
+    assert.equal(sanitizeNameInput("Hamza123!@# Idrees99"), "Hamza Idrees");
+    assert.equal(sanitizeNameInput("  Ali   Khan  "), "Ali Khan ");
+    assert.equal(sanitizeNameInput("123456@#$"), "");
+
+    // Phone sanitizer strips all strings/letters while preserving digits and formatting
+    assert.equal(sanitizePhoneInput("abc0300xyz1234567"), "03001234567");
+    assert.equal(sanitizePhoneInput("hello world"), "");
+    assert.equal(sanitizePhoneInput("+92 300-1234567"), "+92 300-1234567");
+
+    // Strict phone validator rejects strings/letters and invalid numbers
+    assert.equal(validatePakPhone("hello world", { required: true }).ok, false);
+    assert.equal(validatePakPhone("0300abc4567", { required: true }).ok, false);
+    assert.equal(validatePakPhone("zero three zero", { required: false }).ok, false);
+    assert.equal(validatePakPhone("", { required: false }).ok, true);
+    assert.equal(validatePakPhone("03001234567", { required: true }).ok, true);
+    assert.equal(validatePakPhone("+92 300 1234567", { required: true }).ok, true);
+
+    // Name validator allows letters + spaces only
+    assert.equal(validateFullName("Muhammad Ali").ok, true);
+    assert.equal(validateFullName("Ali 123").ok, false);
+    assert.equal(validateFullName("Ali@Khan").ok, false);
+  });
+
+  it("enforces site-wide name, phone, and address integrity across ALL customer forms and server APIs", () => {
+    const read = (rel) => fs.readFileSync(path.resolve(process.cwd(), rel), "utf8");
+
+    const clientFormsWithNameAndPhone = [
+      "components/AuthForm.js",
+      "app/checkout/CheckoutForm.js",
+      "components/AccountProfileForm.js",
+      "app/contact/ContactForm.js",
+      "app/custom-design/CustomDesignForm.js",
+      "components/ProductDetailClient.js",
+    ];
+    for (const file of clientFormsWithNameAndPhone) {
+      const src = read(file);
+      assert.ok(
+        src.includes("sanitizeNameInput") &&
+          src.includes("sanitizePhoneInput") &&
+          src.includes("validateFullName") &&
+          src.includes("validatePakPhone"),
+        `${file} must enforce live name & phone sanitizers and validators`
+      );
+    }
+
+    assert.ok(
+      read("components/ProductReviews.js").includes("sanitizeNameInput") &&
+        read("components/ProductReviews.js").includes("validateFullName") &&
+        read("components/SavedCardsManager.js").includes("sanitizeNameInput") &&
+        read("components/CustomRequestOnlinePanel.js").includes("sanitizeNameInput") &&
+        read("components/AdminSettingsForm.js").includes("sanitizePhoneInput"),
+      "Review, Saved Cards, Custom Payment, and Admin Settings forms must enforce name/phone input sanitizers"
+    );
+
+    const serverRoutes = [
+      ["lib/order-service.js", ["validateFullName", "validateEmail", "validatePakPhone", "validateStreetAddress"]],
+      ["app/api/account/profile/route.js", ["validateFullName", "validatePakPhone", "validateStreetAddress"]],
+      ["app/api/contact/route.js", ["validateFullName", "validateEmail", "validatePakPhone"]],
+      ["app/api/custom-requests/route.js", ["validateFullName", "validateEmail", "validatePakPhone"]],
+      ["app/api/products/[id]/reviews/route.js", ["validateFullName"]],
+      ["app/api/settings/route.js", ["validateEmail", "/[A-Za-z]/"]],
+    ];
+    for (const [file, tokens] of serverRoutes) {
+      const src = read(file);
+      for (const tok of tokens) {
+        assert.ok(src.includes(tok), `${file} must enforce ${tok} server-side`);
+      }
+    }
+  });
+});
+
+describe("Unit 57: Clean Modern Admin Panel (Zero Dead Legacy Controls)", () => {
+  it("removes outdated unused storefront sections from Page Customizer, Categories, ProductForm, Orders, and Invoice", () => {
+    const read = (rel) => fs.readFileSync(path.resolve(process.cwd(), rel), "utf8");
+    const customizer = read("components/AdminCustomizerClient.js");
+    const catClient = read("components/AdminCategoriesClient.js");
+    const prodForm = read("components/ProductForm.js");
+    const ordersPage = read("app/admin/orders/page.js");
+    const invoicePage = read("app/admin/orders/[id]/invoice/page.js");
+    const homePage = read("app/page.js");
+
+    // Page Customizer: dead legacy home sections removed, active sections kept
+    assert.ok(
+      !customizer.includes("dualShowcase") &&
+        !customizer.includes("workshopSection") &&
+        !customizer.includes("categoriesSection") &&
+        !customizer.includes("reviewsSection") &&
+        !customizer.includes("ctaBand") &&
+        customizer.includes('id: "sections", label: "Home Sections"') &&
+        customizer.includes("content.trust.show") &&
+        customizer.includes("content.bestsellersSection.show"),
+      "AdminCustomizerClient must remove dead legacy Home sections while keeping active Trust Strip & Featured Products"
+    );
+    assert.ok(
+      homePage.includes("content.bestsellersSection.show") && !homePage.includes("categoriesSection.show"),
+      "Home page product visibility must map cleanly to bestsellersSection.show"
+    );
+
+    // Categories: dead ?tab=dual link and unused cover image upload removed
+    assert.ok(
+      !catClient.includes("tab=dual") && !catClient.includes('id="cat-img"') && !catClient.includes('id="cat-file"'),
+      "AdminCategoriesClient must remove dead Home Showcase Cards link and unused category cover image fields"
+    );
+
+    // ProductForm: dead multi-facet sidebar fields removed, active search keywords & color swatches kept
+    assert.ok(
+      !prodForm.includes('id="pf-size-bucket"') &&
+        !prodForm.includes("PLACEMENT_OPTIONS") &&
+        !prodForm.includes("ROOM_OPTIONS") &&
+        !prodForm.includes("MATERIAL_OPTIONS") &&
+        prodForm.includes('id="pf-search-keywords"') &&
+        prodForm.includes("COLOR_OPTIONS"),
+      "ProductForm must remove unused sidebar facet fields while keeping active searchKeywords and color swatches"
+    );
+
+    // Orders & Invoice: removed postalCode
+    assert.ok(
+      !ordersPage.includes("postalCode") && !invoicePage.includes("postalCode"),
+      "Admin Orders and Invoice pages must not render removed postalCode fields"
+    );
+  });
+});
