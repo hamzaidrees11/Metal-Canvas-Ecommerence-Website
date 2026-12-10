@@ -2289,10 +2289,10 @@ describe("Unit 45: Ultra-Simple 3-View Navigation (All Products, Ready-Made, Cus
     assert.ok(
       !shopSrc.includes("ShopFilterSidebar") &&
         !shopSrc.includes("getCategoryTree") &&
-        shopSrc.includes("filter-all") &&
-        shopSrc.includes("filter-ready-made") &&
-        shopSrc.includes("filter-custom-order"),
-      "Shop page must show only All Products, Ready-Made, and Custom Order with full-width product grid and no filter sidebar"
+        shopSrc.includes("All Products") &&
+        !shopSrc.includes("filter-ready-made") &&
+        !shopSrc.includes("filter-custom-order"),
+      "Shop page must show clean All Products catalog without duplicate Ready-Made / Custom Order buttons or filter sidebar"
     );
     assert.ok(
       toolbarSrc.includes('id="shop-search"') &&

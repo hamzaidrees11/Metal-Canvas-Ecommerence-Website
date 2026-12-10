@@ -83,52 +83,25 @@ export default async function ShopPage({ searchParams }) {
       <JsonLd data={collectionLd} />
       <JsonLd data={buildBreadcrumbLd(crumbs, base)} />
 
-      <header
-        className="page-head"
-        style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: "1rem", flexWrap: "wrap" }}
-      >
-        <div>
-          <nav className="crumbs" aria-label="Breadcrumb" style={{ marginBottom: "0.5rem" }}>
-            <Link href="/">Home</Link>/
-            <span>{isReadyOnly ? "Ready-Made" : "All Products"}</span>
-          </nav>
-          <span className="eyebrow">
-            {isReadyOnly ? "Ready to Ship · In Stock" : "Metal Canvas Catalog"}
-          </span>
-          <h1 style={{ marginTop: "0.45rem" }}>
-            {isReadyOnly ? "Ready-Made Collection" : "All Products"}
-          </h1>
-          <p className="lead">
-            {isReadyOnly
-              ? "In-stock handcrafted metal shelves, display racks, and decor ready to dispatch nationwide."
-              : "Browse our handcrafted metal pieces — or order a 100% custom design built to your exact measurements."}
-          </p>
-        </div>
-        <Link href="/custom-design" className="btn btn-brass btn-sm">
-          Custom Order →
-        </Link>
+      <header className="page-head">
+        <nav className="crumbs" aria-label="Breadcrumb" style={{ marginBottom: "0.5rem" }}>
+          <Link href="/">Home</Link>/
+          <span>{isReadyOnly ? "Ready-Made" : filters.category ? "Category" : "All Products"}</span>
+        </nav>
+        <span className="eyebrow">Metal Canvas Catalog</span>
+        <h1 style={{ marginTop: "0.45rem" }}>All Products</h1>
+        <p className="lead">
+          Browse our handcrafted metal shelves, furniture, and decor crafted in Pakistan.
+        </p>
       </header>
 
-      {/* Simple 3-option navigation bar: All Products, Ready-Made, Custom Order */}
-      <nav className="shop-cat-bar" aria-label="Catalog views">
-        <Link
-          href="/shop"
-          className={`shop-cat-pill ${!isReadyOnly ? "active" : ""}`}
-          id="filter-all"
-        >
-          All Products
-        </Link>
-        <Link
-          href="/shop?availability=ready-made"
-          className={`shop-cat-pill ${isReadyOnly ? "active" : ""}`}
-          id="filter-ready-made"
-        >
-          Ready-Made
-        </Link>
-        <Link href="/custom-design" className="shop-cat-pill" id="filter-custom-order">
-          Custom Order →
-        </Link>
-      </nav>
+      {(isReadyOnly || filters.category) && (
+        <nav className="shop-cat-bar" aria-label="Catalog view">
+          <Link href="/shop" className="shop-cat-pill active" id="filter-all">
+            ← All Products
+          </Link>
+        </nav>
+      )}
 
       <section style={{ paddingBottom: "3.5rem" }}>
         <ShopToolbar
