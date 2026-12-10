@@ -216,6 +216,12 @@ export async function POST(request) {
     });
     if (auth.error) return fail(auth.error, auth.status);
 
+    const rawReceipt = String(body.receiptImage || "").trim();
+    if (rawReceipt && !isAllowedUploadUrl(rawReceipt)) {
+      return fail("Uploaded payment receipt must be a valid JPG, PNG, or WebP image.", 400);
+    }
+    const receiptAttachment = rawReceipt || null;
+
     const isInstantCardPaid = auth.paymentMethod === "CARD" && !auth.gatewayRedirectUrl;
     const now = new Date();
     const nextPaymentStatus = isInstantCardPaid ? "ADVANCE_PAID" : "PENDING_VERIFICATION";
@@ -230,7 +236,8 @@ export async function POST(request) {
             ? `Quote approved & 60% mandatory advance (${formatPKR(advanceAmount)}) paid instantly (${auth.cardBrand} •••• ${auth.cardLast4}, Ref: ${auth.paymentRef}). Remaining 40% balance (${formatPKR(balanceAmount)}) due when product is ready.`
             : auth.gatewayRedirectUrl
               ? `Quote approved — redirected to live Card Gateway for 60% mandatory advance (${formatPKR(advanceAmount)}, Ref: ${auth.paymentRef}).`
-              : `Quote approved & 60% mandatory advance (${formatPKR(advanceAmount)}) submitted via Bank Transfer (${auth.paymentRef}). Remaining 40% balance (${formatPKR(balanceAmount)}) due when product is ready.`,
+              : `Quote approved & 60% mandatory advance (${formatPKR(advanceAmount)}) submitted via Bank Transfer (${auth.paymentRef})${receiptAttachment ? " with payment receipt attached" : ""}. Remaining 40% balance (${formatPKR(balanceAmount)}) due when product is ready.`,
+          attachmentUrl: receiptAttachment,
         },
       });
       return tx.customRequest.update({
@@ -297,6 +304,12 @@ export async function POST(request) {
     });
     if (auth.error) return fail(auth.error, auth.status);
 
+    const rawReceipt = String(body.receiptImage || "").trim();
+    if (rawReceipt && !isAllowedUploadUrl(rawReceipt)) {
+      return fail("Uploaded payment receipt must be a valid JPG, PNG, or WebP image.", 400);
+    }
+    const receiptAttachment = rawReceipt || null;
+
     const isInstantCardPaid = auth.paymentMethod === "CARD" && !auth.gatewayRedirectUrl;
     const now = new Date();
     const nextPaymentStatus = isInstantCardPaid ? "PAID" : "BALANCE_PENDING_VERIFICATION";
@@ -311,7 +324,8 @@ export async function POST(request) {
             ? `Remaining 40% final balance (${formatPKR(balanceAmount)}) paid instantly (${auth.cardBrand} •••• ${auth.cardLast4}, Ref: ${auth.paymentRef}). Total 100% (${formatPKR(cr.quotedPrice)}) paid — ready for dispatch!`
             : auth.gatewayRedirectUrl
               ? `Redirected to live Card Gateway for remaining 40% final balance (${formatPKR(balanceAmount)}, Ref: ${auth.paymentRef}).`
-              : `Remaining 40% final balance (${formatPKR(balanceAmount)}) submitted via Bank Transfer (${auth.paymentRef}) for verification prior to dispatch.`,
+              : `Remaining 40% final balance (${formatPKR(balanceAmount)}) submitted via Bank Transfer (${auth.paymentRef})${receiptAttachment ? " with payment receipt attached" : ""} for verification prior to dispatch.`,
+          attachmentUrl: receiptAttachment,
         },
       });
       return tx.customRequest.update({

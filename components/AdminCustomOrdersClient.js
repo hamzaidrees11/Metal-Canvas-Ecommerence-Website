@@ -22,7 +22,7 @@ import {
   sanitizeCustomReceipt,
   splitAdminNotesAndReceipt,
 } from "@/lib/custom-receipt";
-import { CUSTOM_STAGE_STEPS, getCustomStageProgress } from "@/lib/custom-stages";
+import { CUSTOM_STAGE_STEPS, extractPaymentReceiptImages, getCustomStageProgress } from "@/lib/custom-stages";
 import { fetchJson } from "@/lib/fetch-safe";
 
 function uid(prefix = "row") {
@@ -331,6 +331,7 @@ function CustomRequestCard({ req: initialReq }) {
 
   const advRef = req.advancePaymentRef || req.paymentRef;
   const advMethod = req.advancePaymentMethod || req.paymentMethod;
+  const { advanceReceiptUrl, balanceReceiptUrl } = extractPaymentReceiptImages(messages);
 
   return (
     <article
@@ -452,16 +453,36 @@ function CustomRequestCard({ req: initialReq }) {
           <div className={`stage-action-bar ${stage.adminAttention ? "is-attention" : ""}`}>
             <div className="stage-action-copy">
               <div className="stage-action-summary">{stage.adminSummary}</div>
-              {stage.pay.isAdvancePending && advRef && (
+              {stage.pay.isAdvancePending && (advRef || advanceReceiptUrl) && (
                 <div className="stage-tid-pill">
-                  <strong>60% Transfer Reference to Verify:</strong> {paymentLabel(advMethod)} · <code>{advRef}</code> ·{" "}
-                  <strong>{formatPKR(stage.pay.advanceAmount)}</strong>
+                  {advRef && (
+                    <div>
+                      <strong>60% Transfer Reference to Verify:</strong> {paymentLabel(advMethod)} · <code>{advRef}</code> ·{" "}
+                      <strong>{formatPKR(stage.pay.advanceAmount)}</strong>
+                    </div>
+                  )}
+                  {advanceReceiptUrl && (
+                    <a href={advanceReceiptUrl} target="_blank" rel="noreferrer" className="link" style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", marginTop: "0.35rem", fontSize: "0.82rem" }}>
+                      <img src={optimizeImageUrl(advanceReceiptUrl, 120)} alt="60% payment receipt" style={{ width: 42, height: 42, objectFit: "cover", borderRadius: 4, border: "1px solid var(--line)" }} />
+                      <span>View Uploaded 60% Bank Receipt ↗</span>
+                    </a>
+                  )}
                 </div>
               )}
-              {stage.pay.isBalancePending && req.balancePaymentRef && (
+              {stage.pay.isBalancePending && (req.balancePaymentRef || balanceReceiptUrl) && (
                 <div className="stage-tid-pill">
-                  <strong>40% Balance Reference to Verify:</strong> {paymentLabel(req.balancePaymentMethod)} ·{" "}
-                  <code>{req.balancePaymentRef}</code> · <strong>{formatPKR(stage.pay.balanceAmount)}</strong>
+                  {req.balancePaymentRef && (
+                    <div>
+                      <strong>40% Balance Reference to Verify:</strong> {paymentLabel(req.balancePaymentMethod)} ·{" "}
+                      <code>{req.balancePaymentRef}</code> · <strong>{formatPKR(stage.pay.balanceAmount)}</strong>
+                    </div>
+                  )}
+                  {balanceReceiptUrl && (
+                    <a href={balanceReceiptUrl} target="_blank" rel="noreferrer" className="link" style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", marginTop: "0.35rem", fontSize: "0.82rem" }}>
+                      <img src={optimizeImageUrl(balanceReceiptUrl, 120)} alt="40% payment receipt" style={{ width: 42, height: 42, objectFit: "cover", borderRadius: 4, border: "1px solid var(--line)" }} />
+                      <span>View Uploaded 40% Bank Receipt ↗</span>
+                    </a>
+                  )}
                 </div>
               )}
             </div>
@@ -695,6 +716,11 @@ function CustomRequestCard({ req: initialReq }) {
                       Ref: <code>{advRef}</code>
                     </div>
                   )}
+                  {advanceReceiptUrl && (
+                    <a href={advanceReceiptUrl} target="_blank" rel="noreferrer" className="link" style={{ fontSize: "0.78rem", display: "inline-block", marginTop: "0.2rem" }}>
+                      View 60% Bank Receipt ↗
+                    </a>
+                  )}
                 </div>
                 <strong className="num">{stage.pay.total > 0 ? formatPKR(stage.pay.advanceAmount) : "—"}</strong>
               </div>
@@ -714,6 +740,11 @@ function CustomRequestCard({ req: initialReq }) {
                     <div className="muted" style={{ fontSize: "0.76rem", wordBreak: "break-all" }}>
                       Ref: <code>{req.balancePaymentRef}</code>
                     </div>
+                  )}
+                  {balanceReceiptUrl && (
+                    <a href={balanceReceiptUrl} target="_blank" rel="noreferrer" className="link" style={{ fontSize: "0.78rem", display: "inline-block", marginTop: "0.2rem" }}>
+                      View 40% Bank Receipt ↗
+                    </a>
                   )}
                 </div>
                 <strong className="num">{stage.pay.total > 0 ? formatPKR(stage.pay.balanceAmount) : "—"}</strong>
@@ -1105,6 +1136,17 @@ function CustomRequestCard({ req: initialReq }) {
                         {fmtDateTime(m.createdAt)}
                       </div>
                       <div style={{ fontSize: "0.88rem", whiteSpace: "pre-wrap", marginTop: "0.18rem" }}>{m.body}</div>
+                      {m.attachmentUrl && (
+                        <a href={m.attachmentUrl} target="_blank" rel="noreferrer" style={{ display: "inline-block", marginTop: "0.35rem" }}>
+                          <img
+                            src={optimizeImageUrl(m.attachmentUrl, 200)}
+                            alt="Uploaded attachment"
+                            loading="lazy"
+                            decoding="async"
+                            style={{ width: 88, height: 88, objectFit: "cover", borderRadius: 6, border: "1px solid var(--line)" }}
+                          />
+                        </a>
+                      )}
                     </div>
                   ))}
                 </div>

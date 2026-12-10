@@ -88,7 +88,7 @@ import {
 } from "../lib/coupon-guard-core.js";
 import { VERIFIED_REVIEW_ORDER_STATUSES, classifyReviewEligibility } from "../lib/reviews-core.js";
 import { resolveConfiguredAdmin, syncAdminAccount } from "../lib/admin-sync-core.js";
-import { CUSTOM_STAGE_STEPS, getCustomStageProgress } from "../lib/custom-stages.js";
+import { CUSTOM_STAGE_STEPS, extractPaymentReceiptImages, getCustomStageProgress } from "../lib/custom-stages.js";
 import { composeAdminNotesWithReceipt } from "../lib/custom-receipt.js";
 import {
   customReceiptPdfFilename,
@@ -3320,9 +3320,9 @@ describe("Unit 59: Customizable Custom Order Official Receipt Builder (Materials
     assert.ok(
       receiptPage.includes("CustomReceiptSheet") &&
         receiptPage.includes("PrintButton") &&
-        customerPanel.includes("CustomReceiptSheet") &&
-        customerPanel.includes("window.print()"),
-      "Both Admin receipt route and Customer portal must render & print the Official Metal Canvas Receipt"
+        customerPanel.includes("Download PDF") &&
+        !customerPanel.includes("CustomReceiptSheet"),
+      "Admin receipt route must render & print Official Metal Canvas Receipt while Customer tracker provides direct Download PDF without inline receipt clutter"
     );
     const pdfSrc = read("lib/receipt-pdf.js");
     assert.ok(
@@ -3639,6 +3639,55 @@ describe("Unit 62: Fluid Responsive Viewport Containment (Mobile, Gmail WebView 
       emailSrc.includes("width:100%;max-width:600px;box-sizing:border-box") &&
         emailSrc.includes("word-break:break-all"),
       "Email layout and PDF attachment card must scale cleanly inside narrow mobile Gmail screens"
+    );
+  });
+});
+
+describe("Unit 63: Simplified Single-Active-Step Customer Tracker, Bank Receipt Upload & No Inline PDF View", () => {
+  it("extracts customer-uploaded 60% advance and 40% balance receipt screenshots cleanly from messages", () => {
+    const res = extractPaymentReceiptImages([
+      {
+        senderRole: "CUSTOMER",
+        body: "Quote approved & 60% mandatory advance (Rs 12,000) submitted via Bank Transfer (IBFT-123) with payment receipt attached.",
+        attachmentUrl: "/api/uploads/advance-slip.jpg",
+      },
+      {
+        senderRole: "ADMIN",
+        body: "60% verified, crafting started!",
+        attachmentUrl: null,
+      },
+      {
+        senderRole: "CUSTOMER",
+        body: "Remaining 40% final balance (Rs 8,000) submitted via Bank Transfer (IBFT-456) with payment receipt attached.",
+        attachmentUrl: "/api/uploads/balance-slip.png",
+      },
+    ]);
+    assert.equal(res.advanceReceiptUrl, "/api/uploads/advance-slip.jpg");
+    assert.equal(res.balanceReceiptUrl, "/api/uploads/balance-slip.png");
+  });
+
+  it("renders unified vertical accordion (active open, done green tick minimized), direct PDF download without inline sheet, and Bank receipt upload", () => {
+    const read = (rel) => fs.readFileSync(path.resolve(process.cwd(), rel), "utf8");
+    const customerPanel = read("components/CustomRequestOnlinePanel.js");
+    const adminClient = read("components/AdminCustomOrdersClient.js");
+    const actionApi = read("app/api/custom-requests/action/route.js");
+
+    assert.ok(
+      customerPanel.includes("vertical-stage-list") &&
+        customerPanel.includes("vstep-item") &&
+        customerPanel.includes("openStepKey") &&
+        customerPanel.includes("Download PDF") &&
+        !customerPanel.includes("CustomReceiptSheet") &&
+        customerPanel.includes("Upload Bank Payment Receipt / Screenshot") &&
+        customerPanel.includes("receiptImage"),
+      "Customer tracker must use unified vertical single-active-step accordion, direct Download PDF only, and Bank receipt screenshot upload"
+    );
+    assert.ok(
+      actionApi.includes("body.receiptImage") &&
+        actionApi.includes("attachmentUrl: receiptAttachment") &&
+        adminClient.includes("extractPaymentReceiptImages") &&
+        adminClient.includes("View Uploaded 60% Bank Receipt"),
+      "Action API must store uploaded payment receipt safely and Admin approval bar must display it for verification"
     );
   });
 });
