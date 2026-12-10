@@ -265,7 +265,7 @@ export function CartProvider({ children, shippingThreshold = FREE_SHIPPING_THRES
                 setDrawerOpen(true);
               }}
             >
-              Quick checkout →
+              View Cart &amp; Checkout →
             </button>
           </span>
         </div>

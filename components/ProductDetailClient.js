@@ -37,7 +37,7 @@ export default function ProductDetailClient({
   shippingFee = 250,
   expressProfile = null,
 }) {
-  const { add, items } = useCart();
+  const { add, items, openDrawer } = useCart();
   const router = useRouter();
 
   const gallery = images && images.length > 0 ? images : [product.image].filter(Boolean);
@@ -312,17 +312,9 @@ export default function ProductDetailClient({
     };
   }
 
-  function handleCheckoutNow() {
-    if (soldOut || uploading) return;
-    if (available > 0) {
-      add(buildPayload(), Math.min(qty, available));
-    }
-    router.push("/checkout");
-  }
-
   async function handleOneClickBuy() {
     if (!hasSavedCard) {
-      handleCheckoutNow();
+      openDrawer();
       return;
     }
     if (oneClickBusy) return;
@@ -750,7 +742,7 @@ export default function ProductDetailClient({
           </div>
           <button
             type="button"
-            className="btn"
+            className="btn btn-brass"
             id="add-to-cart"
             disabled={soldOut || available === 0 || uploading}
             onClick={() => {
@@ -758,22 +750,7 @@ export default function ProductDetailClient({
               setQty(1);
             }}
           >
-            {soldOut ? "Sold out" : available === 0 ? "Max in cart" : "Add to cart"}
-          </button>
-          <button
-            type="button"
-            className="btn btn-brass"
-            id="buy-now"
-            disabled={soldOut || uploading || oneClickBusy}
-            onClick={hasSavedCard ? handleOneClickBuy : handleCheckoutNow}
-          >
-            {hasSavedCard
-              ? oneClickBusy
-                ? "Processing…"
-                : expressProfile?.ready
-                ? `⚡ 1-Click Buy · ${formatPKR(estTotal)}`
-                : "⚡ 1-Click Buy Now"
-              : "Checkout"}
+            {soldOut ? "Sold out" : available === 0 ? "Max in Cart" : "Add to Cart"}
           </button>
           <WishlistButton
             variant="button"
@@ -788,6 +765,31 @@ export default function ProductDetailClient({
               allowCod: Boolean(product.allowCod),
             }}
           />
+          {items.length > 0 && (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              id="pdp-view-cart"
+              onClick={openDrawer}
+            >
+              View Cart &amp; Checkout →
+            </button>
+          )}
+          {hasSavedCard && !soldOut && (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              id="buy-now"
+              disabled={uploading || oneClickBusy}
+              onClick={handleOneClickBuy}
+            >
+              {oneClickBusy
+                ? "Processing…"
+                : expressProfile?.ready
+                ? `⚡ 1-Click Buy · ${formatPKR(estTotal)}`
+                : "⚡ 1-Click Buy Now"}
+            </button>
+          )}
         </div>
 
         {expressProfile?.ready && !soldOut && (

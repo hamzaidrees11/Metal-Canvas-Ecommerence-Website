@@ -1,27 +1,44 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { useCart } from "./CartProvider";
+import { useCart, cartKeyFor } from "./CartProvider";
 
-/** Quick-add button (compact) or full quantity selector + add / buy now (product page). */
+/** Quick-add button (compact for Shop/Home product cards) or full quantity selector + Add to Cart. */
 export default function AddToCartButton({ product, compact = false }) {
-  const { add, items } = useCart();
-  const router = useRouter();
+  const { add, items, openDrawer } = useCart();
   const [qty, setQty] = useState(1);
-  const inCart = items.find((i) => i.id === product.id)?.quantity ?? 0;
-  const available = Math.max(0, product.stock - inCart);
-  const soldOut = product.stock <= 0;
+
+  const itemKey = cartKeyFor({
+    id: product.id,
+    variantLabel: product.variantLabel || null,
+    customText: product.customText || "",
+    customImage: product.customImage || "",
+  });
+  const inCart = items.find((i) => i.key === itemKey || i.id === product.id)?.quantity ?? 0;
+  const stock = Number(product.stock ?? 0);
+  const available = Math.max(0, stock - inCart);
+  const soldOut = stock <= 0;
 
   if (compact) {
     return (
       <button
-        className="btn btn-sm add-btn"
+        type="button"
+        className="btn btn-brass btn-sm add-btn"
         id={`add-to-cart-${product.id}`}
         disabled={soldOut || available === 0}
-        onClick={() => add(product, 1)}
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          add(product, 1);
+        }}
       >
-        {soldOut ? "Sold out" : available === 0 ? "In cart" : "Add"}
+        {soldOut
+          ? "Sold out"
+          : available === 0
+          ? `In Cart (${inCart})`
+          : inCart > 0
+          ? `Add to Cart (${inCart})`
+          : "Add to Cart"}
       </button>
     );
   }
@@ -29,12 +46,13 @@ export default function AddToCartButton({ product, compact = false }) {
   return (
     <div className="buy-row">
       <div className="qty" aria-label="Quantity">
-        <button id="qty-decrease" onClick={() => setQty((q) => Math.max(1, q - 1))} disabled={qty <= 1} aria-label="Decrease">
+        <button id="qty-decrease" type="button" onClick={() => setQty((q) => Math.max(1, q - 1))} disabled={qty <= 1} aria-label="Decrease">
           −
         </button>
         <span>{qty}</span>
         <button
           id="qty-increase"
+          type="button"
           onClick={() => setQty((q) => Math.min(available || 1, q + 1))}
           disabled={qty >= available}
           aria-label="Increase"
@@ -43,7 +61,8 @@ export default function AddToCartButton({ product, compact = false }) {
         </button>
       </div>
       <button
-        className="btn"
+        type="button"
+        className="btn btn-brass"
         id="add-to-cart"
         disabled={soldOut || available === 0}
         onClick={() => {
@@ -51,19 +70,13 @@ export default function AddToCartButton({ product, compact = false }) {
           setQty(1);
         }}
       >
-        {soldOut ? "Sold out" : available === 0 ? "Max quantity in cart" : "Add to cart"}
+        {soldOut ? "Sold out" : available === 0 ? "Max in Cart" : "Add to Cart"}
       </button>
-      <button
-        className="btn btn-brass"
-        id="buy-now"
-        disabled={soldOut || available === 0}
-        onClick={() => {
-          add(product, qty);
-          router.push("/checkout");
-        }}
-      >
-        Buy now
-      </button>
+      {items.length > 0 && (
+        <button type="button" className="btn btn-ghost" id="view-cart-btn" onClick={openDrawer}>
+          View Cart &amp; Checkout →
+        </button>
+      )}
     </div>
   );
 }

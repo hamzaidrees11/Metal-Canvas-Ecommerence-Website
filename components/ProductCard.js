@@ -11,12 +11,14 @@ export default function ProductCard({ product, priority = false }) {
   const primaryImage = allImages[0] || product.image;
   const secondaryImage = allImages[1] || null;
   const variants = parseProductVariants(product.variants);
+  const defaultVariant = variants.length > 0 ? variants.find((v) => v.stock > 0) || variants[0] : null;
   const pricing = resolveProductPricing(product);
   const displayPrice = pricing.price;
   const originalPrice = pricing.originalPrice;
   const onSale = pricing.onSale;
   const off = pricing.discountPercent;
-  const soldOut = product.stock <= 0;
+  const effectiveStock = defaultVariant ? defaultVariant.stock : product.stock;
+  const soldOut = effectiveStock <= 0;
   const availability = resolveProductAvailability(product);
   const readyToShip = availability === "ready-made" && !soldOut;
   const swatches = getProductColorSwatches(product);
@@ -24,6 +26,28 @@ export default function ProductCard({ product, priority = false }) {
   const reviews = Array.isArray(product.reviews) ? product.reviews : [];
   const avgRating =
     reviews.length > 0 ? (reviews.reduce((s, r) => s + r.rating, 0) / reviews.length).toFixed(1) : null;
+
+  const cartPayload = {
+    id: product.id,
+    slug: product.slug,
+    name: product.name,
+    price: defaultVariant ? defaultVariant.price : product.price,
+    image: defaultVariant?.image || product.image,
+    stock: effectiveStock,
+    allowCod: Boolean(product.allowCod),
+    variantLabel: defaultVariant ? defaultVariant.label : null,
+  };
+
+  const wishlistPayload = {
+    id: product.id,
+    slug: product.slug,
+    name: product.name,
+    price: displayPrice,
+    comparePrice: originalPrice,
+    image: product.image,
+    stock: effectiveStock,
+    allowCod: Boolean(product.allowCod),
+  };
 
   return (
     <article className="product-card">
@@ -51,18 +75,6 @@ export default function ProductCard({ product, priority = false }) {
             {allImages.length > 1 ? `${allImages.length} photos` : ""}
           </span>
         )}
-        <WishlistButton
-          product={{
-            id: product.id,
-            slug: product.slug,
-            name: product.name,
-            price: displayPrice,
-            comparePrice: originalPrice,
-            image: product.image,
-            stock: product.stock,
-            allowCod: Boolean(product.allowCod),
-          }}
-        />
       </div>
       <div className="product-body">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
@@ -100,24 +112,10 @@ export default function ProductCard({ product, priority = false }) {
               </s>
             )}
           </span>
-          {variants.length > 0 || product.customizable ? (
-            <Link href={`/product/${product.slug}`} className="btn btn-sm add-btn">
-              {soldOut ? "Sold out" : "Options"}
-            </Link>
-          ) : (
-            <AddToCartButton
-              product={{
-                id: product.id,
-                slug: product.slug,
-                name: product.name,
-                price: product.price,
-                image: product.image,
-                stock: product.stock,
-                allowCod: Boolean(product.allowCod),
-              }}
-              compact
-            />
-          )}
+        </div>
+        <div className="product-card-actions">
+          <AddToCartButton product={cartPayload} compact />
+          <WishlistButton product={wishlistPayload} variant="card" />
         </div>
       </div>
     </article>

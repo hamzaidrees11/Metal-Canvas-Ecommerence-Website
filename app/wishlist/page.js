@@ -56,15 +56,15 @@ export default function WishlistPage() {
                         </s>
                       )}
                     </span>
-                    <div style={{ display: "flex", gap: "0.4rem" }}>
+                    <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }}>
                       <button
                         type="button"
-                        className="btn btn-sm"
+                        className="btn btn-brass btn-sm"
                         onClick={() => {
                           add(p, 1);
                         }}
                       >
-                        Add
+                        Add to Cart
                       </button>
                       <button type="button" className="btn btn-ghost btn-sm" onClick={() => remove(p.id)}>
                         Remove

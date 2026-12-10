@@ -611,15 +611,15 @@ describe("Unit 18: Product Multi-Photo Gallery Visibility & Optimization Guard",
 });
 
 describe("Unit 19: 1-Click Buy Now Visibility Guard (Saved Card Only)", () => {
-  it("shows 1-Click Buy Now only when user has a saved card and falls back to Checkout otherwise", () => {
+  it("shows 1-Click Buy Now only when user has a saved card while guiding standard shoppers through Add to Cart -> Cart -> Checkout", () => {
     const pdp = fs.readFileSync(path.resolve(process.cwd(), "components/ProductDetailClient.js"), "utf8");
     assert.ok(
       pdp.includes("const hasSavedCard = Boolean(expressProfile?.defaultCard)"),
       "ProductDetailClient must gate 1-Click Buy on saved card presence"
     );
     assert.ok(
-      pdp.includes('onClick={hasSavedCard ? handleOneClickBuy : handleCheckoutNow}') && pdp.includes(': "Checkout"'),
-      "Users without a saved card must see Checkout button navigating to /checkout"
+      pdp.includes("hasSavedCard && !soldOut") && pdp.includes('id="pdp-view-cart"') && pdp.includes("openDrawer"),
+      "Standard shoppers add to cart and proceed via Cart drawer/page to Checkout; 1-Click Buy renders only for saved-card users"
     );
     assert.ok(
       pdp.includes("showExpressModal && hasSavedCard"),
@@ -2685,6 +2685,41 @@ describe("Unit 50: Top Header Layout (Top-Left Browse by Category + Home, Shop, 
     assert.ok(
       cssSrc.includes(".browse-cat-btn") && cssSrc.includes(".cat-drawer-panel") && cssSrc.includes(".mobile-top-tabs"),
       "globals.css must style the top-left Browse by Category button, left drawer, and mobile top tabs"
+    );
+  });
+});
+
+describe("Unit 51: Explicit Add to Cart & Add to Wishlist Actions on Every Product + Cart-to-Checkout Flow", () => {
+  it("renders both Add to Cart and Add to Wishlist buttons on ProductCard and PDP, flowing into Cart -> Checkout", () => {
+    const cardSrc = fs.readFileSync(path.resolve(process.cwd(), "components/ProductCard.js"), "utf8");
+    const addBtnSrc = fs.readFileSync(path.resolve(process.cwd(), "components/AddToCartButton.js"), "utf8");
+    const wishBtnSrc = fs.readFileSync(path.resolve(process.cwd(), "components/WishlistButton.js"), "utf8");
+    const pdpSrc = fs.readFileSync(path.resolve(process.cwd(), "components/ProductDetailClient.js"), "utf8");
+    const cartProvSrc = fs.readFileSync(path.resolve(process.cwd(), "components/CartProvider.js"), "utf8");
+    const cartPageSrc = fs.readFileSync(path.resolve(process.cwd(), "app/cart/page.js"), "utf8");
+
+    assert.ok(
+      cardSrc.includes("product-card-actions") &&
+        cardSrc.includes("<AddToCartButton") &&
+        cardSrc.includes('variant="card"') &&
+        !cardSrc.includes('"Options"'),
+      "Every ProductCard must display both Add to Cart and Add to Wishlist buttons side by side"
+    );
+    assert.ok(addBtnSrc.includes('"Add to Cart"'), "AddToCartButton must clearly display 'Add to Cart'");
+    assert.ok(
+      wishBtnSrc.includes('variant === "card"') && wishBtnSrc.includes("Add to Wishlist"),
+      "WishlistButton must expose a clear 'Add to Wishlist' label on both cards and product pages"
+    );
+    assert.ok(
+      pdpSrc.includes('"Add to Cart"') && pdpSrc.includes("WishlistButton") && pdpSrc.includes('id="pdp-view-cart"'),
+      "ProductDetailClient must display Add to Cart, Add to Wishlist, and View Cart & Checkout"
+    );
+    assert.ok(
+      cartProvSrc.includes('href="/checkout"') &&
+        cartProvSrc.includes("Proceed to Checkout") &&
+        cartPageSrc.includes('href="/checkout"') &&
+        cartPageSrc.includes("Proceed to checkout"),
+      "Cart drawer and Cart page must provide clear Proceed to Checkout navigation"
     );
   });
 });
