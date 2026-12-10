@@ -3682,12 +3682,14 @@ describe("Unit 63: Simplified Single-Active-Step Customer Tracker, Bank Receipt 
         customerPanel.includes("receiptImage"),
       "Customer tracker must use unified vertical single-active-step accordion, direct Download PDF only, and Bank receipt screenshot upload"
     );
+    const accountPage = read("app/account/page.js");
     assert.ok(
       actionApi.includes("body.receiptImage") &&
         actionApi.includes("attachmentUrl: receiptAttachment") &&
         adminClient.includes("extractPaymentReceiptImages") &&
-        adminClient.includes("View Uploaded 60% Bank Receipt"),
-      "Action API must store uploaded payment receipt safely and Admin approval bar must display it for verification"
+        adminClient.includes("View Uploaded 60% Bank Receipt") &&
+        !accountPage.includes("SavedCardsManager"),
+      "Action API must store uploaded payment receipt safely, Admin approval bar must display it, and /account must not render SavedCardsManager"
     );
   });
 });

@@ -4,10 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { getStoreSettings } from "@/lib/settings";
 import { getSiteContent } from "@/lib/site-content";
-import { isValidPakPhone } from "@/lib/store";
 import LogoutButton from "@/components/LogoutButton";
 import AccountProfileForm from "@/components/AccountProfileForm";
-import SavedCardsManager from "@/components/SavedCardsManager";
 import AccountOrdersClient from "@/components/AccountOrdersClient";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +15,7 @@ export default async function AccountPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login?next=/account");
 
-  const [orders, customRequests, savedCards, settings, content] = await Promise.all([
+  const [orders, customRequests, settings, content] = await Promise.all([
     prisma.order.findMany({
       where: { userId: user.id },
       include: { items: true },
@@ -28,21 +26,22 @@ export default async function AccountPage() {
       include: { messages: { orderBy: { createdAt: "asc" } } },
       orderBy: { createdAt: "desc" },
     }),
-    prisma.savedCard.findMany({
-      where: { userId: user.id },
-      select: { id: true, holderName: true, brand: true, last4: true, expMonth: true, expYear: true, isDefault: true },
-      orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }],
-    }),
     getStoreSettings(),
     getSiteContent(),
   ]);
 
-  const hasSavedAddress = Boolean(user.address && user.city && user.province && isValidPakPhone(user.phone));
+  const savedCards = settings.cardPaymentEnabled
+    ? await prisma.savedCard.findMany({
+        where: { userId: user.id },
+        select: { id: true, holderName: true, brand: true, last4: true, expMonth: true, expYear: true, isDefault: true },
+        orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }],
+      })
+    : [];
 
   return (
     <div className="container" style={{ paddingBottom: "3rem" }}>
       <header className="page-head">
-        <span className="eyebrow">Account &amp; 1-Click Express Profile</span>
+        <span className="eyebrow">My Account &amp; Orders</span>
         <h1 style={{ marginTop: "0.5rem" }}>Assalam-o-Alaikum, {user.name.split(" ")[0]}</h1>
       </header>
 
@@ -64,8 +63,6 @@ export default async function AccountPage() {
               <LogoutButton />
             </div>
           </div>
-
-          <SavedCardsManager initialCards={savedCards} hasSavedAddress={hasSavedAddress} />
 
           <AccountProfileForm user={user} />
         </aside>
