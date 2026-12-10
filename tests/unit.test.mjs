@@ -2112,17 +2112,17 @@ describe("Unit 41: 3-Layer Product Catalog, Dynamic Visibility, Multi-Facet Filt
     assert.equal(catStore.find((c) => c.id === prodStore[1].categoryId)?.slug, "display-racks");
     assert.ok(prodStore[1].searchKeywords.includes("loha rack"));
 
-    // Verify Header has the clean 3 primary navigation links & ProductCard / PDP enhancements exist
+    // Verify Header has the clean top tabs (Home, Shop, Custom Design) + Browse by Category + ProductCard / PDP enhancements
     const headerSrc = fs.readFileSync(path.resolve(process.cwd(), "components/Header.js"), "utf8");
     const cardSrc = fs.readFileSync(path.resolve(process.cwd(), "components/ProductCard.js"), "utf8");
     const pdpSrc = fs.readFileSync(path.resolve(process.cwd(), "components/ProductDetailClient.js"), "utf8");
     const shopPageSrc = fs.readFileSync(path.resolve(process.cwd(), "app/shop/page.js"), "utf8");
     assert.ok(
-      headerSrc.includes("All Products") &&
-        headerSrc.includes("Ready-Made") &&
-        headerSrc.includes("Custom Order") &&
-        !headerSrc.includes("Shop by Category"),
-      "Header must render the clean 3 primary navigation links (All Products, Ready-Made, Custom Order) without a category dropdown maze"
+      headerSrc.includes('"Home"') &&
+        headerSrc.includes('"Shop"') &&
+        headerSrc.includes('"Custom Design"') &&
+        headerSrc.includes("BrowseCategoryMenu"),
+      "Header must render Home, Shop, Custom Design tabs and top-left BrowseCategoryMenu"
     );
     assert.ok(cardSrc.includes("Ready to Ship") && cardSrc.includes("card-swatches"), "ProductCard must render Ready to Ship badge & color swatches");
     assert.ok(pdpSrc.includes("Ready-Made (In Stock)") && pdpSrc.includes("Made-to-Order"), "PDP variant selector must distinguish Ready-Made vs Made-to-Order");
@@ -2237,24 +2237,15 @@ describe("Unit 44: Clean Minimal Mobile Header (Cart + Menu Only), Wishlist Acce
     const pdpSrc = fs.readFileSync(path.resolve(process.cwd(), "components/ProductDetailClient.js"), "utf8");
     const css = fs.readFileSync(path.resolve(process.cwd(), "app/globals.css"), "utf8");
 
-    // Top header displays Wishlist (with live count badge), Cart, and Menu cleanly without duplicating Wishlist inside mobile menu
+    // Top header displays top-left Browse by Category (3-lines), Login/Register, Wishlist (with live count badge) & Cart cleanly
+    const browseSrc = fs.readFileSync(path.resolve(process.cwd(), "components/BrowseCategoryMenu.js"), "utf8");
     assert.ok(actionsSrc.includes('id="nav-wishlist"') && actionsSrc.includes("HeartIcon"), "Top header must display Wishlist button with HeartIcon");
     assert.ok(!actionsSrc.includes("UserIcon"), "Header must not render extra User icon button");
-    assert.ok(!actionsSrc.includes("Wishlist ("), "Mobile menu must not duplicate Wishlist link when Wishlist is already in the top header");
     assert.ok(actionsSrc.includes('id="nav-cart"') && actionsSrc.includes("BagIcon"), "Header must retain essential Cart button");
-    assert.ok(actionsSrc.includes('id="nav-menu-toggle"') && actionsSrc.includes("MenuIcon"), "Header must retain essential Menu toggle");
-
-    // Mobile menu auto-closes on link click and has no nested category dropdown
-    assert.ok(
-      actionsSrc.includes("onClick={closeMenu}") && !actionsSrc.includes("mobile-cat-toggle"),
-      "Mobile menu must stay simple without nested category dropdowns and close cleanly on link clicks"
-    );
-
-    // No category dropdown maze in Header
-    assert.ok(
-      !headerSrc.includes("Shop by Category") && !headerSrc.includes("Custom Fabrication (Upload Design)"),
-      "Header must not render a category dropdown or duplicate Custom Fabrication link"
-    );
+    assert.ok(actionsSrc.includes('id="nav-login"') && actionsSrc.includes('id="nav-register"'), "Header must expose Login and Register buttons");
+    assert.ok(browseSrc.includes('id="nav-browse-category"') && browseSrc.includes("MenuIcon"), "Top-left Browse by Category button must use 3-lines MenuIcon");
+    assert.ok(browseSrc.includes("onClick={closeDrawer}"), "Browse by Category drawer must auto-close on link click");
+    assert.ok(!headerSrc.includes("Shop by Category"), "Header must use top-left Browse by Category drawer instead of inline Shop by Category dropdown");
 
     // Wishlist save option enabled on Product Cards & PDP; photo counter pill and play/pause overlays remain removed
     const heroSrc = fs.readFileSync(path.resolve(process.cwd(), "components/HeroShowcase.js"), "utf8");
@@ -2287,12 +2278,12 @@ describe("Unit 45: Ultra-Simple 3-View Navigation (All Products, Ready-Made, Cus
     const releaseSrc = fs.readFileSync(path.resolve(process.cwd(), "scripts/heroku-release.mjs"), "utf8");
 
     assert.ok(
-      headerSrc.includes("All Products") &&
-        headerSrc.includes("Ready-Made") &&
-        headerSrc.includes("Custom Order") &&
-        !headerSrc.includes("Shop by Category") &&
-        !headerSrc.includes("getCategoryTree"),
-      "Header must expose only All Products, Ready-Made, and Custom Order"
+      headerSrc.includes('"Home"') &&
+        headerSrc.includes('"Shop"') &&
+        headerSrc.includes('"Custom Design"') &&
+        headerSrc.includes("BrowseCategoryMenu") &&
+        !headerSrc.includes("Shop by Category"),
+      "Header must expose Home, Shop, Custom Design tabs and top-left BrowseCategoryMenu"
     );
     assert.ok(!footerSrc.includes("getCategoryTree"), "Footer must use simple 3-link Shop navigation without nested categories");
     assert.ok(
@@ -2319,7 +2310,6 @@ describe("Unit 45: Ultra-Simple 3-View Navigation (All Products, Ready-Made, Cus
       "Heroku release script must not re-create 39 nested categories on every deploy"
     );
     const homeSrc = fs.readFileSync(path.resolve(process.cwd(), "app/page.js"), "utf8");
-    const actionsSrc = fs.readFileSync(path.resolve(process.cwd(), "components/HeaderActions.js"), "utf8");
     assert.ok(
       !homeSrc.includes("dualShowcase") &&
         !homeSrc.includes("dual-grid") &&
@@ -2328,10 +2318,6 @@ describe("Unit 45: Ultra-Simple 3-View Navigation (All Products, Ready-Made, Cus
         !homeSrc.includes("ctaBand") &&
         homeSrc.includes("HomeCatalogSection"),
       "Home page must show only Hero, Trust strip, and Bestsellers straight into the minimal Footer"
-    );
-    assert.ok(
-      actionsSrc.includes('pathname !== "/"'),
-      "Mobile menu must hide duplicate All Products / Ready-Made / Custom Order links while on the Home page"
     );
     assert.ok(
       footerSrc.includes("Workshop &amp; Contact") &&
@@ -2636,6 +2622,58 @@ describe("Unit 49: Multi-Engine Exact-Brand SEO (Bing, Edge, DuckDuckGo, Yahoo, 
     assert.ok(
       settingsFormSrc.includes('id="st-bing-verify"') && settingsFormSrc.includes('id="submit-indexnow-btn"'),
       "AdminSettingsForm must expose Bing verification input and 1-click IndexNow submit button"
+    );
+  });
+});
+
+describe("Unit 50: Top Header Layout (Top-Left Browse by Category + Home, Shop, Custom Design, Login, Register, Wishlist, Cart)", () => {
+  it("renders top-left 3-lines Browse by Category drawer, Home/Shop/Custom Design tabs, Login/Register, Wishlist, and Cart across desktop and mobile", () => {
+    const headerSrc = fs.readFileSync(path.resolve(process.cwd(), "components/Header.js"), "utf8");
+    const navSrc = fs.readFileSync(path.resolve(process.cwd(), "components/HeaderNav.js"), "utf8");
+    const actionsSrc = fs.readFileSync(path.resolve(process.cwd(), "components/HeaderActions.js"), "utf8");
+    const browseSrc = fs.readFileSync(path.resolve(process.cwd(), "components/BrowseCategoryMenu.js"), "utf8");
+    const cssSrc = fs.readFileSync(path.resolve(process.cwd(), "app/globals.css"), "utf8");
+
+    // Top-left Browse by Category appears BEFORE the BrandLogo in Header.js
+    const browseIdx = headerSrc.indexOf("<BrowseCategoryMenu");
+    const logoIdx = headerSrc.indexOf('id="nav-logo"');
+    assert.ok(browseIdx > 0 && logoIdx > browseIdx, "Browse by Category 3-lines button must sit on the top-left before the brand logo");
+
+    // Primary tabs: Home, Shop, Custom Design
+    assert.ok(
+      headerSrc.includes('{ href: "/", label: "Home" }') &&
+        headerSrc.includes('{ href: "/shop", label: "Shop" }') &&
+        headerSrc.includes('{ href: "/custom-design", label: "Custom Design" }'),
+      "Header must expose Home, Shop, and Custom Design top tabs"
+    );
+
+    // Top right actions: Login, Register, Wishlist, Cart (and NO duplicate right-side hamburger menu)
+    assert.ok(
+      actionsSrc.includes('href="/login"') &&
+        actionsSrc.includes('href="/register"') &&
+        actionsSrc.includes('id="nav-wishlist"') &&
+        actionsSrc.includes('id="nav-cart"') &&
+        !actionsSrc.includes('id="nav-menu-toggle"'),
+      "HeaderActions must show Login, Register, Wishlist, and Cart without a duplicate right-side hamburger icon"
+    );
+
+    // Browse by Category drawer uses 3-lines MenuIcon, portal overlay, active categories, and Escape/click close
+    assert.ok(
+      browseSrc.includes("MenuIcon") &&
+        browseSrc.includes("Browse by Category") &&
+        browseSrc.includes("createPortal") &&
+        browseSrc.includes('id="browse-category-drawer"'),
+      "BrowseCategoryMenu must render a 3-lines Browse by Category button opening a full-height left drawer via portal"
+    );
+
+    // Mobile top tabs strip renders Home, Shop, Custom Design, Login & Register at the top on mobile too
+    assert.ok(
+      navSrc.includes("mobile-top-tabs") && navSrc.includes('href="/login"') && navSrc.includes('href="/register"'),
+      "HeaderNav must render a sleek mobile top tabs strip for Home, Shop, Custom Design, Login, and Register"
+    );
+    assert.ok(
+      cssSrc.includes(".browse-cat-btn") && cssSrc.includes(".cat-drawer-panel") && cssSrc.includes(".mobile-top-tabs"),
+      "globals.css must style the top-left Browse by Category button, left drawer, and mobile top tabs"
     );
   });
 });

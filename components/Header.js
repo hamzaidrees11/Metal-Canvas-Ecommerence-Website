@@ -2,27 +2,41 @@ import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth";
 import { getStoreSettings } from "@/lib/settings";
 import { getSiteContent } from "@/lib/site-content";
+import { getCategoryTree } from "@/lib/catalog";
 import BrandLogo from "./BrandLogo";
+import BrowseCategoryMenu from "./BrowseCategoryMenu";
+import HeaderNav from "./HeaderNav";
 import HeaderActions from "./HeaderActions";
 
 export default async function Header() {
-  const [user, settings, content] = await Promise.all([
+  const [user, settings, content, categoryTree] = await Promise.all([
     getCurrentUser(),
     getStoreSettings(),
     getSiteContent(),
+    getCategoryTree(),
   ]);
 
-  // Clean, simple 3-item primary navigation: All Products, Ready-Made, Custom Order
-  const primaryNav = [
-    { href: "/shop", label: "All Products" },
-    { href: "/shop?availability=ready-made", label: "Ready-Made" },
-    { href: "/custom-design", label: "Custom Order" },
-  ];
+  const safeUser = user
+    ? { id: user.id, name: user.name, email: user.email, role: user.role }
+    : null;
 
-  const mobileSecondaryNav = [
-    { href: "/track", label: "Track Order" },
-    { href: "/about", label: "About Workshop" },
-    { href: "/contact", label: "Contact & Support" },
+  const activeCategories = (categoryTree?.activeRoots || []).map((r) => ({
+    id: r.id,
+    name: r.name,
+    slug: r.slug,
+    totalProducts: r.totalProducts ?? 0,
+    children: (r.children || []).map((ch) => ({
+      id: ch.id,
+      name: ch.name,
+      slug: ch.slug,
+      count: ch._count?.products ?? 0,
+    })),
+  }));
+
+  const primaryNav = [
+    { href: "/", label: "Home" },
+    { href: "/shop", label: "Shop" },
+    { href: "/custom-design", label: "Custom Design" },
   ];
 
   return (
@@ -32,22 +46,16 @@ export default async function Header() {
       )}
       <header className="header">
         <div className="container header-inner">
-          <Link href="/" className="logo" id="nav-logo" aria-label={`${settings.storeName} home`}>
-            <BrandLogo brand={content.brand} storeName={settings.storeName} />
-          </Link>
-          <nav className="nav" aria-label="Main">
-            {primaryNav.map((item) => (
-              <Link
-                key={item.label}
-                href={item.href}
-                id={`nav-${item.label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
-              >
-                {item.label}
-              </Link>
-            ))}
-          </nav>
-          <HeaderActions user={user} nav={primaryNav} secondaryNav={mobileSecondaryNav} />
+          <div className="header-left">
+            <BrowseCategoryMenu categories={activeCategories} user={safeUser} />
+            <Link href="/" className="logo" id="nav-logo" aria-label={`${settings.storeName} home`}>
+              <BrandLogo brand={content.brand} storeName={settings.storeName} />
+            </Link>
+          </div>
+          <HeaderNav items={primaryNav} />
+          <HeaderActions user={safeUser} />
         </div>
+        <HeaderNav items={primaryNav} mobile user={safeUser} />
       </header>
     </>
   );
