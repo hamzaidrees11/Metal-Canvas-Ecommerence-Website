@@ -3192,3 +3192,132 @@ describe("Unit 58: Custom Order Maximum Integrity (All Sections Mandatory + Stri
     );
   });
 });
+
+describe("Unit 59: Customizable Custom Order Official Receipt Builder (Materials, Machinery/Electricity, Services & City Shipping)", () => {
+  it("calculates itemized sections, city-based shipping, discount, grand total, 60/40 split, and round-trips cleanly in adminNotes", async () => {
+    const {
+      WORKSHOP_QUICK_PRESETS,
+      createDefaultCustomReceipt,
+      sanitizeCustomReceipt,
+      calculateCustomReceiptTotals,
+      composeAdminNotesWithReceipt,
+      splitAdminNotesAndReceipt,
+    } = await import("../lib/custom-receipt.js");
+
+    // Quick workshop presets include pipes, welding rods, paint/oil, cutting/grinding discs, electricity, transport, services
+    const allPresetNames = [
+      ...WORKSHOP_QUICK_PRESETS.materials,
+      ...WORKSHOP_QUICK_PRESETS.machinery,
+      ...WORKSHOP_QUICK_PRESETS.services,
+    ]
+      .map((p) => p.name.toLowerCase())
+      .join(" | ");
+    for (const term of ["pipes", "welding rods", "paint", "oil", "cutting discs", "grinding", "electricity", "transport", "service"]) {
+      assert.ok(allPresetNames.includes(term), `Missing workshop quick preset for ${term}`);
+    }
+
+    const draft = createDefaultCustomReceipt({ requestNo: "CR-261210-ABCD", city: "Islamabad, Islamabad Capital Territory" });
+    assert.equal(draft.receiptNo, "MCR-261210-ABCD");
+    assert.equal(draft.shippingCity, "Islamabad, Islamabad Capital Territory");
+    assert.equal(draft.sections.length, 3);
+
+    const customReceipt = sanitizeCustomReceipt(
+      {
+        receiptNo: "MCR-261210-ABCD",
+        shippingCity: "Islamabad",
+        shippingCost: 1500,
+        discount: 500,
+        estimatedDays: "6 working days",
+        receiptNote: "1-year rust-proof warranty",
+        sections: [
+          {
+            id: "materials",
+            title: "Materials & Consumables",
+            items: [
+              { id: "1", name: "MS Pipes", unit: "ft", qty: 20, unitPrice: 180 }, // 3600
+              { id: "2", name: "Welding Rods & Discs", unit: "set", qty: 1, unitPrice: 1400 }, // 1400
+              { id: "blank", name: "", unit: "", qty: 0, unitPrice: 0 }, // dropped on save
+            ],
+          },
+          {
+            id: "machinery",
+            title: "Machinery, Electricity & Expenses",
+            items: [
+              { id: "3", name: "Electricity & Welding Machine", unit: "hrs", qty: 4, unitPrice: 250 }, // 1000
+              { id: "4", name: "Local Transport", unit: "trip", qty: 1, unitPrice: 500 }, // 500
+            ],
+          },
+          {
+            id: "services",
+            title: "Workshop Service Charges",
+            items: [{ id: "5", name: "Fabrication & Paint Service", unit: "job", qty: 1, unitPrice: 3500 }], // 3500
+          },
+        ],
+      },
+      { requestNo: "CR-261210-ABCD", fallbackCity: "Islamabad", dropEmptyRows: true }
+    );
+
+    const totals = calculateCustomReceiptTotals(customReceipt);
+    assert.equal(totals.sections[0].items.length, 2, "Blank template row must be dropped on save");
+    assert.equal(totals.sections[0].subtotal, 5000);
+    assert.equal(totals.sections[1].subtotal, 1500);
+    assert.equal(totals.sections[2].subtotal, 3500);
+    assert.equal(totals.itemsSubtotal, 10000);
+    assert.equal(totals.shippingCost, 1500);
+    assert.equal(totals.discount, 500);
+    assert.equal(totals.grandTotal, 11000);
+    assert.equal(totals.advanceAmount, 6600); // 60%
+    assert.equal(totals.balanceAmount, 4400); // 40%
+
+    const encoded = composeAdminNotesWithReceipt("Will finish in 6 days", customReceipt);
+    const decoded = splitAdminNotesAndReceipt(encoded);
+    assert.equal(decoded.notes, "Will finish in 6 days");
+    assert.equal(decoded.receipt.receiptNo, "MCR-261210-ABCD");
+    assert.equal(decoded.receipt.shippingCost, 1500);
+    assert.equal(decoded.receipt.sections.length, 3);
+
+    // Backward compatibility with legacy plain-text adminNotes
+    const plain = splitAdminNotesAndReceipt("Legacy workshop note only");
+    assert.equal(plain.notes, "Legacy workshop note only");
+    assert.equal(plain.receipt, null);
+  });
+
+  it("wires Admin Receipt Editor (without courier tracking ID), Official Receipt print page, Customer Portal & Email HTML receipt", () => {
+    const read = (rel) => fs.readFileSync(path.resolve(process.cwd(), rel), "utf8");
+    const adminClient = read("components/AdminCustomOrdersClient.js");
+    const receiptSheet = read("components/CustomReceiptSheet.js");
+    const receiptPage = read("app/admin/custom-orders/[id]/receipt/page.js");
+    const customerPanel = read("components/CustomRequestOnlinePanel.js");
+    const patchApi = read("app/api/custom-requests/[id]/route.js");
+    const emailSrc = read("lib/email.js");
+
+    assert.ok(
+      adminClient.includes("WORKSHOP_QUICK_PRESETS") &&
+        adminClient.includes("addCustomSection") &&
+        adminClient.includes("Save & Send Official Receipt to Customer") &&
+        adminClient.includes("rc-ship-cost-") &&
+        !adminClient.includes('placeholder="Tracking #"'),
+      "AdminCustomOrdersClient must provide customizable Receipt Editor with city shipping and NO courier tracking ID input"
+    );
+    assert.ok(
+      receiptSheet.includes("ORIGINAL RECEIPT") &&
+        receiptSheet.includes("Delivery / Shipping") &&
+        !receiptSheet.includes("trackingNo"),
+      "CustomReceiptSheet must render Metal Canvas ORIGINAL RECEIPT with city shipping and zero tracking clutter"
+    );
+    assert.ok(
+      receiptPage.includes("CustomReceiptSheet") &&
+        receiptPage.includes("PrintButton") &&
+        customerPanel.includes("CustomReceiptSheet") &&
+        customerPanel.includes("window.print()"),
+      "Both Admin receipt route and Customer portal must render & print the Official Metal Canvas Receipt"
+    );
+    assert.ok(
+      patchApi.includes("sanitizeCustomReceipt") &&
+        patchApi.includes("composeAdminNotesWithReceipt") &&
+        emailSrc.includes("ORIGINAL WORKSHOP RECEIPT") &&
+        emailSrc.includes("splitAdminNotesAndReceipt"),
+      "PATCH /api/custom-requests/[id] and sendCustomQuoteEmail must persist & email the itemized Original Receipt"
+    );
+  });
+});

@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { getStoreSettings } from "@/lib/settings";
+import { getSiteContent } from "@/lib/site-content";
 import TrackOrderClient from "./TrackOrderClient";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +14,7 @@ export const metadata = {
 export default async function TrackPage({ searchParams }) {
   const sp = await searchParams;
   const initialOrderNo = typeof sp.orderNo === "string" ? sp.orderNo : "";
-  const [user, settings] = await Promise.all([getCurrentUser(), getStoreSettings()]);
+  const [user, settings, content] = await Promise.all([getCurrentUser(), getStoreSettings(), getSiteContent()]);
   const savedCards = user
     ? await prisma.savedCard.findMany({
         where: { userId: user.id },
@@ -36,6 +37,7 @@ export default async function TrackPage({ searchParams }) {
         initialContact={user?.email || ""}
         savedCards={savedCards}
         settings={settings}
+        brand={content.brand}
         loggedIn={Boolean(user)}
       />
     </div>

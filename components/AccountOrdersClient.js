@@ -15,7 +15,7 @@ import {
 } from "@/lib/store";
 import CustomRequestOnlinePanel from "./CustomRequestOnlinePanel";
 
-export default function AccountOrdersClient({ orders = [], customRequests = [], savedCards = [], settings = {}, userEmail = "" }) {
+export default function AccountOrdersClient({ orders = [], customRequests = [], savedCards = [], settings = {}, brand = null, userEmail = "" }) {
   const router = useRouter();
   const { add } = useCart();
   const [busyOrderNo, setBusyOrderNo] = useState("");
@@ -244,6 +244,7 @@ export default function AccountOrdersClient({ orders = [], customRequests = [], 
                       contact={userEmail}
                       savedCards={savedCards}
                       settings={settings}
+                      brand={brand}
                       loggedIn
                     />
                   )}

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { getStoreSettings } from "@/lib/settings";
+import { getSiteContent } from "@/lib/site-content";
 import { isValidPakPhone } from "@/lib/store";
 import LogoutButton from "@/components/LogoutButton";
 import AccountProfileForm from "@/components/AccountProfileForm";
@@ -16,7 +17,7 @@ export default async function AccountPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login?next=/account");
 
-  const [orders, customRequests, savedCards, settings] = await Promise.all([
+  const [orders, customRequests, savedCards, settings, content] = await Promise.all([
     prisma.order.findMany({
       where: { userId: user.id },
       include: { items: true },
@@ -33,6 +34,7 @@ export default async function AccountPage() {
       orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }],
     }),
     getStoreSettings(),
+    getSiteContent(),
   ]);
 
   const hasSavedAddress = Boolean(user.address && user.city && user.province && isValidPakPhone(user.phone));
@@ -87,6 +89,7 @@ export default async function AccountPage() {
           }))}
           savedCards={savedCards}
           settings={settings}
+          brand={content.brand}
           userEmail={user.email}
         />
       </div>

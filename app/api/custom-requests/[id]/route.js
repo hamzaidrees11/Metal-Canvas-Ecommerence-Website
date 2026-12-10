@@ -8,6 +8,12 @@ import {
   isSafeMediaUrl,
   validateCustomTransition,
 } from "@/lib/store";
+import {
+  calculateCustomReceiptTotals,
+  composeAdminNotesWithReceipt,
+  sanitizeCustomReceipt,
+  splitAdminNotesAndReceipt,
+} from "@/lib/custom-receipt";
 import { getStoreSettings } from "@/lib/settings";
 import { sendCustomMessageEmail, sendCustomQuoteEmail } from "@/lib/email";
 
@@ -45,12 +51,42 @@ export async function PATCH(request, ctx) {
     return ok({ message });
   }
 
+  const existingParts = splitAdminNotesAndReceipt(existing.adminNotes);
   const data = {};
+  let receiptUpdated = false;
+
   if (body.status !== undefined) {
     if (!CUSTOM_STATUSES.includes(body.status)) return fail("Invalid status.");
     data.status = body.status;
   }
-  if (body.quotedPrice !== undefined) {
+
+  // Handle customizable Official Receipt & Cost Breakdown (Materials, Machinery/Electricity, Services, City Shipping)
+  let nextReceipt = existingParts.receipt;
+  if (body.receipt !== undefined) {
+    if (body.receipt === null) {
+      nextReceipt = null;
+      receiptUpdated = true;
+    } else {
+      const cleaned = sanitizeCustomReceipt(body.receipt, {
+        requestNo: existing.requestNo,
+        fallbackCity: existing.city,
+        dropEmptyRows: true,
+      });
+      if (!cleaned) return fail("Invalid receipt breakdown data.");
+      const totals = calculateCustomReceiptTotals(cleaned);
+      if (totals.grandTotal <= 0) {
+        return fail("Please add at least one item price or shipping cost so the receipt total is greater than Rs 0.", 400);
+      }
+      nextReceipt = cleaned;
+      receiptUpdated = true;
+      data.quotedPrice = totals.grandTotal;
+      data.advanceAmount = totals.advanceAmount;
+      data.balanceAmount = totals.balanceAmount;
+      if (existing.status === "NEW" && body.status === undefined) {
+        data.status = "QUOTED";
+      }
+    }
+  } else if (body.quotedPrice !== undefined) {
     const q = body.quotedPrice === "" || body.quotedPrice === null ? null : parseInt(body.quotedPrice, 10);
     if (q !== null && (!Number.isFinite(q) || q < 0)) return fail("Quoted price must be a valid PKR amount.");
     data.quotedPrice = q;
@@ -63,8 +99,11 @@ export async function PATCH(request, ctx) {
       data.balanceAmount = null;
     }
   }
-  if (body.adminNotes !== undefined) {
-    data.adminNotes = String(body.adminNotes || "").trim() || null;
+
+  if (body.adminNotes !== undefined || receiptUpdated) {
+    const nextPlainNotes =
+      body.adminNotes !== undefined ? String(body.adminNotes || "").trim() : existingParts.notes;
+    data.adminNotes = composeAdminNotesWithReceipt(nextPlainNotes, nextReceipt);
   }
   if (body.proofImage !== undefined) {
     const p = String(body.proofImage || "").trim();
@@ -124,6 +163,8 @@ export async function PATCH(request, ctx) {
   });
 
   if (
+    receiptUpdated ||
+    body.sendReceiptEmail === true ||
     (data.status && data.status !== existing.status) ||
     (data.paymentStatus && data.paymentStatus !== existing.paymentStatus && ["ADVANCE_PAID", "PAID"].includes(data.paymentStatus)) ||
     (data.quotedPrice !== undefined && data.quotedPrice !== existing.quotedPrice) ||

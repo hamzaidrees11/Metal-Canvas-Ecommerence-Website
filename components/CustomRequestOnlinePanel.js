@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  courierTrackingUrl,
   customPaymentStatusLabel,
   customStatusLabel,
   formatPKR,
@@ -15,7 +14,9 @@ import {
 import { detectCardBrand, formatCardLabel, formatCardNumber, validateCardInput } from "@/lib/card-utils";
 import { PAKISTAN_BANKS, extractBankAccountNumber, validateBankTransferInput } from "@/lib/payment-validation";
 import { sanitizeNameInput } from "@/lib/auth-validation";
+import { splitAdminNotesAndReceipt } from "@/lib/custom-receipt";
 import { fetchJson } from "@/lib/fetch-safe";
+import CustomReceiptSheet from "./CustomReceiptSheet";
 
 const CUSTOM_STEPS = [
   { key: "NEW", label: "Brief Received", desc: "Reviewing specs" },
@@ -31,6 +32,7 @@ export default function CustomRequestOnlinePanel({
   contact = "",
   savedCards = [],
   settings = {},
+  brand = null,
   loggedIn = false,
   onUpdated,
 }) {
@@ -60,8 +62,8 @@ export default function CustomRequestOnlinePanel({
   const pay = getCustomPaymentState(req);
   const activeStage = pay.canPayAdvance ? "ADVANCE" : pay.canPayBalance ? "BALANCE" : null;
   const activeAmount = activeStage === "ADVANCE" ? pay.advanceAmount : activeStage === "BALANCE" ? pay.balanceAmount : 0;
-  const trackUrl = courierTrackingUrl(req.courier, req.trackingNo);
   const brief = splitCustomBrief(req.description);
+  const { notes: plainWorkshopNotes, receipt: officialReceipt } = splitAdminNotesAndReceipt(req.adminNotes);
   const hasMetaTiles = Boolean(
     req.dimensions ||
       req.finish ||
@@ -349,17 +351,25 @@ export default function CustomRequestOnlinePanel({
         </div>
       )}
 
-      {req.trackingNo && (
-        <div className="demo-box">
-          <strong>Courier dispatch:</strong> {req.courier || "Courier"} · Tracking # <strong>{req.trackingNo}</strong>
-          {trackUrl && (
-            <>
-              {" · "}
-              <a href={trackUrl} target="_blank" rel="noreferrer" className="link">
-                Track live parcel ↗
-              </a>
-            </>
-          )}
+      {officialReceipt && (
+        <div style={{ display: "grid", gap: "0.6rem" }} id={`customer-official-receipt-${req.requestNo}`}>
+          <div className="no-print" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+            <strong style={{ fontSize: "0.98rem" }}>Metal Canvas Original Receipt &amp; Cost Breakdown</strong>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => window.print()}
+            >
+              Print / Save Receipt (PDF)
+            </button>
+          </div>
+          <CustomReceiptSheet
+            request={req}
+            receipt={officialReceipt}
+            settings={settings}
+            brand={brand}
+            compact
+          />
         </div>
       )}
 
@@ -393,12 +403,12 @@ export default function CustomRequestOnlinePanel({
       {req.readyImage && (
         <div style={{ display: "grid", gap: "0.5rem" }}>
           <strong style={{ fontSize: "0.95rem", color: "var(--success)" }}>
-            ✓ Finished Custom Piece — Ready for Final 40% Payment &amp; Dispatch
+            ✓ Finished Custom Piece — Ready for Final 40% Payment &amp; Delivery
           </strong>
           <a href={req.readyImage} target="_blank" rel="noreferrer" style={{ maxWidth: 420 }}>
             <img
               src={optimizeImageUrl(req.readyImage, 800)}
-              alt="Finished custom metalwork ready for dispatch"
+              alt="Finished custom metalwork ready for delivery"
               loading="lazy"
               decoding="async"
               style={{ width: "100%", borderRadius: "var(--radius-sm)", border: "1.5px solid var(--brass)" }}
@@ -407,9 +417,9 @@ export default function CustomRequestOnlinePanel({
         </div>
       )}
 
-      {req.adminNotes && (
+      {plainWorkshopNotes && !officialReceipt && (
         <div className="alert alert-success">
-          <strong>Workshop note:</strong> {req.adminNotes}
+          <strong>Workshop note:</strong> {plainWorkshopNotes}
         </div>
       )}
 

@@ -17,6 +17,7 @@ export default function TrackOrderClient({
   initialContact = "",
   savedCards = [],
   settings = {},
+  brand = null,
   loggedIn = false,
 }) {
   const [orderNo, setOrderNo] = useState(initialOrderNo);
@@ -119,6 +120,7 @@ export default function TrackOrderClient({
           contact={contact}
           savedCards={savedCards}
           settings={settings}
+          brand={brand}
           loggedIn={loggedIn}
           onUpdated={(next) => setCustomReq(next)}
         />
