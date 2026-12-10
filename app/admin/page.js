@@ -2,6 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { formatPKR, paymentLabel } from "@/lib/store";
 import { getSmtpStatus } from "@/lib/email";
+import { getStoreSettings } from "@/lib/settings";
 import {
   buildOrderFilterWhere,
   buildReportQueryString,
@@ -48,6 +49,7 @@ export default async function AdminOverviewPage({ searchParams }) {
     unreadMessages,
     waitingStockAlerts,
     allTimeOrderCount,
+    settings,
   ] = await Promise.all([
     prisma.order.findMany({
       where: orderWhere,
@@ -92,6 +94,7 @@ export default async function AdminOverviewPage({ searchParams }) {
     prisma.contactMessage.count({ where: { read: false } }),
     prisma.stockAlert.count({ where: { notified: false } }),
     prisma.order.count(),
+    getStoreSettings(),
   ]);
 
   const smtpStatus = getSmtpStatus(process.env);
@@ -194,7 +197,9 @@ export default async function AdminOverviewPage({ searchParams }) {
           <span style={{ display: "block", marginTop: "0.2rem" }}>
             {period.isFiltered
               ? `+${periodCustomerCount} new buyers (${totalCustomerCount} total)`
-              : `${totalCustomerCount} buyers · ${savedCardUsers} 1-click cards`}
+              : settings.cardPaymentEnabled || savedCardUsers > 0
+              ? `${totalCustomerCount} buyers · ${savedCardUsers} saved cards`
+              : `${totalCustomerCount} registered buyers`}
           </span>
           {lowStockCount > 0 && (
             <span style={{ color: "var(--warn)", display: "block", marginTop: "0.15rem" }}>

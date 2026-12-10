@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { fetchJson } from "@/lib/fetch-safe";
 
@@ -13,8 +12,7 @@ export default function AdminCategoriesClient({ initialCategories, initialShowBr
   const [showBrowse, setShowBrowse] = useState(Boolean(initialShowBrowseCategories));
   const [toggleBusy, setToggleBusy] = useState(false);
   const [editing, setEditing] = useState(null);
-  const [form, setForm] = useState({ name: "", parentId: "", sortOrder: "0", description: "", image: "" });
-  const [uploading, setUploading] = useState(false);
+  const [form, setForm] = useState({ name: "", parentId: "", sortOrder: "0", description: "" });
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
   const [error, setError] = useState("");
@@ -54,7 +52,6 @@ export default function AdminCategoriesClient({ initialCategories, initialShowBr
       parentId: c.parentId ? String(c.parentId) : "",
       sortOrder: String(c.sortOrder ?? 0),
       description: c.description || "",
-      image: c.image || "",
     });
     setError("");
     setStatusMsg("");
@@ -67,21 +64,8 @@ export default function AdminCategoriesClient({ initialCategories, initialShowBr
 
   function reset() {
     setEditing(null);
-    setForm({ name: "", parentId: "", sortOrder: "0", description: "", image: "" });
+    setForm({ name: "", parentId: "", sortOrder: "0", description: "" });
     setError("");
-  }
-
-  async function uploadImage(e) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploading(true);
-    setError("");
-    const fd = new FormData();
-    fd.append("file", file);
-    const { ok, data, error: reqErr } = await fetchJson("/api/upload", { method: "POST", body: fd });
-    setUploading(false);
-    if (!ok) return setError(reqErr || "Upload failed.");
-    setForm((f) => ({ ...f, image: data.url }));
   }
 
   async function submit(e) {
@@ -306,14 +290,6 @@ export default function AdminCategoriesClient({ initialCategories, initialShowBr
             <h2 style={{ fontSize: "1.2rem", margin: 0 }}>
               {editing ? `Edit ${editing.parentId ? "Sub-Category" : "Main Category"}: “${editing.name}”` : "Create Main Category or Sub-Category"}
             </h2>
-            {editing && !editing.parentId && (
-              <span className="muted" style={{ fontSize: "0.82rem" }}>
-                Want to edit the Home Page two main category showcase cards as well?{" "}
-                <Link href="/admin/customize?tab=dual" className="link">
-                  Open Home Showcase Cards →
-                </Link>
-              </span>
-            )}
           </div>
           {editing && (
             <button type="button" className="text-btn" onClick={reset}>
@@ -368,42 +344,20 @@ export default function AdminCategoriesClient({ initialCategories, initialShowBr
             />
           </div>
           <div className="field">
-            <label htmlFor="cat-img">Cover image URL (or upload below)</label>
-            <div style={{ display: "flex", gap: "0.55rem", alignItems: "center" }}>
-              {form.image && (
-                <img
-                  src={form.image}
-                  alt="Preview"
-                  style={{ width: 42, height: 42, objectFit: "cover", borderRadius: 6, border: "1px solid var(--line)", flexShrink: 0 }}
-                />
-              )}
-              <input
-                id="cat-img"
-                className="input"
-                placeholder="/images/metal_shelf.jpg"
-                value={form.image}
-                onChange={(e) => setForm((f) => ({ ...f, image: e.target.value }))}
-              />
-            </div>
-          </div>
-          <div className="field full">
-            <label htmlFor="cat-desc">Description</label>
+            <label htmlFor="cat-desc">Short description (optional)</label>
             <input
               id="cat-desc"
               className="input"
+              placeholder="Optional note for this category"
               value={form.description}
               onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
             />
-          </div>
-          <div className="field full">
-            <label htmlFor="cat-file">{uploading ? "Uploading cover image…" : "Upload cover image"}</label>
-            <input id="cat-file" type="file" accept="image/jpeg,image/png,image/webp" onChange={uploadImage} disabled={uploading} />
           </div>
         </div>
         {error && <div className="alert alert-error" role="alert">{error}</div>}
         {statusMsg && <div className="alert alert-success" role="status">{statusMsg}</div>}
         <div style={{ display: "flex", gap: "0.65rem", flexWrap: "wrap", alignItems: "center" }}>
-          <button type="submit" className="btn btn-brass btn-sm" disabled={busy || uploading} id="cat-submit">
+          <button type="submit" className="btn btn-brass btn-sm" disabled={busy} id="cat-submit">
             {busy ? "Saving…" : editing ? "Save category" : "Create category"}
           </button>
           {editing && (
@@ -512,7 +466,6 @@ export default function AdminCategoriesClient({ initialCategories, initialShowBr
                 <td>
                   <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", paddingLeft: c.isChild ? "1.6rem" : 0 }}>
                     {c.isChild && <span className="muted">↳</span>}
-                    {c.image && <img src={c.image} alt="" className="thumb" />}
                     <div>
                       <strong>{c.name}</strong>
                       {c.description && <div className="muted" style={{ fontSize: "0.8rem" }}>{c.description}</div>}

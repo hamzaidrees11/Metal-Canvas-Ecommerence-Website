@@ -12,9 +12,7 @@ const TABS = [
   { id: "theme", label: "Logo, Theme & Banner" },
   { id: "fonts", label: "Fonts" },
   { id: "hero", label: "Hero Section" },
-  { id: "dual", label: "Ready Made & Custom Cards" },
-  { id: "workshop", label: "Trust Bar & Workshop" },
-  { id: "sections", label: "Sections & Bottom CTA" },
+  { id: "sections", label: "Home Sections" },
   { id: "about", label: "About & Footer" },
   { id: "auth", label: "Login & Register" },
 ];
@@ -115,16 +113,6 @@ export default function AdminCustomizerClient({
 
   function updateSection(section, key, val) {
     setContent((prev) => ({ ...prev, [section]: { ...prev[section], [key]: val } }));
-  }
-
-  function updateNested(section, sub, key, val) {
-    setContent((prev) => ({
-      ...prev,
-      [section]: {
-        ...prev[section],
-        [sub]: { ...prev[section][sub], [key]: val },
-      },
-    }));
   }
 
   function updateListItem(section, listKey, idx, field, val) {
@@ -545,9 +533,9 @@ export default function AdminCustomizerClient({
                 {storeName}
               </span>
               <span style={{ display: "flex", gap: "1rem", fontSize: "0.86rem", color: "var(--ink-2)", fontWeight: 500 }}>
-                <span>All Products</span>
-                <span>Ready-Made</span>
-                <span>Custom Order</span>
+                <span>Home</span>
+                <span>Shop</span>
+                <span>Custom Design</span>
               </span>
               <span className="badge">Live Preview · {activeFont.sampleNames}</span>
             </div>
@@ -832,102 +820,15 @@ export default function AdminCustomizerClient({
         </section>
       )}
 
-      {tab === "dual" && (
+      {tab === "sections" && (
         <section className="panel" style={{ display: "grid", gap: "1.25rem" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <h2 style={{ fontSize: "1.25rem", margin: 0 }}>Ready Made vs. Custom Showcase Cards</h2>
-            <label className="checkbox">
-              <input
-                type="checkbox"
-                checked={content.dualShowcase.show}
-                onChange={(e) => updateSection("dualShowcase", "show", e.target.checked)}
-              />
-              Show section
-            </label>
-          </div>
-          <div className="form-grid">
-            <div className="field">
-              <label>Section eyebrow</label>
-              <input className="input" value={content.dualShowcase.eyebrow} onChange={(e) => updateSection("dualShowcase", "eyebrow", e.target.value)} />
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+            <div>
+              <h2 style={{ fontSize: "1.25rem", margin: 0 }}>Trust Strip (4 Highlights)</h2>
+              <p className="muted" style={{ margin: "0.2rem 0 0", fontSize: "0.86rem" }}>
+                Shown directly below the Hero banner on the Home Page.
+              </p>
             </div>
-            <div className="field">
-              <label>Section heading</label>
-              <input className="input" value={content.dualShowcase.heading} onChange={(e) => updateSection("dualShowcase", "heading", e.target.value)} />
-            </div>
-          </div>
-
-          <div style={{ borderTop: "1px solid var(--line)", paddingTop: "1rem", display: "grid", gap: "0.75rem" }}>
-            <strong>Card 1: Ready Made</strong>
-            <div className="form-grid">
-              <div className="field">
-                <label>Eyebrow</label>
-                <input className="input" value={content.dualShowcase.readyCard.eyebrow} onChange={(e) => updateNested("dualShowcase", "readyCard", "eyebrow", e.target.value)} />
-              </div>
-              <div className="field">
-                <label>Title</label>
-                <input className="input" value={content.dualShowcase.readyCard.title} onChange={(e) => updateNested("dualShowcase", "readyCard", "title", e.target.value)} />
-              </div>
-              <div className="field full">
-                <label>Description</label>
-                <textarea className="textarea" rows={2} value={content.dualShowcase.readyCard.description} onChange={(e) => updateNested("dualShowcase", "readyCard", "description", e.target.value)} />
-              </div>
-              <div className="field">
-                <label>Button text</label>
-                <input className="input" value={content.dualShowcase.readyCard.buttonText} onChange={(e) => updateNested("dualShowcase", "readyCard", "buttonText", e.target.value)} />
-              </div>
-              <div className="field">
-                <label>Button link</label>
-                <input className="input" value={content.dualShowcase.readyCard.buttonHref} onChange={(e) => updateNested("dualShowcase", "readyCard", "buttonHref", e.target.value)} />
-              </div>
-              <ImageField
-                label="Ready Made card photo"
-                value={content.dualShowcase.readyCard.image}
-                onChange={(url) => updateNested("dualShowcase", "readyCard", "image", url)}
-                uploading={uploadingKey === "readyCard"}
-                onUpload={(e) => uploadPhoto(e.target.files?.[0], (url) => updateNested("dualShowcase", "readyCard", "image", url), "readyCard")}
-              />
-            </div>
-          </div>
-
-          <div style={{ borderTop: "1px solid var(--line)", paddingTop: "1rem", display: "grid", gap: "0.75rem" }}>
-            <strong>Card 2: Custom</strong>
-            <div className="form-grid">
-              <div className="field">
-                <label>Eyebrow</label>
-                <input className="input" value={content.dualShowcase.customCard.eyebrow} onChange={(e) => updateNested("dualShowcase", "customCard", "eyebrow", e.target.value)} />
-              </div>
-              <div className="field">
-                <label>Title</label>
-                <input className="input" value={content.dualShowcase.customCard.title} onChange={(e) => updateNested("dualShowcase", "customCard", "title", e.target.value)} />
-              </div>
-              <div className="field full">
-                <label>Description</label>
-                <textarea className="textarea" rows={2} value={content.dualShowcase.customCard.description} onChange={(e) => updateNested("dualShowcase", "customCard", "description", e.target.value)} />
-              </div>
-              <div className="field">
-                <label>Button text</label>
-                <input className="input" value={content.dualShowcase.customCard.buttonText} onChange={(e) => updateNested("dualShowcase", "customCard", "buttonText", e.target.value)} />
-              </div>
-              <div className="field">
-                <label>Button link</label>
-                <input className="input" value={content.dualShowcase.customCard.buttonHref} onChange={(e) => updateNested("dualShowcase", "customCard", "buttonHref", e.target.value)} />
-              </div>
-              <ImageField
-                label="Custom card photo"
-                value={content.dualShowcase.customCard.image}
-                onChange={(url) => updateNested("dualShowcase", "customCard", "image", url)}
-                uploading={uploadingKey === "customCard"}
-                onUpload={(e) => uploadPhoto(e.target.files?.[0], (url) => updateNested("dualShowcase", "customCard", "image", url), "customCard")}
-              />
-            </div>
-          </div>
-        </section>
-      )}
-
-      {tab === "workshop" && (
-        <section className="panel" style={{ display: "grid", gap: "1.25rem" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <h2 style={{ fontSize: "1.25rem", margin: 0 }}>Trust Strip (4 Highlights)</h2>
             <label className="checkbox">
               <input
                 type="checkbox"
@@ -955,155 +856,39 @@ export default function AdminCustomizerClient({
           </div>
 
           <div style={{ borderTop: "1px solid var(--line)", paddingTop: "1.1rem", display: "grid", gap: "0.9rem" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <h2 style={{ fontSize: "1.25rem", margin: 0 }}>Dark Workshop Section</h2>
-              <label className="checkbox">
-                <input
-                  type="checkbox"
-                  checked={content.workshopSection.show}
-                  onChange={(e) => updateSection("workshopSection", "show", e.target.checked)}
-                />
-                Show workshop section
-              </label>
-            </div>
-            <div className="form-grid">
-              <div className="field">
-                <label>Eyebrow</label>
-                <input className="input" value={content.workshopSection.eyebrow} onChange={(e) => updateSection("workshopSection", "eyebrow", e.target.value)} />
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+              <div>
+                <h2 style={{ fontSize: "1.25rem", margin: 0 }}>Home Page Featured Products Section</h2>
+                <p className="muted" style={{ margin: "0.2rem 0 0", fontSize: "0.86rem" }}>
+                  Controls the heading and visibility of your product showcase on the Home Page.
+                </p>
               </div>
-              <div className="field">
-                <label>Heading</label>
-                <input className="input" value={content.workshopSection.heading} onChange={(e) => updateSection("workshopSection", "heading", e.target.value)} />
-              </div>
-              <div className="field full">
-                <label>Lead paragraph</label>
-                <textarea className="textarea" rows={2} value={content.workshopSection.lead} onChange={(e) => updateSection("workshopSection", "lead", e.target.value)} />
-              </div>
-              <ImageField
-                label="Workshop showcase photo"
-                value={content.workshopSection.image}
-                onChange={(url) => updateSection("workshopSection", "image", url)}
-                uploading={uploadingKey === "workshop"}
-                onUpload={(e) => uploadPhoto(e.target.files?.[0], (url) => updateSection("workshopSection", "image", url), "workshop")}
-              />
-            </div>
-            <strong>3 Process Steps</strong>
-            {content.workshopSection.steps.map((step, idx) => (
-              <div key={idx} style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: "0.6rem" }}>
-                <input
-                  className="input"
-                  value={step.title}
-                  onChange={(e) => updateListItem("workshopSection", "steps", idx, "title", e.target.value)}
-                />
-                <input
-                  className="input"
-                  value={step.description}
-                  onChange={(e) => updateListItem("workshopSection", "steps", idx, "description", e.target.value)}
-                />
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {tab === "sections" && (
-        <section className="panel" style={{ display: "grid", gap: "1.25rem" }}>
-          <h2 style={{ fontSize: "1.25rem", margin: 0 }}>Home Page Section Headings &amp; Visibility</h2>
-          <div className="form-grid">
-            <div className="field full">
-              <label className="checkbox">
-                <input
-                  type="checkbox"
-                  checked={content.categoriesSection.show}
-                  onChange={(e) => updateSection("categoriesSection", "show", e.target.checked)}
-                />
-                Show Ready Made Sub-Categories Grid
-              </label>
-            </div>
-            <div className="field">
-              <label>Categories eyebrow</label>
-              <input className="input" value={content.categoriesSection.eyebrow} onChange={(e) => updateSection("categoriesSection", "eyebrow", e.target.value)} />
-            </div>
-            <div className="field">
-              <label>Categories heading</label>
-              <input className="input" value={content.categoriesSection.heading} onChange={(e) => updateSection("categoriesSection", "heading", e.target.value)} />
-            </div>
-
-            <div className="field full" style={{ borderTop: "1px solid var(--line)", paddingTop: "0.75rem" }}>
               <label className="checkbox">
                 <input
                   type="checkbox"
                   checked={content.bestsellersSection.show}
                   onChange={(e) => updateSection("bestsellersSection", "show", e.target.checked)}
                 />
-                Show Featured Bestsellers Grid
+                Show featured products grid
               </label>
             </div>
-            <div className="field">
-              <label>Bestsellers eyebrow</label>
-              <input className="input" value={content.bestsellersSection.eyebrow} onChange={(e) => updateSection("bestsellersSection", "eyebrow", e.target.value)} />
-            </div>
-            <div className="field">
-              <label>Bestsellers heading</label>
-              <input className="input" value={content.bestsellersSection.heading} onChange={(e) => updateSection("bestsellersSection", "heading", e.target.value)} />
-            </div>
-
-            <div className="field full" style={{ borderTop: "1px solid var(--line)", paddingTop: "0.75rem" }}>
-              <label className="checkbox">
+            <div className="form-grid">
+              <div className="field">
+                <label>Section eyebrow</label>
                 <input
-                  type="checkbox"
-                  checked={content.reviewsSection.show}
-                  onChange={(e) => updateSection("reviewsSection", "show", e.target.checked)}
+                  className="input"
+                  value={content.bestsellersSection.eyebrow}
+                  onChange={(e) => updateSection("bestsellersSection", "eyebrow", e.target.value)}
                 />
-                Show Customer Reviews Section
-              </label>
-            </div>
-            <div className="field">
-              <label>Reviews eyebrow</label>
-              <input className="input" value={content.reviewsSection.eyebrow} onChange={(e) => updateSection("reviewsSection", "eyebrow", e.target.value)} />
-            </div>
-            <div className="field">
-              <label>Reviews heading</label>
-              <input className="input" value={content.reviewsSection.heading} onChange={(e) => updateSection("reviewsSection", "heading", e.target.value)} />
-            </div>
-
-            <div className="field full" style={{ borderTop: "1px solid var(--line)", paddingTop: "0.75rem", display: "flex", gap: "1.5rem", flexWrap: "wrap" }}>
-              <label className="checkbox">
+              </div>
+              <div className="field">
+                <label>Section heading</label>
                 <input
-                  type="checkbox"
-                  checked={content.ctaBand.show}
-                  onChange={(e) => updateSection("ctaBand", "show", e.target.checked)}
+                  className="input"
+                  value={content.bestsellersSection.heading}
+                  onChange={(e) => updateSection("bestsellersSection", "heading", e.target.value)}
                 />
-                Show Bottom CTA Banner
-              </label>
-              <label className="checkbox">
-                <input
-                  type="checkbox"
-                  checked={content.ctaBand.showTrackButton !== false}
-                  onChange={(e) => updateSection("ctaBand", "showTrackButton", e.target.checked)}
-                />
-                Include Track Order &amp; Quotes button in CTA Banner
-              </label>
-            </div>
-            <div className="field">
-              <label>CTA eyebrow</label>
-              <input className="input" value={content.ctaBand.eyebrow} onChange={(e) => updateSection("ctaBand", "eyebrow", e.target.value)} />
-            </div>
-            <div className="field">
-              <label>CTA heading</label>
-              <input className="input" value={content.ctaBand.heading} onChange={(e) => updateSection("ctaBand", "heading", e.target.value)} />
-            </div>
-            <div className="field full">
-              <label>CTA paragraph</label>
-              <textarea className="textarea" rows={2} value={content.ctaBand.description} onChange={(e) => updateSection("ctaBand", "description", e.target.value)} />
-            </div>
-            <div className="field">
-              <label>CTA button text</label>
-              <input className="input" value={content.ctaBand.buttonText} onChange={(e) => updateSection("ctaBand", "buttonText", e.target.value)} />
-            </div>
-            <div className="field">
-              <label>CTA button link</label>
-              <input className="input" value={content.ctaBand.buttonHref} onChange={(e) => updateSection("ctaBand", "buttonHref", e.target.value)} />
+              </div>
             </div>
           </div>
         </section>

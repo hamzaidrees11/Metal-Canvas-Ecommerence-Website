@@ -1,10 +1,11 @@
 import { getCategories } from "@/lib/catalog";
+import { getStoreSettings } from "@/lib/settings";
 import ProductForm from "@/components/ProductForm";
 
 export const dynamic = "force-dynamic";
 
 export default async function NewProductPage() {
-  const categories = await getCategories();
+  const [categories, settings] = await Promise.all([getCategories(), getStoreSettings()]);
   return (
     <>
       <div className="admin-head">
@@ -13,7 +14,7 @@ export default async function NewProductPage() {
           <h1 style={{ marginTop: "0.25rem" }}>Add product</h1>
         </div>
       </div>
-      <ProductForm categories={categories} />
+      <ProductForm categories={categories} cardPaymentEnabled={Boolean(settings.cardPaymentEnabled)} />
     </>
   );
 }

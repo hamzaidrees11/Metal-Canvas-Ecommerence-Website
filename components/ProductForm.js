@@ -7,16 +7,12 @@ import { isVideoMediaUrl, optimizeImageUrl, parseJsonArray, parseProductVariants
 import {
   AVAILABILITY_OPTIONS,
   COLOR_OPTIONS,
-  MATERIAL_OPTIONS,
-  PLACEMENT_OPTIONS,
-  ROOM_OPTIONS,
-  SIZE_BUCKET_OPTIONS,
   parseStringList,
 } from "@/lib/catalog-taxonomy";
 import { fetchJson } from "@/lib/fetch-safe";
 import DescriptionEditor from "./DescriptionEditor";
 
-export default function ProductForm({ categories, product = null }) {
+export default function ProductForm({ categories, product = null, cardPaymentEnabled = false }) {
   const router = useRouter();
   const isEdit = Boolean(product);
   const [form, setForm] = useState({
@@ -28,11 +24,7 @@ export default function ProductForm({ categories, product = null }) {
     material: product?.material || "1.5mm mild steel, powder coated",
     size: product?.size || "24 x 24 in",
     availability: product?.availability || "ready-made",
-    sizeBucket: product?.sizeBucket || "Medium",
-    materials: parseStringList(product?.materials),
     colors: parseStringList(product?.colors),
-    placement: parseStringList(product?.placement),
-    rooms: parseStringList(product?.rooms),
     searchKeywordsText: parseStringList(product?.searchKeywords).join(", "),
     stock: product?.stock ?? 10,
     categoryId: product?.categoryId ?? categories[0]?.id ?? "",
@@ -244,17 +236,7 @@ export default function ProductForm({ categories, product = null }) {
                 Optional: Search keywords &amp; color swatches
               </summary>
               <div className="form-grid" style={{ marginTop: "0.85rem" }}>
-                <div className="field">
-                  <label htmlFor="pf-size-bucket">Size bucket</label>
-                  <select id="pf-size-bucket" className="select" value={form.sizeBucket} onChange={set("sizeBucket")}>
-                    {SIZE_BUCKET_OPTIONS.map((sb) => (
-                      <option key={sb} value={sb}>
-                        {sb}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="field">
+                <div className="field full">
                   <label htmlFor="pf-search-keywords">Hidden search keywords (comma-separated)</label>
                   <input
                     id="pf-search-keywords"
@@ -276,46 +258,6 @@ export default function ProductForm({ categories, product = null }) {
                       >
                         <span className="color-dot" style={{ background: c.hex }} aria-hidden="true" />
                         <span>{c.value}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="field full">
-                  <label>Materials</label>
-                  <div className="admin-tag-grid">
-                    {MATERIAL_OPTIONS.map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        className={`admin-tag-chip ${form.materials.includes(m) ? "selected" : ""}`}
-                        onClick={() => toggleTag("materials", m)}
-                      >
-                        {m}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="field full">
-                  <label>Placement &amp; Rooms</label>
-                  <div className="admin-tag-grid">
-                    {PLACEMENT_OPTIONS.map((p) => (
-                      <button
-                        key={p}
-                        type="button"
-                        className={`admin-tag-chip ${form.placement.includes(p) ? "selected" : ""}`}
-                        onClick={() => toggleTag("placement", p)}
-                      >
-                        {p}
-                      </button>
-                    ))}
-                    {ROOM_OPTIONS.map((r) => (
-                      <button
-                        key={r}
-                        type="button"
-                        className={`admin-tag-chip ${form.rooms.includes(r) ? "selected" : ""}`}
-                        onClick={() => toggleTag("rooms", r)}
-                      >
-                        {r}
                       </button>
                     ))}
                   </div>
@@ -343,8 +285,12 @@ export default function ProductForm({ categories, product = null }) {
             <div className="field full" style={{ marginTop: "-0.35rem" }}>
               <span className="hint" style={{ margin: 0 }}>
                 {form.allowCod
-                  ? "✓ Cash on Delivery (COD) is enabled for this product alongside Card and Bank Transfer."
-                  : "Advance payment only: Cash on Delivery is disabled for this product — orders will only process after advance payment via Card or Bank Transfer."}
+                  ? cardPaymentEnabled
+                    ? "✓ Cash on Delivery (COD) is enabled for this product alongside Card and Bank Transfer."
+                    : "✓ Cash on Delivery (COD) is enabled for this product alongside Bank Transfer."
+                  : cardPaymentEnabled
+                  ? "Advance payment only: Cash on Delivery is disabled for this product — orders will only process after advance payment via Card or Bank Transfer."
+                  : "Advance payment only: Cash on Delivery is disabled for this product — orders will only process after advance payment via Bank Transfer."}
               </span>
             </div>
             {form.customizable && (

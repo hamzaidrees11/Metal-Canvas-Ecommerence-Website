@@ -58,7 +58,7 @@ export default async function AdminOrderInvoicePage({ params }) {
             <strong>{order.name}</strong>
             <div>{order.address}</div>
             <div>
-              {order.city}, {order.province} {order.postalCode || ""}
+              {order.city}, {order.province}
             </div>
             <div>Phone: {order.phone}</div>
             <div>Email: {order.email}</div>

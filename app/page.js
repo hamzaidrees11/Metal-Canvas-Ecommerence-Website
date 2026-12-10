@@ -92,7 +92,7 @@ export default async function HomePage() {
         </section>
       )}
 
-      {(content.bestsellersSection.show || content.categoriesSection.show) && serializableProducts.length > 0 && (
+      {content.bestsellersSection.show && serializableProducts.length > 0 && (
         <HomeCatalogSection
           eyebrow={content.bestsellersSection.eyebrow}
           heading={content.bestsellersSection.heading}

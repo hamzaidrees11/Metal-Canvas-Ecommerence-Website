@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { ORDER_STATUSES, formatPKR, optimizeImageUrl, paymentLabel } from "@/lib/store";
+import { getStoreSettings } from "@/lib/settings";
 import { buildOrderFilterWhere, summarizeSalesOrders } from "@/lib/sales-report";
 import OrderStatusControls from "@/components/OrderStatusControls";
 import AdminSalesFilter from "@/components/AdminSalesFilter";
@@ -29,7 +30,7 @@ export default async function AdminOrdersPage({ searchParams }) {
     paymentMethod,
   });
 
-  const [orders, allTimeOrderCount, archivedProductCount] = await Promise.all([
+  const [orders, allTimeOrderCount, archivedProductCount, settings] = await Promise.all([
     prisma.order.findMany({
       where,
       include: { items: true },
@@ -37,7 +38,9 @@ export default async function AdminOrdersPage({ searchParams }) {
     }),
     prisma.order.count(),
     prisma.product.count({ where: { active: false } }),
+    getStoreSettings(),
   ]);
+  const hasCardOrders = orders.some((o) => o.paymentMethod === "CARD") || filters.paymentMethod === "CARD";
 
   const summary = summarizeSalesOrders(orders);
   const hasAnyFilter = Boolean(
@@ -121,7 +124,7 @@ export default async function AdminOrdersPage({ searchParams }) {
         </select>
         <select name="paymentMethod" className="select inline-select" defaultValue={filters.paymentMethod}>
           <option value="">All methods</option>
-          <option value="CARD">Card (1-Click)</option>
+          {(settings.cardPaymentEnabled || hasCardOrders) && <option value="CARD">Credit / Debit Card</option>}
           <option value="COD">Cash on Delivery</option>
           <option value="BANK">Bank Transfer</option>
         </select>
@@ -186,7 +189,7 @@ export default async function AdminOrdersPage({ searchParams }) {
                 <div>
                   <dt>Delivery address</dt>
                   <dd>
-                    {o.address}, {o.city}, {o.province} {o.postalCode || ""}
+                    {o.address}, {o.city}, {o.province}
                   </dd>
                 </div>
                 <div>
