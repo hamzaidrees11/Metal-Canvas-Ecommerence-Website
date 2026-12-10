@@ -114,14 +114,6 @@ export default async function ShopPage({ searchParams }) {
         </p>
       </header>
 
-      {(isReadyOnly || filters.category) && (
-        <nav className="shop-cat-bar" aria-label="Catalog view">
-          <Link href="/shop" className="shop-cat-pill active" id="filter-all">
-            ← All Products
-          </Link>
-        </nav>
-      )}
-
       <section style={{ paddingBottom: "3.5rem" }}>
         <ShopToolbar
           key={`tb-${JSON.stringify(filters)}`}
