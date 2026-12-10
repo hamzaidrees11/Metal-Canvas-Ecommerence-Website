@@ -33,6 +33,7 @@ export default function CustomDesignForm({ user, initialTitle = "" }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [created, setCreated] = useState(null);
+  const [copiedNo, setCopiedNo] = useState(false);
   const idemKeyRef = useRef("");
 
   const set = (k) => (e) => {
@@ -170,16 +171,50 @@ export default function CustomDesignForm({ user, initialTitle = "" }) {
   }
 
   if (created) {
+    async function copyTrackingNo() {
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(created.requestNo);
+        } else {
+          const ta = document.createElement("textarea");
+          ta.value = created.requestNo;
+          ta.setAttribute("readonly", "");
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          document.body.removeChild(ta);
+        }
+        setCopiedNo(true);
+        setTimeout(() => setCopiedNo(false), 2200);
+      } catch {}
+    }
+
     return (
       <div className="panel" style={{ maxWidth: 680, margin: "0 auto 3rem", textAlign: "center", display: "grid", gap: "1rem", padding: "2.25rem" }}>
-        <span className="eyebrow">Request {created.requestNo} received</span>
+        <span className="eyebrow">Custom Order Submitted · Step 1 of 6</span>
         <h2 style={{ margin: 0, fontSize: "2rem" }}>Shukriya, {created.name.split(" ")[0]}!</h2>
+        <div className="custom-confirm-code-box">
+          <span className="muted" style={{ fontSize: "0.78rem", textTransform: "uppercase", letterSpacing: "0.08em", fontWeight: 700 }}>
+            Your Custom Tracking Number
+          </span>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "0.65rem", flexWrap: "wrap" }}>
+            <code className="custom-confirm-code">{created.requestNo}</code>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={copyTrackingNo}>
+              {copiedNo ? "Copied ✓" : "Copy Request #"}
+            </button>
+          </div>
+          <span className="muted" style={{ fontSize: "0.8rem" }}>
+            Use this Request # with <strong>{created.email}</strong> or your mobile number anytime on Track Order.
+          </span>
+        </div>
         <p className="lead" style={{ margin: 0 }}>
-          Our workshop has received your custom order request for <strong>{created.title}</strong>. We&apos;ll upload your digital proof &amp; PKR quote on the website and email you (<strong>{created.email}</strong>) within 24 hours. To start crafting, a <strong>mandatory 60% advance</strong> is paid online, and the remaining <strong>40% balance</strong> is paid once your product is ready before dispatch.
+          Our workshop has received your custom order request for <strong>{created.title}</strong>. We&apos;ll send your itemized <strong>Metal Canvas Original Receipt</strong> to <strong>{created.email}</strong> within 24 hours. To start crafting, a <strong>mandatory 60% advance</strong> is paid online, and the remaining <strong>40% balance</strong> is paid once your product is ready.
         </p>
         <div style={{ display: "flex", gap: "0.75rem", justifyContent: "center", flexWrap: "wrap", marginTop: "0.5rem" }}>
           <Link href={`/track?orderNo=${encodeURIComponent(created.requestNo)}`} className="btn btn-brass">
-            Track &amp; Manage Request Online →
+            Track Live Stage Online →
           </Link>
           {user && (
             <Link href="/account" className="btn btn-ghost">

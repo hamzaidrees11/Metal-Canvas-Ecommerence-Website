@@ -87,6 +87,7 @@ import {
 } from "../lib/coupon-guard-core.js";
 import { VERIFIED_REVIEW_ORDER_STATUSES, classifyReviewEligibility } from "../lib/reviews-core.js";
 import { resolveConfiguredAdmin, syncAdminAccount } from "../lib/admin-sync-core.js";
+import { CUSTOM_STAGE_STEPS, getCustomStageProgress } from "../lib/custom-stages.js";
 
 describe("Unit 1: Pricing, Currency & Shipping Module (lib/store.js)", () => {
   it("formats Pakistani Rupee amounts consistently", () => {
@@ -3318,6 +3319,130 @@ describe("Unit 59: Customizable Custom Order Official Receipt Builder (Materials
         emailSrc.includes("ORIGINAL WORKSHOP RECEIPT") &&
         emailSrc.includes("splitAdminNotesAndReceipt"),
       "PATCH /api/custom-requests/[id] and sendCustomQuoteEmail must persist & email the itemized Original Receipt"
+    );
+  });
+});
+
+describe("Unit 60: Custom Design Stage Pipeline, Admin 1-Click Approval & Easy Customer Tracking", () => {
+  it("computes accurate 6-stage progress, customer guidance, and valid Admin 1-click transitions across the entire lifecycle", () => {
+    assert.equal(CUSTOM_STAGE_STEPS.length, 6);
+
+    // Stage 1: NEW brief -> prompt Admin to build Official Receipt
+    const s1 = getCustomStageProgress({ status: "NEW", paymentStatus: "UNPAID", quotedPrice: null });
+    assert.equal(s1.stepIndex, 0);
+    assert.equal(s1.percent, 17);
+    assert.equal(s1.adminAttention, true);
+    assert.equal(s1.adminPrimaryAction?.actionType, "OPEN_RECEIPT");
+
+    // Stage 2 -> Customer submitted 60% Bank Transfer TID -> Admin 1-click Verify & Start Production
+    const s2Pending = getCustomStageProgress({
+      status: "APPROVED",
+      paymentStatus: "PENDING_VERIFICATION",
+      quotedPrice: 20000,
+    });
+    assert.equal(s2Pending.adminAttention, true);
+    assert.equal(s2Pending.adminPrimaryAction?.nextStatus, "IN_PRODUCTION");
+    assert.equal(s2Pending.adminPrimaryAction?.nextPaymentStatus, "ADVANCE_PAID");
+    assert.equal(
+      validateCustomTransition({
+        nextStatus: s2Pending.adminPrimaryAction.nextStatus,
+        nextPaymentStatus: s2Pending.adminPrimaryAction.nextPaymentStatus,
+      }),
+      null
+    );
+    assert.equal(s2Pending.customerTone, "waiting");
+
+    // Stage 4: IN_PRODUCTION -> Admin 1-click Mark Ready (40% balance due)
+    const s4 = getCustomStageProgress({
+      status: "IN_PRODUCTION",
+      paymentStatus: "ADVANCE_PAID",
+      quotedPrice: 20000,
+    });
+    assert.equal(s4.stepIndex, 3);
+    assert.equal(s4.adminPrimaryAction?.nextStatus, "READY_FOR_BALANCE");
+    assert.equal(
+      validateCustomTransition({
+        nextStatus: s4.adminPrimaryAction.nextStatus,
+        nextPaymentStatus: s4.adminPrimaryAction.nextPaymentStatus,
+      }),
+      null
+    );
+
+    // Stage 5: Customer submitted 40% balance TID -> Admin 1-click Verify 40% & Complete
+    const s5Pending = getCustomStageProgress({
+      status: "READY_FOR_BALANCE",
+      paymentStatus: "BALANCE_PENDING_VERIFICATION",
+      quotedPrice: 20000,
+    });
+    assert.equal(s5Pending.adminAttention, true);
+    assert.equal(s5Pending.adminPrimaryAction?.nextStatus, "COMPLETED");
+    assert.equal(s5Pending.adminPrimaryAction?.nextPaymentStatus, "PAID");
+    assert.equal(
+      validateCustomTransition({
+        nextStatus: s5Pending.adminPrimaryAction.nextStatus,
+        nextPaymentStatus: s5Pending.adminPrimaryAction.nextPaymentStatus,
+      }),
+      null
+    );
+
+    // Stage 6: COMPLETED -> 100% complete
+    const s6 = getCustomStageProgress({
+      status: "COMPLETED",
+      paymentStatus: "PAID",
+      quotedPrice: 20000,
+    });
+    assert.equal(s6.percent, 100);
+    assert.equal(s6.customerTone, "success");
+    assert.equal(s6.adminPrimaryAction, null);
+
+    // DECLINED -> reopen action available
+    const declined = getCustomStageProgress({ status: "DECLINED", paymentStatus: "UNPAID" });
+    assert.equal(declined.isDeclined, true);
+    assert.equal(declined.adminPrimaryAction?.nextStatus, "NEW");
+  });
+
+  it("wires Admin readable stage controls, full custom track API fields, 1-click customer tracking & account progress bars", () => {
+    const read = (rel) => fs.readFileSync(path.resolve(process.cwd(), rel), "utf8");
+    const adminPage = read("app/admin/custom-orders/page.js");
+    const adminClient = read("components/AdminCustomOrdersClient.js");
+    const trackApi = read("app/api/orders/track/route.js");
+    const trackPage = read("app/track/page.js");
+    const trackClient = read("app/track/TrackOrderClient.js");
+    const customerPanel = read("components/CustomRequestOnlinePanel.js");
+    const accountClient = read("components/AccountOrdersClient.js");
+    const formClient = read("app/custom-design/CustomDesignForm.js");
+
+    assert.ok(
+      adminPage.includes("stage-filter-bar") && adminPage.includes("ACTION_NEEDED"),
+      "Admin Custom Orders page must render clickable stage filter pills with Needs Approval count"
+    );
+    assert.ok(
+      adminClient.includes("CUSTOM_STAGE_STEPS") &&
+        adminClient.includes("runQuickTransition") &&
+        adminClient.includes("custom-readable-grid") &&
+        adminClient.includes("admin-custom-search-bar"),
+      "AdminCustomOrdersClient must provide visual 6-stage pipeline, 1-click approvals, readable grid, and search"
+    );
+    assert.ok(
+      trackApi.includes("readyImage: cr.readyImage") &&
+        trackApi.includes("referenceImgs: cr.referenceImgs") &&
+        trackApi.includes("advanceAmount: cr.advanceAmount") &&
+        trackApi.includes("balancePaymentRef: cr.balancePaymentRef"),
+      "POST /api/orders/track must return complete custom request fields including finished photo, reference photos, and 60/40 details"
+    );
+    assert.ok(
+      trackPage.includes("myCustomRequests") &&
+        trackClient.includes("quick-track-bar") &&
+        trackClient.includes("runLookup(initialOrderNo, initialContact)"),
+      "/track must provide 1-click recent custom orders and auto-lookup when pre-filled"
+    );
+    assert.ok(
+      customerPanel.includes("CUSTOM_STAGE_STEPS") &&
+        customerPanel.includes("customer-status-banner") &&
+        customerPanel.includes("Copy Request #") &&
+        accountClient.includes("account-custom-mini-progress") &&
+        formClient.includes("custom-confirm-code-box"),
+      "Customer tracker, Account page, and Custom confirmation must provide clear stage progress and easy tracking"
     );
   });
 });

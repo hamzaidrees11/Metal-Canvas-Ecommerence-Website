@@ -22,31 +22,49 @@ import {
   sanitizeCustomReceipt,
   splitAdminNotesAndReceipt,
 } from "@/lib/custom-receipt";
+import { CUSTOM_STAGE_STEPS, getCustomStageProgress } from "@/lib/custom-stages";
 import { fetchJson } from "@/lib/fetch-safe";
 
 function uid(prefix = "row") {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
-function CustomRequestCard({ req }) {
+function fmtDateTime(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleString("en-PK", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function CustomRequestCard({ req: initialReq }) {
   const router = useRouter();
-  const initialParsed = splitAdminNotesAndReceipt(req.adminNotes);
+  const [req, setReq] = useState(initialReq);
+  const initialParsed = splitAdminNotesAndReceipt(initialReq.adminNotes);
   const initialReceipt =
     initialParsed.receipt ||
     createDefaultCustomReceipt({
-      requestNo: req.requestNo,
-      city: req.city,
+      requestNo: initialReq.requestNo,
+      city: initialReq.city,
     });
 
-  const [status, setStatus] = useState(req.status);
-  const [quotedPrice, setQuotedPrice] = useState(req.quotedPrice ?? "");
+  const [status, setStatus] = useState(initialReq.status);
+  const [quotedPrice, setQuotedPrice] = useState(initialReq.quotedPrice ?? "");
   const [adminNotes, setAdminNotes] = useState(initialParsed.notes || "");
-  const [proofImage, setProofImage] = useState(req.proofImage || "");
-  const [readyImage, setReadyImage] = useState(req.readyImage || "");
-  const [paymentStatus, setPaymentStatus] = useState(req.paymentStatus || "UNPAID");
+  const [proofImage, setProofImage] = useState(initialReq.proofImage || "");
+  const [readyImage, setReadyImage] = useState(initialReq.readyImage || "");
+  const [paymentStatus, setPaymentStatus] = useState(initialReq.paymentStatus || "UNPAID");
 
-  // Highly Customizable Official Receipt & Cost Breakdown Editor state
-  const [receiptOpen, setReceiptOpen] = useState(req.status === "NEW" || Boolean(initialParsed.receipt));
+  // Collapsible workspace sections so Admin reads clearly without clutter
+  const [receiptOpen, setReceiptOpen] = useState(initialReq.status === "NEW");
+  const [manualStageOpen, setManualStageOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState((initialReq.messages || []).length > 0);
+
   const [hasSavedReceipt, setHasSavedReceipt] = useState(Boolean(initialParsed.receipt));
   const [receipt, setReceipt] = useState(initialReceipt);
   const [newSectionTitle, setNewSectionTitle] = useState("");
@@ -55,10 +73,11 @@ function CustomRequestCard({ req }) {
 
   const [uploadingKey, setUploadingKey] = useState("");
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [quickBusy, setQuickBusy] = useState("");
+  const [feedback, setFeedback] = useState("");
   const [error, setError] = useState("");
 
-  const [messages, setMessages] = useState(req.messages || []);
+  const [messages, setMessages] = useState(initialReq.messages || []);
   const [msgText, setMsgText] = useState("");
   const [sendingMsg, setSendingMsg] = useState(false);
 
@@ -68,6 +87,13 @@ function CustomRequestCard({ req }) {
   const receiptTotals = calculateCustomReceiptTotals(receipt);
   const liveQuoteNum = quotedPrice === "" ? 0 : Math.max(0, Math.round(Number(quotedPrice) || 0));
   const split = computeCustomPaymentSplit(liveQuoteNum);
+
+  const stage = getCustomStageProgress({
+    ...req,
+    status,
+    paymentStatus,
+    quotedPrice: liveQuoteNum || req.quotedPrice || 0,
+  });
 
   function updateSectionTitle(secIdx, title) {
     setReceipt((prev) => ({
@@ -153,6 +179,7 @@ function CustomRequestCard({ req }) {
     if (!file) return;
     setUploadingKey(kind);
     setError("");
+    setFeedback("");
     try {
       const fd = new FormData();
       fd.append("file", file);
@@ -161,18 +188,62 @@ function CustomRequestCard({ req }) {
         body: fd,
         timeoutMs: 30_000,
       });
-      if (!ok) setError(reqErr || "Upload failed.");
-      else if (kind === "proof") setProofImage(data.url);
-      else setReadyImage(data.url);
+      if (!ok) {
+        setError(reqErr || "Upload failed.");
+      } else if (kind === "proof") {
+        setProofImage(data.url);
+        setFeedback("Digital proof uploaded — click Save Stage & Email Customer to send it.");
+      } else {
+        setReadyImage(data.url);
+        setFeedback("Finished product photo uploaded — click Save Stage or Mark Product Ready to send it.");
+      }
     } finally {
       setUploadingKey("");
       e.target.value = "";
     }
   }
 
+  async function runQuickTransition(action) {
+    if (!action || quickBusy || saving || savingReceipt) return;
+    setError("");
+    setFeedback("");
+
+    if (action.actionType === "OPEN_RECEIPT") {
+      setReceiptOpen(true);
+      const el = document.getElementById(`receipt-editor-${req.id}`);
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      return;
+    }
+
+    setQuickBusy(action.id);
+    const { ok, data, error: reqErr } = await fetchJson(`/api/custom-requests/${req.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({
+        status: action.nextStatus,
+        paymentStatus: action.nextPaymentStatus,
+        quotedPrice: quotedPrice === "" ? req.quotedPrice : Number(quotedPrice),
+        adminNotes,
+        proofImage,
+        readyImage,
+      }),
+    });
+    setQuickBusy("");
+    if (!ok) {
+      setError(reqErr || "Could not update order stage.");
+      return;
+    }
+    const updated = data?.request || { ...req, status: action.nextStatus, paymentStatus: action.nextPaymentStatus };
+    setReq(updated);
+    setStatus(updated.status);
+    setPaymentStatus(updated.paymentStatus);
+    setFeedback(`✓ Stage updated to "${customStatusLabel(updated.status)}" (${customPaymentStatusLabel(updated.paymentStatus)}) & emailed ${req.email}.`);
+    router.refresh();
+  }
+
   async function saveAndSendReceipt() {
     if (savingReceipt || saving) return;
     setError("");
+    setFeedback("");
     setReceiptSavedMsg("");
     const cleaned = sanitizeCustomReceipt(receipt, {
       requestNo: req.requestNo,
@@ -186,7 +257,7 @@ function CustomRequestCard({ req }) {
 
     setSavingReceipt(true);
     const nextStatus = status === "NEW" ? "QUOTED" : status;
-    const { ok, error: reqErr } = await fetchJson(`/api/custom-requests/${req.id}`, {
+    const { ok, data, error: reqErr } = await fetchJson(`/api/custom-requests/${req.id}`, {
       method: "PATCH",
       body: JSON.stringify({
         status: nextStatus,
@@ -200,6 +271,7 @@ function CustomRequestCard({ req }) {
     });
     setSavingReceipt(false);
     if (!ok) return setError(reqErr || "Could not save and send Official Receipt.");
+    if (data?.request) setReq(data.request);
     setStatus(nextStatus);
     setQuotedPrice(String(totals.grandTotal));
     setHasSavedReceipt(true);
@@ -210,9 +282,9 @@ function CustomRequestCard({ req }) {
   async function saveStatus(e) {
     e.preventDefault();
     setSaving(true);
-    setSaved(false);
+    setFeedback("");
     setError("");
-    const { ok, error: reqErr } = await fetchJson(`/api/custom-requests/${req.id}`, {
+    const { ok, data, error: reqErr } = await fetchJson(`/api/custom-requests/${req.id}`, {
       method: "PATCH",
       body: JSON.stringify({
         status,
@@ -225,7 +297,8 @@ function CustomRequestCard({ req }) {
     });
     setSaving(false);
     if (!ok) return setError(reqErr || "Could not update.");
-    setSaved(true);
+    if (data?.request) setReq(data.request);
+    setFeedback(`✓ Saved "${customStatusLabel(status)}" (${customPaymentStatusLabel(paymentStatus)}) & emailed customer.`);
     router.refresh();
   }
 
@@ -256,149 +329,463 @@ function CustomRequestCard({ req }) {
     router.refresh();
   }
 
-  const needsAdminAttention =
-    req.status === "NEW" ||
-    req.paymentStatus === "PENDING_VERIFICATION" ||
-    req.paymentStatus === "BALANCE_PENDING_VERIFICATION";
+  const advRef = req.advancePaymentRef || req.paymentRef;
+  const advMethod = req.advancePaymentMethod || req.paymentMethod;
 
   return (
-    <article className="order-card" style={{ borderLeft: needsAdminAttention ? "4px solid var(--brass)" : undefined }}>
-      <div className="order-card-head">
-        <div>
-          <strong>{req.requestNo}</strong> · {req.itemType}{" "}
-          <span className={`badge badge-${req.status}`}>{customStatusLabel(req.status)}</span>{" "}
-          <span className={`badge badge-${req.paymentStatus || "UNPAID"}`}>
-            {customPaymentStatusLabel(req.paymentStatus)}
-          </span>
-          <div className="muted" style={{ fontSize: "0.82rem", marginTop: "0.2rem" }}>
-            {new Date(req.createdAt).toLocaleString("en-PK", {
-              day: "numeric",
-              month: "short",
-              year: "numeric",
-              hour: "2-digit",
-              minute: "2-digit",
-            })}
-            {req.quotedPrice
-              ? ` · Official Receipt: ${formatPKR(req.quotedPrice)} (60% Adv: ${formatPKR(computeCustomPaymentSplit(req.quotedPrice).advanceAmount)} · 40% Ready: ${formatPKR(computeCustomPaymentSplit(req.quotedPrice).balanceAmount)})`
-              : ""}
+    <article
+      className={`custom-admin-card ${stage.adminAttention ? "needs-attention" : ""}`}
+      id={`admin-custom-${req.requestNo}`}
+    >
+      {/* Top Header Strip */}
+      <header className="custom-admin-head">
+        <div className="custom-admin-title-block">
+          <div className="custom-admin-ref-row">
+            <span className="custom-ref-chip">{req.requestNo}</span>
+            <span className={`badge badge-${status}`}>{customStatusLabel(status)}</span>
+            <span className={`badge badge-${paymentStatus || "UNPAID"}`}>
+              {customPaymentStatusLabel(paymentStatus)}
+            </span>
+          </div>
+          <h2 className="custom-admin-title">{req.itemType}</h2>
+          <div className="custom-admin-submeta">
+            <span>{req.name}</span>
+            <span>·</span>
+            <span>{req.city}</span>
+            <span>·</span>
+            <span>Submitted {fmtDateTime(req.createdAt)}</span>
           </div>
         </div>
-        <div className="row-actions" style={{ flexWrap: "wrap" }}>
-          {hasSavedReceipt && (
-            <Link
-              href={`/admin/custom-orders/${req.id}/receipt`}
+
+        <div className="custom-admin-head-right">
+          <div className="custom-admin-quote-pill">
+            <span className="muted">Order Total</span>
+            <strong className="price">{liveQuoteNum > 0 ? formatPKR(liveQuoteNum) : "Not quoted yet"}</strong>
+          </div>
+          <div className="row-actions" style={{ flexWrap: "wrap" }}>
+            {hasSavedReceipt && (
+              <Link
+                href={`/admin/custom-orders/${req.id}/receipt`}
+                target="_blank"
+                className="btn btn-brass btn-sm"
+                id={`open-receipt-${req.id}`}
+              >
+                Original Receipt ↗
+              </Link>
+            )}
+            <a
+              href={`/track?orderNo=${encodeURIComponent(req.requestNo)}`}
               target="_blank"
-              className="btn btn-brass btn-sm"
-              id={`open-receipt-${req.id}`}
+              rel="noreferrer"
+              className="btn btn-ghost btn-sm"
             >
-              Original Receipt ↗
-            </Link>
-          )}
-          <a href={`/track?orderNo=${encodeURIComponent(req.requestNo)}`} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">
-            Customer Portal ↗
-          </a>
-          <button type="button" className="btn btn-danger btn-sm" onClick={remove}>
-            Delete
-          </button>
-        </div>
-      </div>
-
-      <div className="order-card-body">
-        <div className="order-meta">
-          <div>
-            <dt>Customer</dt>
-            <dd>
-              <strong>{req.name}</strong> · {req.phone}
-              <div className="muted">{req.email} · {req.city}</div>
-            </dd>
+              Customer Track View ↗
+            </a>
+            <button type="button" className="btn btn-danger btn-sm" onClick={remove}>
+              Delete
+            </button>
           </div>
-          {hasLegacySpecs && (
-            <div>
-              <dt>Specifications</dt>
-              <dd>
-                {req.dimensions && <div><strong>Dimensions:</strong> {req.dimensions}</div>}
-                {req.finish && <div><strong>Finish:</strong> {req.finish}</div>}
-                {(req.quantity > 1 || req.budget) && (
-                  <div>
-                    {req.quantity > 1 ? <><strong>Qty:</strong> {req.quantity}</> : null}
-                    {req.quantity > 1 && req.budget ? " · " : ""}
-                    {req.budget ? <><strong>Budget:</strong> {req.budget}</> : null}
-                  </div>
-                )}
-              </dd>
-            </div>
-          )}
-          {(req.advancePaymentMethod || req.paymentMethod) && (
-            <div>
-              <dt>Stage 1 · 60% Advance</dt>
-              <dd>
-                <strong>{paymentLabel(req.advancePaymentMethod || req.paymentMethod)}</strong>
-                {req.cardLast4 && (req.advancePaymentMethod || req.paymentMethod) === "CARD"
-                  ? ` (${req.cardBrand || "Card"} •••• ${req.cardLast4})`
-                  : ""}
-                {(req.advancePaymentRef || req.paymentRef) ? (
-                  <div className="muted">Ref / TID: {req.advancePaymentRef || req.paymentRef}</div>
-                ) : null}
-                {req.advanceAmount ? <div className="muted">60% Amount: {formatPKR(req.advanceAmount)}</div> : null}
-              </dd>
-            </div>
-          )}
-          {req.balancePaymentMethod && (
-            <div>
-              <dt>Stage 2 · 40% Balance</dt>
-              <dd>
-                <strong>{paymentLabel(req.balancePaymentMethod)}</strong>
-                {req.balancePaymentRef ? <div className="muted">Ref / TID: {req.balancePaymentRef}</div> : null}
-                {req.balanceAmount ? <div className="muted">40% Amount: {formatPKR(req.balanceAmount)}</div> : null}
-              </dd>
-            </div>
-          )}
         </div>
+      </header>
 
-        <div className="demo-box" style={{ padding: "0.65rem 0.85rem", whiteSpace: "pre-wrap" }}>
-          <strong>Design brief:</strong> {brief.text}
-          {brief.referenceLink && (
-            <div style={{ marginTop: "0.45rem" }}>
-              <strong>Reference link:</strong>{" "}
-              <a href={brief.referenceLink} target="_blank" rel="noopener noreferrer" className="link">
-                {brief.referenceLink} ↗
-              </a>
+      <div className="custom-admin-body">
+        {/* Band 1: Visual 6-Stage Pipeline & 1-Click Approval Control */}
+        <section className="custom-stage-panel" aria-label="Order stage progress and approval">
+          <div className="custom-stage-panel-head">
+            <div>
+              <span className="eyebrow">
+                {stage.isDeclined
+                  ? "Order Closed / Declined"
+                  : `Order Stage · Step ${stage.stepIndex + 1} of ${stage.totalSteps} (${stage.percent}%)`}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="text-btn"
+              style={{ fontSize: "0.82rem", fontWeight: 700 }}
+              onClick={() => setManualStageOpen((v) => !v)}
+            >
+              {manualStageOpen ? "Hide Manual Stage / Photo Controls ↑" : "Change Stage / Upload Proof & Finished Photos ↓"}
+            </button>
+          </div>
+
+          {/* 6-Stage Interactive Stepper */}
+          {!stage.isDeclined && (
+            <ol className="custom-stepper" aria-label="Custom order workflow stages">
+              {CUSTOM_STAGE_STEPS.map((step, idx) => {
+                const isDone = idx < stage.stepIndex || status === "COMPLETED";
+                const isCurrent = idx === stage.stepIndex && status !== "COMPLETED";
+                return (
+                  <li
+                    key={step.key}
+                    className={`custom-step ${isDone ? "is-done" : ""} ${isCurrent ? "is-current" : ""}`}
+                  >
+                    <button
+                      type="button"
+                      className="custom-step-btn"
+                      title={`Select stage: ${step.label}`}
+                      onClick={() => {
+                        setStatus(step.key);
+                        setManualStageOpen(true);
+                      }}
+                    >
+                      <span className="custom-step-dot">{isDone ? "✓" : step.stepNo}</span>
+                      <span className="custom-step-text">
+                        <strong>{step.adminLabel}</strong>
+                        <small>{step.customerDesc}</small>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+
+          {/* Contextual 1-Click Approval & Next Step Banner */}
+          <div className={`stage-action-bar ${stage.adminAttention ? "is-attention" : ""}`}>
+            <div className="stage-action-copy">
+              <div className="stage-action-summary">{stage.adminSummary}</div>
+              {stage.pay.isAdvancePending && advRef && (
+                <div className="stage-tid-pill">
+                  <strong>60% Transfer Reference to Verify:</strong> {paymentLabel(advMethod)} · <code>{advRef}</code> ·{" "}
+                  <strong>{formatPKR(stage.pay.advanceAmount)}</strong>
+                </div>
+              )}
+              {stage.pay.isBalancePending && req.balancePaymentRef && (
+                <div className="stage-tid-pill">
+                  <strong>40% Balance Reference to Verify:</strong> {paymentLabel(req.balancePaymentMethod)} ·{" "}
+                  <code>{req.balancePaymentRef}</code> · <strong>{formatPKR(stage.pay.balanceAmount)}</strong>
+                </div>
+              )}
+            </div>
+
+            <div className="stage-action-buttons">
+              {stage.adminPrimaryAction && (
+                <button
+                  type="button"
+                  id={`admin-quick-action-${req.id}`}
+                  className={`btn btn-sm ${stage.adminPrimaryAction.tone === "brass" ? "btn-brass" : "btn-ghost"}`}
+                  disabled={Boolean(quickBusy) || saving || savingReceipt}
+                  onClick={() => runQuickTransition(stage.adminPrimaryAction)}
+                >
+                  {quickBusy === stage.adminPrimaryAction.id ? "Updating…" : stage.adminPrimaryAction.label}
+                </button>
+              )}
+              {stage.adminSecondaryAction && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  disabled={Boolean(quickBusy) || saving || savingReceipt}
+                  onClick={() => runQuickTransition(stage.adminSecondaryAction)}
+                >
+                  {quickBusy === stage.adminSecondaryAction.id ? "Updating…" : stage.adminSecondaryAction.label}
+                </button>
+              )}
+              {!stage.isDeclined && status !== "COMPLETED" && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{ color: "var(--danger)" }}
+                  disabled={Boolean(quickBusy) || saving || savingReceipt}
+                  onClick={() => {
+                    if (confirm(`Decline / close custom request ${req.requestNo}?`)) {
+                      runQuickTransition({
+                        id: "decline",
+                        label: "Decline",
+                        nextStatus: "DECLINED",
+                        nextPaymentStatus: paymentStatus,
+                      });
+                    }
+                  }}
+                >
+                  Decline
+                </button>
+              )}
+            </div>
+          </div>
+
+          {feedback && (
+            <div className="alert alert-success" role="status" style={{ marginTop: "0.65rem" }}>
+              {feedback}
             </div>
           )}
-        </div>
-
-        {refImgs.length > 0 && (
-          <div>
-            <div className="muted" style={{ fontSize: "0.8rem", marginBottom: "0.4rem" }}>
-              Customer reference photos ({refImgs.length}):
+          {error && (
+            <div className="alert alert-error" role="alert" style={{ marginTop: "0.65rem" }}>
+              {error}
             </div>
-            <div style={{ display: "flex", gap: "0.65rem", flexWrap: "wrap" }}>
-              {refImgs.map((url) => (
-                <a key={url} href={url} target="_blank" rel="noreferrer">
-                  <img
-                    src={optimizeImageUrl(url, 180)}
-                    alt="Customer reference"
-                    loading="lazy"
-                    decoding="async"
-                    style={{ width: 84, height: 84, objectFit: "cover", borderRadius: 8, border: "1px solid var(--line)" }}
+          )}
+
+          {/* Clean Labeled Manual Stage, Payment & Proof/Finished Photo Panel */}
+          {manualStageOpen && (
+            <form onSubmit={saveStatus} className="manual-stage-form" id={`manual-stage-form-${req.id}`}>
+              <div className="manual-stage-grid">
+                <div className="field">
+                  <label htmlFor={`st-stage-${req.id}`}>Order Stage</label>
+                  <select
+                    id={`st-stage-${req.id}`}
+                    className="select"
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value)}
+                  >
+                    {CUSTOM_STATUSES.map((s) => (
+                      <option key={s} value={s}>
+                        {customStatusLabel(s)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor={`st-pay-${req.id}`}>Payment Verification Status</label>
+                  <select
+                    id={`st-pay-${req.id}`}
+                    className="select"
+                    value={paymentStatus}
+                    onChange={(e) => setPaymentStatus(e.target.value)}
+                  >
+                    {CUSTOM_PAYMENT_STATUSES.map((s) => (
+                      <option key={s} value={s}>
+                        {customPaymentStatusLabel(s)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor={`st-quote-${req.id}`}>Total Quoted Price (PKR)</label>
+                  <input
+                    id={`st-quote-${req.id}`}
+                    type="number"
+                    min="0"
+                    className="input"
+                    placeholder="Auto-filled from Receipt"
+                    value={quotedPrice}
+                    onChange={(e) => setQuotedPrice(e.target.value)}
                   />
-                </a>
-              ))}
+                </div>
+                <div className="field">
+                  <label htmlFor={`st-note-${req.id}`}>Workshop Note (Emailed to Customer)</label>
+                  <input
+                    id={`st-note-${req.id}`}
+                    type="text"
+                    className="input"
+                    placeholder="e.g. Cutting started today, ready in 4 days…"
+                    value={adminNotes}
+                    onChange={(e) => setAdminNotes(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              {split.total > 0 && (
+                <div className="muted" style={{ fontSize: "0.82rem" }}>
+                  <strong>60/40 Policy Gate:</strong> Mandatory 60% Advance = <strong>{formatPKR(split.advanceAmount)}</strong> (must be verified before <em>In Production</em>) · Remaining 40% Balance = <strong>{formatPKR(split.balanceAmount)}</strong> (must be <em>100% Paid</em> before <em>Completed &amp; Dispatched</em>).
+                </div>
+              )}
+
+              {/* Proof & Finished Photo Uploaders with Live Thumbnails */}
+              <div className="workshop-photos-grid">
+                <div className="workshop-photo-box">
+                  <div className="workshop-photo-head">
+                    <strong>Digital Proof / Workshop Drawing</strong>
+                    <label className="btn btn-ghost btn-sm" style={{ cursor: "pointer" }}>
+                      {uploadingKey === "proof" ? "Uploading…" : proofImage ? "Replace Photo" : "+ Upload Proof"}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={(e) => uploadAsset(e, "proof")}
+                        style={{ display: "none" }}
+                        disabled={Boolean(uploadingKey)}
+                      />
+                    </label>
+                  </div>
+                  {proofImage ? (
+                    <a href={proofImage} target="_blank" rel="noreferrer" className="workshop-photo-thumb">
+                      <img src={optimizeImageUrl(proofImage, 320)} alt="Digital proof preview" loading="lazy" decoding="async" />
+                      <span>Open full proof ↗</span>
+                    </a>
+                  ) : (
+                    <span className="muted" style={{ fontSize: "0.8rem" }}>
+                      Optional drawing / 3D mockup sent with the quote.
+                    </span>
+                  )}
+                </div>
+
+                <div className="workshop-photo-box">
+                  <div className="workshop-photo-head">
+                    <strong>Finished Product Photo (Before 40% Balance)</strong>
+                    <label className="btn btn-ghost btn-sm" style={{ cursor: "pointer" }}>
+                      {uploadingKey === "ready" ? "Uploading…" : readyImage ? "Replace Photo" : "+ Upload Finished"}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={(e) => uploadAsset(e, "ready")}
+                        style={{ display: "none" }}
+                        disabled={Boolean(uploadingKey)}
+                      />
+                    </label>
+                  </div>
+                  {readyImage ? (
+                    <a href={readyImage} target="_blank" rel="noreferrer" className="workshop-photo-thumb">
+                      <img src={optimizeImageUrl(readyImage, 320)} alt="Finished piece preview" loading="lazy" decoding="async" />
+                      <span>Open finished photo ↗</span>
+                    </a>
+                  ) : (
+                    <span className="muted" style={{ fontSize: "0.8rem" }}>
+                      Upload when crafting completes so customer inspects before paying 40%.
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap", alignItems: "center" }}>
+                <button type="submit" className="btn btn-brass btn-sm" disabled={saving || Boolean(uploadingKey)}>
+                  {saving ? "Saving…" : "Save Stage & Email Customer"}
+                </button>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setManualStageOpen(false)}>
+                  Close
+                </button>
+              </div>
+            </form>
+          )}
+        </section>
+
+        {/* Band 2: Clean 2-Column Readable Info Grid (Customer & Payments | Design Brief & Photos) */}
+        <div className="custom-readable-grid">
+          <div className="custom-info-card">
+            <div className="custom-info-card-title">Customer &amp; Payment Summary</div>
+            <dl className="custom-kv-list">
+              <div>
+                <dt>Customer</dt>
+                <dd><strong>{req.name}</strong></dd>
+              </div>
+              <div>
+                <dt>Mobile</dt>
+                <dd>{req.phone}</dd>
+              </div>
+              <div>
+                <dt>Email</dt>
+                <dd style={{ wordBreak: "break-word" }}>{req.email}</dd>
+              </div>
+              <div>
+                <dt>Delivery City</dt>
+                <dd><strong>{req.city}</strong></dd>
+              </div>
+            </dl>
+
+            <div className="custom-ledger-box">
+              <div className="custom-ledger-row">
+                <div>
+                  <strong>Stage 1 · 60% Advance</strong>
+                  <div className="muted" style={{ fontSize: "0.78rem" }}>
+                    {stage.pay.isAdvancePaid
+                      ? "✓ Verified & Paid"
+                      : stage.pay.isAdvancePending
+                      ? "⏳ Pending Verification"
+                      : "Awaiting Payment"}
+                    {advMethod ? ` · ${paymentLabel(advMethod)}` : ""}
+                    {req.cardLast4 && advMethod === "CARD" ? ` (•••• ${req.cardLast4})` : ""}
+                  </div>
+                  {advRef && (
+                    <div className="muted" style={{ fontSize: "0.76rem", wordBreak: "break-all" }}>
+                      Ref: <code>{advRef}</code>
+                    </div>
+                  )}
+                </div>
+                <strong className="num">{stage.pay.total > 0 ? formatPKR(stage.pay.advanceAmount) : "—"}</strong>
+              </div>
+
+              <div className="custom-ledger-row">
+                <div>
+                  <strong>Stage 2 · 40% Final Balance</strong>
+                  <div className="muted" style={{ fontSize: "0.78rem" }}>
+                    {stage.pay.isBalancePaid
+                      ? "✓ Verified & 100% Paid"
+                      : stage.pay.isBalancePending
+                      ? "⏳ Pending Verification"
+                      : "Due When Product Ready"}
+                    {req.balancePaymentMethod ? ` · ${paymentLabel(req.balancePaymentMethod)}` : ""}
+                  </div>
+                  {req.balancePaymentRef && (
+                    <div className="muted" style={{ fontSize: "0.76rem", wordBreak: "break-all" }}>
+                      Ref: <code>{req.balancePaymentRef}</code>
+                    </div>
+                  )}
+                </div>
+                <strong className="num">{stage.pay.total > 0 ? formatPKR(stage.pay.balanceAmount) : "—"}</strong>
+              </div>
             </div>
           </div>
-        )}
 
-        {/* Official Metal Canvas Receipt & Cost Breakdown Builder */}
+          <div className="custom-info-card">
+            <div className="custom-info-card-title">Design Brief &amp; Reference Material</div>
+            <div className="custom-brief-text">{brief.text}</div>
+
+            {brief.referenceLink && (
+              <div className="custom-ref-link-row">
+                <span className="muted" style={{ fontSize: "0.78rem", fontWeight: 700, textTransform: "uppercase" }}>
+                  Reference Link:
+                </span>{" "}
+                <a href={brief.referenceLink} target="_blank" rel="noopener noreferrer" className="link" style={{ wordBreak: "break-all" }}>
+                  {brief.referenceLink} ↗
+                </a>
+              </div>
+            )}
+
+            {hasLegacySpecs && (
+              <div className="custom-spec-pills">
+                {req.dimensions && <span><strong>Size:</strong> {req.dimensions}</span>}
+                {req.finish && <span><strong>Finish:</strong> {req.finish}</span>}
+                {req.quantity > 1 && <span><strong>Qty:</strong> {req.quantity}</span>}
+                {req.budget && <span><strong>Budget:</strong> {req.budget}</span>}
+              </div>
+            )}
+
+            {refImgs.length > 0 && (
+              <div>
+                <div className="muted" style={{ fontSize: "0.78rem", fontWeight: 700, marginBottom: "0.45rem", textTransform: "uppercase", letterSpacing: "0.06em" }}>
+                  Customer Reference Photos ({refImgs.length}) — click to enlarge
+                </div>
+                <div className="custom-photo-grid">
+                  {refImgs.map((url, idx) => (
+                    <a key={url} href={url} target="_blank" rel="noreferrer" className="custom-photo-tile">
+                      <img
+                        src={optimizeImageUrl(url, 240)}
+                        alt={`Customer reference ${idx + 1}`}
+                        loading="lazy"
+                        decoding="async"
+                      />
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {(proofImage || readyImage) && (
+              <div className="custom-workshop-preview-strip">
+                {proofImage && (
+                  <a href={proofImage} target="_blank" rel="noreferrer" className="custom-mini-badge-link">
+                    ✓ Digital Proof Attached ↗
+                  </a>
+                )}
+                {readyImage && (
+                  <a href={readyImage} target="_blank" rel="noreferrer" className="custom-mini-badge-link is-success">
+                    ✓ Finished Photo Attached ↗
+                  </a>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Band 3: Official Metal Canvas Receipt & Cost Breakdown Builder */}
         <section className="receipt-builder" id={`receipt-editor-${req.id}`}>
           <div className="receipt-builder-head">
             <div>
               <span className="eyebrow">Metal Canvas Original Receipt Editor</span>
-              <h3 style={{ margin: "0.15rem 0 0", fontSize: "1.08rem" }}>
+              <h3 style={{ margin: "0.15rem 0 0", fontSize: "1.02rem" }}>
                 Itemized Workshop Cost Breakdown &amp; City Shipping ({req.city})
               </h3>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
-              <strong className="price" style={{ fontSize: "1.05rem" }}>
+              <strong className="price" style={{ fontSize: "1.02rem" }}>
                 Total: {formatPKR(receiptTotals.grandTotal)}
               </strong>
               <button
@@ -407,7 +794,7 @@ function CustomRequestCard({ req }) {
                 id={`toggle-receipt-editor-${req.id}`}
                 onClick={() => setReceiptOpen((v) => !v)}
               >
-                {receiptOpen ? "Hide Editor ↑" : hasSavedReceipt ? "Edit Official Receipt ↓" : "+ Build Official Receipt ↓"}
+                {receiptOpen ? "Hide Receipt Editor ↑" : hasSavedReceipt ? "Edit Official Receipt ↓" : "+ Build Official Receipt ↓"}
               </button>
             </div>
           </div>
@@ -683,125 +1070,113 @@ function CustomRequestCard({ req }) {
           )}
         </section>
 
-        {/* Order Status, Proof/Finished Photos & Payment Verification Controls (No Courier Tracking Clutter) */}
-        <form onSubmit={saveStatus} style={{ display: "grid", gap: "0.75rem", paddingTop: "0.75rem", borderTop: "1px solid var(--line)" }}>
-          <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap", alignItems: "center" }}>
-            <select className="select inline-select" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
-              {CUSTOM_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {customStatusLabel(s)}
-                </option>
-              ))}
-            </select>
-            <select className="select inline-select" value={paymentStatus} onChange={(e) => setPaymentStatus(e.target.value)} aria-label="Payment status">
-              {CUSTOM_PAYMENT_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  Pay: {customPaymentStatusLabel(s)}
-                </option>
-              ))}
-            </select>
-            <input
-              type="number"
-              min="0"
-              className="input"
-              style={{ width: 155, padding: "0.4rem 0.65rem", height: "auto" }}
-              placeholder="Total Quote PKR"
-              value={quotedPrice}
-              onChange={(e) => setQuotedPrice(e.target.value)}
-            />
-            <input
-              type="text"
-              className="input"
-              style={{ flex: 1, minWidth: 200, padding: "0.4rem 0.65rem", height: "auto" }}
-              placeholder="Workshop note (emailed to customer)…"
-              value={adminNotes}
-              onChange={(e) => setAdminNotes(e.target.value)}
-            />
-          </div>
-
-          {split.total > 0 && (
-            <div className="muted" style={{ fontSize: "0.82rem" }}>
-              <strong>Auto 60/40 Split:</strong> Mandatory 60% Advance = <strong>{formatPKR(split.advanceAmount)}</strong> (required before In Production) · Remaining 40% Balance = <strong>{formatPKR(split.balanceAmount)}</strong> (set status <em>Ready · 40% Due</em> when finished, verify <em>100% Paid</em> before Completed).
-            </div>
-          )}
-
-          <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap", alignItems: "center" }}>
-            <label className="btn btn-ghost btn-sm" style={{ cursor: "pointer" }}>
-              {uploadingKey === "proof" ? "Uploading proof…" : proofImage ? "Replace Proof Photo" : "+ Upload Digital Proof"}
-              <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => uploadAsset(e, "proof")} style={{ display: "none" }} disabled={Boolean(uploadingKey)} />
-            </label>
-            {proofImage && (
-              <a href={proofImage} target="_blank" rel="noreferrer" className="link" style={{ fontSize: "0.84rem" }}>
-                Proof ✓ ↗
-              </a>
-            )}
-            <label className="btn btn-ghost btn-sm" style={{ cursor: "pointer" }}>
-              {uploadingKey === "ready" ? "Uploading photo…" : readyImage ? "Replace Finished Photo" : "+ Upload Finished Photo"}
-              <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => uploadAsset(e, "ready")} style={{ display: "none" }} disabled={Boolean(uploadingKey)} />
-            </label>
-            {readyImage && (
-              <a href={readyImage} target="_blank" rel="noreferrer" className="link" style={{ fontSize: "0.84rem" }}>
-                Finished ✓ ↗
-              </a>
-            )}
-            <button type="submit" className="btn btn-brass btn-sm" disabled={saving || Boolean(uploadingKey)}>
-              {saving ? "Saving…" : "Save Status & Email Customer"}
+        {/* Band 4: Collapsible Customer Message Thread */}
+        <section className="custom-chat-box">
+          <div className="custom-chat-head">
+            <strong style={{ fontSize: "0.9rem" }}>On-Website Customer Thread ({messages.length})</strong>
+            <button
+              type="button"
+              className="text-btn"
+              style={{ fontSize: "0.82rem", fontWeight: 700 }}
+              onClick={() => setChatOpen((v) => !v)}
+            >
+              {chatOpen ? "Hide Messages ↑" : "Open Messages ↓"}
             </button>
-            {saved && <span style={{ color: "var(--success)", fontSize: "0.82rem" }}>Saved &amp; emailed ✓</span>}
           </div>
-          {error && <div className="alert alert-error">{error}</div>}
-        </form>
-
-        {/* Built-in Workshop Message Thread */}
-        <div style={{ borderTop: "1px solid var(--line)", paddingTop: "0.75rem", display: "grid", gap: "0.55rem" }}>
-          <strong style={{ fontSize: "0.88rem" }}>On-Website Customer Thread ({messages.length})</strong>
-          {messages.length > 0 && (
-            <div className="msg-thread">
-              {messages.map((m) => (
-                <div key={m.id} className={`msg-bubble ${m.senderRole === "ADMIN" ? "from-admin" : "from-customer"}`}>
-                  <div style={{ fontSize: "0.74rem", opacity: 0.75 }}>
-                    <strong>{m.senderName}</strong> ({m.senderRole}) ·{" "}
-                    {new Date(m.createdAt).toLocaleString("en-PK", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
-                  </div>
-                  <div style={{ fontSize: "0.88rem", whiteSpace: "pre-wrap" }}>{m.body}</div>
+          {chatOpen && (
+            <div style={{ display: "grid", gap: "0.65rem", marginTop: "0.65rem" }}>
+              {messages.length === 0 ? (
+                <p className="muted" style={{ margin: 0, fontSize: "0.84rem" }}>
+                  No messages yet. Any message you send here appears in the customer&apos;s tracker and triggers an email alert.
+                </p>
+              ) : (
+                <div className="msg-thread">
+                  {messages.map((m) => (
+                    <div key={m.id} className={`msg-bubble ${m.senderRole === "ADMIN" ? "from-admin" : "from-customer"}`}>
+                      <div style={{ fontSize: "0.74rem", opacity: 0.78 }}>
+                        <strong>{m.senderName}</strong> ({m.senderRole === "ADMIN" ? "Workshop" : "Customer"}) ·{" "}
+                        {fmtDateTime(m.createdAt)}
+                      </div>
+                      <div style={{ fontSize: "0.88rem", whiteSpace: "pre-wrap", marginTop: "0.18rem" }}>{m.body}</div>
+                    </div>
+                  ))}
                 </div>
-              ))}
+              )}
+              <form onSubmit={sendChat} style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+                <input
+                  type="text"
+                  className="input"
+                  style={{ flex: 1, minWidth: 220, height: 40 }}
+                  placeholder="Write an update or question to the customer (emailed automatically)…"
+                  value={msgText}
+                  onChange={(e) => setMsgText(e.target.value)}
+                />
+                <button type="submit" className="btn btn-sm" disabled={sendingMsg || !msgText.trim()}>
+                  {sendingMsg ? "Sending…" : "Send Message"}
+                </button>
+              </form>
             </div>
           )}
-          <form onSubmit={sendChat} style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-            <input
-              type="text"
-              className="input"
-              style={{ flex: 1, minWidth: 220, padding: "0.4rem 0.65rem", height: "auto" }}
-              placeholder="Message customer online (also sends email alert)…"
-              value={msgText}
-              onChange={(e) => setMsgText(e.target.value)}
-            />
-            <button type="submit" className="btn btn-sm" disabled={sendingMsg || !msgText.trim()}>
-              {sendingMsg ? "Sending…" : "Send Message"}
-            </button>
-          </form>
-        </div>
+        </section>
       </div>
     </article>
   );
 }
 
 export default function AdminCustomOrdersClient({ requests }) {
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const filtered = q
+    ? requests.filter((r) =>
+        [r.requestNo, r.itemType, r.name, r.phone, r.email, r.city]
+          .filter(Boolean)
+          .some((val) => String(val).toLowerCase().includes(q))
+      )
+    : requests;
+
   if (requests.length === 0) {
     return (
       <div className="empty">
-        <h3>No custom design requests yet</h3>
-        <p className="muted">When customers submit custom shelves, stands, partitions, or art briefs, they appear here for itemized Official Metal Canvas Receipt quoting, 60% advance approval, and 40% balance collection.</p>
+        <h3>No custom design requests in this view</h3>
+        <p className="muted">
+          When customers submit custom shelves, stands, partitions, or metal art briefs, they appear here for itemized Official Metal Canvas Receipt quoting, 60% advance approval, and 40% balance collection.
+        </p>
       </div>
     );
   }
 
   return (
-    <div style={{ display: "grid", gap: "1rem" }}>
-      {requests.map((r) => (
-        <CustomRequestCard key={r.id} req={r} />
-      ))}
+    <div style={{ display: "grid", gap: "1.15rem" }}>
+      <div className="admin-custom-search-bar">
+        <input
+          type="search"
+          className="input"
+          placeholder="Search by CR-#, customer name, phone, city, or product title…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          aria-label="Search custom design orders"
+        />
+        {query && (
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setQuery("")}>
+            Clear
+          </button>
+        )}
+        <span className="muted" style={{ fontSize: "0.84rem", marginLeft: "auto" }}>
+          Showing <strong>{filtered.length}</strong> of {requests.length}
+        </span>
+      </div>
+
+      {filtered.length === 0 ? (
+        <div className="empty">
+          <h3>No matching custom orders</h3>
+          <p className="muted">Try a different request number, customer name, phone, or city.</p>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setQuery("")}>
+            Show all ({requests.length})
+          </button>
+        </div>
+      ) : (
+        filtered.map((req) => <CustomRequestCard key={req.id} req={req} />)
+      )}
     </div>
   );
 }

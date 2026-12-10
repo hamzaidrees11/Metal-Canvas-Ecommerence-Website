@@ -6,8 +6,8 @@ import {
   customPaymentStatusLabel,
   customStatusLabel,
   formatPKR,
-  getCustomPaymentState,
   optimizeImageUrl,
+  parseJsonArray,
   paymentLabel,
   splitCustomBrief,
 } from "@/lib/store";
@@ -15,17 +15,23 @@ import { detectCardBrand, formatCardLabel, formatCardNumber, validateCardInput }
 import { PAKISTAN_BANKS, extractBankAccountNumber, validateBankTransferInput } from "@/lib/payment-validation";
 import { sanitizeNameInput } from "@/lib/auth-validation";
 import { splitAdminNotesAndReceipt } from "@/lib/custom-receipt";
+import { CUSTOM_STAGE_STEPS, getCustomStageProgress } from "@/lib/custom-stages";
 import { fetchJson } from "@/lib/fetch-safe";
 import CustomReceiptSheet from "./CustomReceiptSheet";
 
-const CUSTOM_STEPS = [
-  { key: "NEW", label: "Brief Received", desc: "Reviewing specs" },
-  { key: "QUOTED", label: "Quote & Proof", desc: "60% advance due" },
-  { key: "APPROVED", label: "60% Advance", desc: "Order confirmed" },
-  { key: "IN_PRODUCTION", label: "In Workshop", desc: "Cutting & welding" },
-  { key: "READY_FOR_BALANCE", label: "Product Ready", desc: "40% balance due" },
-  { key: "COMPLETED", label: "Dispatched", desc: "100% paid" },
-];
+function fmtDate(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-PK", { day: "numeric", month: "short", year: "numeric" });
+}
+
+function fmtDateTime(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleString("en-PK", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+}
 
 export default function CustomRequestOnlinePanel({
   initialRequest,
@@ -50,6 +56,8 @@ export default function CustomRequestOnlinePanel({
   const [senderName, setSenderName] = useState(req.name || "");
   const [paymentRef, setPaymentRef] = useState("");
   const [copiedBank, setCopiedBank] = useState(false);
+  const [copiedReqNo, setCopiedReqNo] = useState(false);
+  const [showReceipt, setShowReceipt] = useState(true);
   const [payBusy, setPayBusy] = useState(false);
   const [payErr, setPayErr] = useState("");
   const [paySuccess, setPaySuccess] = useState("");
@@ -58,25 +66,40 @@ export default function CustomRequestOnlinePanel({
   const [msgBusy, setMsgBusy] = useState(false);
   const [msgErr, setMsgErr] = useState("");
 
-  const currentIdx = CUSTOM_STEPS.findIndex((s) => s.key === req.status);
-  const pay = getCustomPaymentState(req);
+  const stage = getCustomStageProgress(req);
+  const { pay } = stage;
   const activeStage = pay.canPayAdvance ? "ADVANCE" : pay.canPayBalance ? "BALANCE" : null;
   const activeAmount = activeStage === "ADVANCE" ? pay.advanceAmount : activeStage === "BALANCE" ? pay.balanceAmount : 0;
   const brief = splitCustomBrief(req.description);
+  const refImgs = parseJsonArray(req.referenceImgs);
   const { notes: plainWorkshopNotes, receipt: officialReceipt } = splitAdminNotesAndReceipt(req.adminNotes);
-  const hasMetaTiles = Boolean(
-    req.dimensions ||
-      req.finish ||
-      (req.quantity && req.quantity > 1) ||
-      req.advancePaymentMethod ||
-      req.paymentMethod ||
-      req.balancePaymentMethod
-  );
+  const paidPercent = pay.total > 0 ? Math.min(100, Math.round((pay.paidSoFar / pay.total) * 100)) : 0;
 
   function syncUpdate(nextReq) {
     setReq(nextReq);
     if (onUpdated) onUpdated(nextReq);
     router.refresh();
+  }
+
+  async function copyRequestNo() {
+    if (!req.requestNo) return;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(req.requestNo);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = req.requestNo;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+      }
+      setCopiedReqNo(true);
+      setTimeout(() => setCopiedReqNo(false), 2200);
+    } catch {}
   }
 
   async function submitMilestonePayment(e) {
@@ -131,15 +154,15 @@ export default function CustomRequestOnlinePanel({
       syncUpdate(data.customRequest);
       if (activeStage === "ADVANCE") {
         setPaySuccess(
-          payMethod === "CARD"
+          activePayMethod === "CARD"
             ? `60% advance (${formatPKR(pay.advanceAmount)}) paid instantly! Our workshop can now start crafting your custom piece. Remaining 40% (${formatPKR(pay.balanceAmount)}) will be payable when ready.`
-            : `60% advance TID (${formatPKR(pay.advanceAmount)}) submitted! Workshop fabrication will begin as soon as our team verifies your transfer.`
+            : `60% advance reference (${formatPKR(pay.advanceAmount)}) submitted! Workshop fabrication will begin as soon as our team verifies your transfer.`
         );
       } else {
         setPaySuccess(
-          payMethod === "CARD"
-            ? `Remaining 40% balance (${formatPKR(pay.balanceAmount)}) paid instantly! Your custom order is now 100% paid and queued for dispatch.`
-            : `Remaining 40% balance TID (${formatPKR(pay.balanceAmount)}) submitted! Once verified, your order will be dispatched with live courier tracking.`
+          activePayMethod === "CARD"
+            ? `Remaining 40% balance (${formatPKR(pay.balanceAmount)}) paid instantly! Your custom order is now 100% paid and queued for delivery.`
+            : `Remaining 40% balance reference (${formatPKR(pay.balanceAmount)}) submitted! Once verified, your order will be dispatched.`
         );
       }
     } finally {
@@ -193,263 +216,183 @@ export default function CustomRequestOnlinePanel({
     }
   }
 
+  const advMethod = req.advancePaymentMethod || req.paymentMethod;
+  const advRef = req.advancePaymentRef || req.paymentRef;
+
   return (
-    <div className="panel" style={{ display: "grid", gap: "1.25rem" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem" }}>
+    <div className="custom-customer-panel" id={`custom-tracker-${req.requestNo}`}>
+      {/* Header Banner */}
+      <header className="custom-customer-head">
         <div>
-          <span className="eyebrow">Custom Design {req.requestNo}</span>
-          <h2 style={{ margin: "0.25rem 0 0", fontSize: "1.45rem" }}>{req.itemType}</h2>
-          <div className="muted" style={{ fontSize: "0.86rem" }}>
-            {req.name} · {req.city} · Submitted{" "}
-            {new Date(req.createdAt).toLocaleDateString("en-PK", { day: "numeric", month: "short", year: "numeric" })}
-          </div>
-        </div>
-        <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
-          <span className={`badge badge-${req.status}`}>{customStatusLabel(req.status)}</span>
-          <span className={`badge badge-${req.paymentStatus || "UNPAID"}`}>
-            {customPaymentStatusLabel(req.paymentStatus)}
-          </span>
-          {req.quotedPrice ? <strong className="price">Quote: {formatPKR(req.quotedPrice)}</strong> : null}
-        </div>
-      </div>
-
-      {req.status === "DECLINED" ? (
-        <div className="alert alert-error">
-          This custom design request was declined or closed. You can message our workshop below to revise specs or submit a new brief.
-        </div>
-      ) : (
-        <div className="timeline" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))" }}>
-          {CUSTOM_STEPS.map((step, idx) => (
-            <div key={step.key} className={`timeline-step ${idx <= currentIdx ? "done" : ""}`}>
-              <strong>{step.label}</strong>
-              <span>{step.desc}</span>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* 60% Mandatory Advance / 40% On-Readiness Milestone Payment Summary */}
-      {pay.total > 0 && (
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(185px, 1fr))",
-            gap: "0.75rem",
-            padding: "0.95rem 1.05rem",
-            borderRadius: "var(--radius)",
-            background: "var(--bg)",
-            border: "1px solid var(--line)",
-          }}
-        >
-          <div>
-            <span className="muted" style={{ fontSize: "0.76rem", textTransform: "uppercase", letterSpacing: "0.08em" }}>
-              Total Quote
-            </span>
-            <div className="price" style={{ fontSize: "1.12rem", marginTop: "0.15rem" }}>
-              {formatPKR(pay.total)}
-            </div>
-            <span className="muted" style={{ fontSize: "0.78rem" }}>
-              Paid so far: {formatPKR(pay.paidSoFar)}
-            </span>
-          </div>
-          <div>
-            <span className="muted" style={{ fontSize: "0.76rem", textTransform: "uppercase", letterSpacing: "0.08em" }}>
-              Stage 1 · 60% Advance (Mandatory)
-            </span>
-            <div className="price" style={{ fontSize: "1.12rem", marginTop: "0.15rem" }}>
-              {formatPKR(pay.advanceAmount)}
-            </div>
-            <span
-              style={{
-                fontSize: "0.78rem",
-                fontWeight: 600,
-                color: pay.isAdvancePaid ? "var(--success)" : "var(--brass-dark)",
-              }}
-            >
-              {pay.isAdvancePaid
-                ? "✓ Paid & verified"
-                : pay.isAdvancePending
-                ? "⏳ Pending verification"
-                : "Required before crafting starts"}
-            </span>
-          </div>
-          <div>
-            <span className="muted" style={{ fontSize: "0.76rem", textTransform: "uppercase", letterSpacing: "0.08em" }}>
-              Stage 2 · 40% Final Balance
-            </span>
-            <div className="price" style={{ fontSize: "1.12rem", marginTop: "0.15rem" }}>
-              {formatPKR(pay.balanceAmount)}
-            </div>
-            <span
-              style={{
-                fontSize: "0.78rem",
-                fontWeight: 600,
-                color: pay.isBalancePaid ? "var(--success)" : pay.requiresBalanceNow ? "var(--danger)" : "var(--muted)",
-              }}
-            >
-              {pay.isBalancePaid
-                ? "✓ Paid & verified"
-                : pay.isBalancePending
-                ? "⏳ Pending verification"
-                : pay.requiresBalanceNow
-                ? "⚡ Product ready — due now"
-                : "Payable when product is ready"}
-            </span>
-          </div>
-        </div>
-      )}
-
-      {hasMetaTiles && (
-        <div className="order-meta">
-          {req.dimensions && (
-            <div>
-              <dt>Dimensions</dt>
-              <dd>{req.dimensions}</dd>
-            </div>
-          )}
-          {req.finish && (
-            <div>
-              <dt>Finish</dt>
-              <dd>{req.finish}</dd>
-            </div>
-          )}
-          {req.quantity > 1 && (
-            <div>
-              <dt>Quantity</dt>
-              <dd>{req.quantity}</dd>
-            </div>
-          )}
-          {(req.advancePaymentMethod || req.paymentMethod) && (
-            <div>
-              <dt>60% Advance Payment</dt>
-              <dd>
-                {paymentLabel(req.advancePaymentMethod || req.paymentMethod)}
-                {req.cardLast4 && (req.advancePaymentMethod || req.paymentMethod) === "CARD"
-                  ? ` (${req.cardBrand || "Card"} •••• ${req.cardLast4})`
-                  : ""}
-                {(req.advancePaymentRef || req.paymentRef) ? (
-                  <div className="muted" style={{ fontSize: "0.8rem" }}>
-                    Ref: {req.advancePaymentRef || req.paymentRef}
-                  </div>
-                ) : null}
-              </dd>
-            </div>
-          )}
-          {req.balancePaymentMethod && (
-            <div>
-              <dt>40% Balance Payment</dt>
-              <dd>
-                {paymentLabel(req.balancePaymentMethod)}
-                {req.balancePaymentRef ? (
-                  <div className="muted" style={{ fontSize: "0.8rem" }}>
-                    Ref: {req.balancePaymentRef}
-                  </div>
-                ) : null}
-              </dd>
-            </div>
-          )}
-        </div>
-      )}
-
-      {officialReceipt && (
-        <div style={{ display: "grid", gap: "0.6rem" }} id={`customer-official-receipt-${req.requestNo}`}>
-          <div className="no-print" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
-            <strong style={{ fontSize: "0.98rem" }}>Metal Canvas Original Receipt &amp; Cost Breakdown</strong>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => window.print()}
-            >
-              Print / Save Receipt (PDF)
+          <div className="custom-admin-ref-row">
+            <span className="custom-ref-chip">{req.requestNo}</span>
+            <button type="button" className="text-btn no-print" style={{ fontSize: "0.78rem", fontWeight: 600 }} onClick={copyRequestNo}>
+              {copiedReqNo ? "Copied ✓" : "Copy Request #"}
             </button>
           </div>
-          <CustomReceiptSheet
-            request={req}
-            receipt={officialReceipt}
-            settings={settings}
-            brand={brand}
-            compact
-          />
-        </div>
-      )}
-
-      <div className="demo-box" style={{ whiteSpace: "pre-wrap" }}>
-        <strong>Your design brief:</strong> {brief.text}
-        {brief.referenceLink && (
-          <div style={{ marginTop: "0.45rem" }}>
-            <strong>Reference link:</strong>{" "}
-            <a href={brief.referenceLink} target="_blank" rel="noopener noreferrer" className="link">
-              {brief.referenceLink} ↗
-            </a>
+          <h2 style={{ margin: "0.3rem 0 0.2rem", fontSize: "1.42rem" }}>{req.itemType}</h2>
+          <div className="muted" style={{ fontSize: "0.86rem" }}>
+            {req.name} · Delivery to <strong>{req.city}</strong> · Submitted {fmtDate(req.createdAt)}
           </div>
+        </div>
+        <div className="custom-customer-head-right">
+          <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap", justifyContent: "flex-end" }}>
+            <span className={`badge badge-${req.status}`}>{customStatusLabel(req.status)}</span>
+            <span className={`badge badge-${req.paymentStatus || "UNPAID"}`}>
+              {customPaymentStatusLabel(req.paymentStatus)}
+            </span>
+          </div>
+          {req.quotedPrice ? (
+            <strong className="price" style={{ fontSize: "1.12rem" }}>
+              Total: {formatPKR(req.quotedPrice)}
+            </strong>
+          ) : (
+            <span className="muted" style={{ fontSize: "0.82rem" }}>Quote in preparation</span>
+          )}
+        </div>
+      </header>
+
+      {/* Live 6-Stage Progress Tracker & Clear Status Guidance Banner */}
+      <section className="custom-customer-tracker" aria-label="Live custom order stage progress">
+        {!stage.isDeclined && (
+          <>
+            <div className="custom-progress-meta">
+              <span>
+                <strong>Stage {stage.stepIndex + 1} of {stage.totalSteps}:</strong>{" "}
+                {stage.currentStep?.label}
+              </span>
+              <span className="num" style={{ fontWeight: 700, color: "var(--brass-dark)" }}>
+                {stage.percent}% Complete
+              </span>
+            </div>
+            <div className="custom-progress-track" role="progressbar" aria-valuenow={stage.percent} aria-valuemin={0} aria-valuemax={100}>
+              <div className="custom-progress-fill" style={{ width: `${stage.percent}%` }} />
+            </div>
+
+            <ol className="custom-stepper is-readonly">
+              {CUSTOM_STAGE_STEPS.map((step, idx) => {
+                const isDone = idx < stage.stepIndex || req.status === "COMPLETED";
+                const isCurrent = idx === stage.stepIndex && req.status !== "COMPLETED";
+                return (
+                  <li
+                    key={step.key}
+                    className={`custom-step ${isDone ? "is-done" : ""} ${isCurrent ? "is-current" : ""}`}
+                  >
+                    <div className="custom-step-card">
+                      <span className="custom-step-dot">{isDone ? "✓" : step.stepNo}</span>
+                      <span className="custom-step-text">
+                        <strong>{step.shortLabel}</strong>
+                        <small>{step.customerDesc}</small>
+                      </span>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          </>
         )}
-      </div>
 
-      {req.proofImage && (
-        <div style={{ display: "grid", gap: "0.5rem" }}>
-          <strong style={{ fontSize: "0.95rem" }}>Digital Workshop Proof / Drawing</strong>
-          <a href={req.proofImage} target="_blank" rel="noreferrer" style={{ maxWidth: 420 }}>
-            <img
-              src={optimizeImageUrl(req.proofImage, 800)}
-              alt="Digital workshop proof"
-              loading="lazy"
-              decoding="async"
-              style={{ width: "100%", borderRadius: "var(--radius-sm)", border: "1px solid var(--line)" }}
-            />
-          </a>
+        <div className={`customer-status-banner tone-${stage.customerTone}`}>
+          <div className="customer-status-headline">{stage.customerHeadline}</div>
+          <p className="customer-status-hint">{stage.customerHint}</p>
         </div>
-      )}
+      </section>
 
-      {req.readyImage && (
-        <div style={{ display: "grid", gap: "0.5rem" }}>
-          <strong style={{ fontSize: "0.95rem", color: "var(--success)" }}>
-            ✓ Finished Custom Piece — Ready for Final 40% Payment &amp; Delivery
-          </strong>
-          <a href={req.readyImage} target="_blank" rel="noreferrer" style={{ maxWidth: 420 }}>
-            <img
-              src={optimizeImageUrl(req.readyImage, 800)}
-              alt="Finished custom metalwork ready for delivery"
-              loading="lazy"
-              decoding="async"
-              style={{ width: "100%", borderRadius: "var(--radius-sm)", border: "1.5px solid var(--brass)" }}
-            />
-          </a>
-        </div>
-      )}
+      {/* 60% Mandatory Advance / 40% Final Balance Milestone Summary */}
+      {pay.total > 0 && (
+        <section className="custom-payment-card" aria-label="60/40 payment milestone progress">
+          <div className="custom-progress-meta" style={{ marginBottom: "0.45rem" }}>
+            <strong>Payment Progress ({paidPercent}% Paid)</strong>
+            <span className="muted" style={{ fontSize: "0.82rem" }}>
+              Paid: <strong>{formatPKR(pay.paidSoFar)}</strong> · Remaining: <strong>{formatPKR(pay.remainingDue)}</strong>
+            </span>
+          </div>
+          <div className="custom-progress-track is-payment">
+            <div className="custom-progress-fill is-success" style={{ width: `${paidPercent}%` }} />
+          </div>
 
-      {plainWorkshopNotes && !officialReceipt && (
-        <div className="alert alert-success">
-          <strong>Workshop note:</strong> {plainWorkshopNotes}
-        </div>
+          <div className="custom-milestone-grid">
+            <div className="custom-milestone-tile">
+              <span className="receipt-section-label">Official Order Total</span>
+              <div className="price" style={{ fontSize: "1.15rem" }}>{formatPKR(pay.total)}</div>
+              <span className="muted" style={{ fontSize: "0.78rem" }}>
+                Includes city shipping ({req.city})
+              </span>
+            </div>
+
+            <div className={`custom-milestone-tile ${pay.isAdvancePaid ? "is-paid" : pay.canPayAdvance ? "is-due" : ""}`}>
+              <span className="receipt-section-label">Stage 1 · 60% Mandatory Advance</span>
+              <div className="price" style={{ fontSize: "1.15rem" }}>{formatPKR(pay.advanceAmount)}</div>
+              <span
+                style={{
+                  fontSize: "0.8rem",
+                  fontWeight: 700,
+                  color: pay.isAdvancePaid ? "var(--success)" : "var(--brass-dark)",
+                }}
+              >
+                {pay.isAdvancePaid
+                  ? `✓ Paid & verified${req.advancePaidAt ? ` (${fmtDate(req.advancePaidAt)})` : ""}`
+                  : pay.isAdvancePending
+                  ? "⏳ Transfer submitted — verifying"
+                  : "Required to start crafting"}
+              </span>
+              {advMethod && (
+                <div className="muted" style={{ fontSize: "0.76rem", marginTop: "0.2rem" }}>
+                  {paymentLabel(advMethod)}
+                  {req.cardLast4 && advMethod === "CARD" ? ` (•••• ${req.cardLast4})` : ""}
+                  {advRef ? ` · Ref: ${advRef}` : ""}
+                </div>
+              )}
+            </div>
+
+            <div className={`custom-milestone-tile ${pay.isBalancePaid ? "is-paid" : pay.requiresBalanceNow ? "is-due" : ""}`}>
+              <span className="receipt-section-label">Stage 2 · 40% Final Balance</span>
+              <div className="price" style={{ fontSize: "1.15rem" }}>{formatPKR(pay.balanceAmount)}</div>
+              <span
+                style={{
+                  fontSize: "0.8rem",
+                  fontWeight: 700,
+                  color: pay.isBalancePaid ? "var(--success)" : pay.requiresBalanceNow ? "var(--danger)" : "var(--muted)",
+                }}
+              >
+                {pay.isBalancePaid
+                  ? `✓ Paid & verified${req.balancePaidAt ? ` (${fmtDate(req.balancePaidAt)})` : ""}`
+                  : pay.isBalancePending
+                  ? "⏳ Transfer submitted — verifying"
+                  : pay.requiresBalanceNow
+                  ? "⚡ Product ready — due now"
+                  : "Payable when product is ready"}
+              </span>
+              {req.balancePaymentMethod && (
+                <div className="muted" style={{ fontSize: "0.76rem", marginTop: "0.2rem" }}>
+                  {paymentLabel(req.balancePaymentMethod)}
+                  {req.balancePaymentRef ? ` · Ref: ${req.balancePaymentRef}` : ""}
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
       )}
 
       {pay.isAdvancePending && (
         <div className="demo-box">
-          <strong>⏳ 60% Advance Verification Pending:</strong> We have received your advance payment reference (
-          {req.advancePaymentRef || req.paymentRef}). Our team will verify it shortly and begin workshop production.
+          <strong>⏳ 60% Advance Verification Pending:</strong> We received your transfer reference (<code>{advRef}</code>). Our team will approve it shortly and begin workshop production.
         </div>
       )}
 
       {pay.isBalancePending && (
         <div className="demo-box">
-          <strong>⏳ 40% Final Balance Verification Pending:</strong> We have received your balance payment reference (
-          {req.balancePaymentRef}). Once verified, we will dispatch your piece immediately.
+          <strong>⏳ 40% Final Balance Verification Pending:</strong> We received your balance transfer reference (<code>{req.balancePaymentRef}</code>). Once verified, your finished piece will be dispatched.
         </div>
       )}
 
       {paySuccess && <div className="alert alert-success">{paySuccess}</div>}
 
+      {/* Milestone Payment Form (Prominently placed whenever customer action is needed) */}
       {activeStage && (
         <form
           onSubmit={submitMilestonePayment}
-          style={{
-            display: "grid",
-            gap: "0.9rem",
-            padding: "1.1rem",
-            borderRadius: "var(--radius)",
-            border: "1.5px solid var(--brass)",
-            background: "var(--surface)",
-          }}
+          className="custom-pay-form no-print"
         >
           <div>
             <span className="eyebrow">
@@ -466,8 +409,8 @@ export default function CustomRequestOnlinePanel({
             </h3>
             <p className="muted" style={{ margin: "0.25rem 0 0", fontSize: "0.86rem" }}>
               {activeStage === "ADVANCE"
-                ? `Total quote is ${formatPKR(pay.total)}. A mandatory 60% advance (${formatPKR(pay.advanceAmount)}) starts fabrication in our workshop. The remaining 40% (${formatPKR(pay.balanceAmount)}) is payable once your product is ready before dispatch.`
-                : `Your 60% advance (${formatPKR(pay.advanceAmount)}) is confirmed. Pay the remaining 40% balance (${formatPKR(pay.balanceAmount)}) online to complete your ${formatPKR(pay.total)} order for immediate dispatch.`}
+                ? `Total quote is ${formatPKR(pay.total)}. Paying the mandatory 60% advance (${formatPKR(pay.advanceAmount)}) confirms your design and starts workshop crafting. Remaining 40% (${formatPKR(pay.balanceAmount)}) is paid once your piece is ready.`
+                : `Your 60% advance (${formatPKR(pay.advanceAmount)}) is confirmed. Pay the remaining 40% balance (${formatPKR(pay.balanceAmount)}) to complete your ${formatPKR(pay.total)} order for immediate dispatch.`}
             </p>
           </div>
 
@@ -584,45 +527,45 @@ export default function CustomRequestOnlinePanel({
               } catch {}
             }
             return (
-            <div className="form-grid">
-              <div className="field full">
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", flexWrap: "wrap", marginBottom: "0.3rem" }}>
-                  <p className="hint" style={{ margin: 0 }}>
-                    Transfer <strong>{formatPKR(activeAmount)}</strong> ({activeStage === "ADVANCE" ? "60% Advance" : "40% Balance"})
-                  </p>
-                  {bankAccountOnly && (
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={copyCustomBankAccount}>
-                      {copiedBank ? "Account copied ✓" : "Copy account no."}
-                    </button>
-                  )}
-                </div>
-                {bankAccountOnly && (
-                  <div style={{ fontSize: "0.84rem", fontWeight: 700, marginBottom: "0.25rem" }}>
-                    Account / IBAN: <code style={{ userSelect: "all" }}>{bankAccountOnly}</code>
+              <div className="form-grid">
+                <div className="field full">
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", flexWrap: "wrap", marginBottom: "0.3rem" }}>
+                    <p className="hint" style={{ margin: 0 }}>
+                      Transfer <strong>{formatPKR(activeAmount)}</strong> ({activeStage === "ADVANCE" ? "60% Advance" : "40% Balance"})
+                    </p>
+                    {bankAccountOnly && (
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={copyCustomBankAccount}>
+                        {copiedBank ? "Account copied ✓" : "Copy account no."}
+                      </button>
+                    )}
                   </div>
-                )}
-                <p className="hint" style={{ margin: 0 }}>{bankNoteText}</p>
+                  {bankAccountOnly && (
+                    <div style={{ fontSize: "0.84rem", fontWeight: 700, marginBottom: "0.25rem" }}>
+                      Account / IBAN: <code style={{ userSelect: "all" }}>{bankAccountOnly}</code>
+                    </div>
+                  )}
+                  <p className="hint" style={{ margin: 0 }}>{bankNoteText}</p>
+                </div>
+                <div className="field">
+                  <label>Your Bank *</label>
+                  <select className="select" required value={senderBank} onChange={(e) => setSenderBank(e.target.value)}>
+                    <option value="">Select your bank…</option>
+                    {PAKISTAN_BANKS.map((bk) => (
+                      <option key={bk} value={bk}>
+                        {bk}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field">
+                  <label>Sender Account Title *</label>
+                  <input className="input" required maxLength={50} placeholder="Name on sending account" value={senderName} onChange={(e) => setSenderName(sanitizeNameInput(e.target.value))} />
+                </div>
+                <div className="field full">
+                  <label>Bank Transfer Reference / IBFT / Raast TID *</label>
+                  <input className="input" required placeholder="e.g. IBFT-84920194" value={paymentRef} onChange={(e) => setPaymentRef(e.target.value)} />
+                </div>
               </div>
-              <div className="field">
-                <label>Your Bank *</label>
-                <select className="select" required value={senderBank} onChange={(e) => setSenderBank(e.target.value)}>
-                  <option value="">Select your bank…</option>
-                  {PAKISTAN_BANKS.map((bk) => (
-                    <option key={bk} value={bk}>
-                      {bk}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="field">
-                <label>Sender Account Title *</label>
-                <input className="input" required maxLength={50} placeholder="Name on sending account" value={senderName} onChange={(e) => setSenderName(sanitizeNameInput(e.target.value))} />
-              </div>
-              <div className="field full">
-                <label>Bank Transfer Reference / IBFT / Raast TID *</label>
-                <input className="input" required placeholder="e.g. IBFT-84920194" value={paymentRef} onChange={(e) => setPaymentRef(e.target.value)} />
-              </div>
-            </div>
             );
           })()}
 
@@ -645,20 +588,142 @@ export default function CustomRequestOnlinePanel({
         </form>
       )}
 
+      {/* Official Metal Canvas Original Receipt */}
+      {officialReceipt && (
+        <section className="custom-receipt-section" id={`customer-official-receipt-${req.requestNo}`}>
+          <div className="custom-receipt-section-head no-print">
+            <div>
+              <span className="eyebrow">Official Workshop Document</span>
+              <h3 style={{ margin: "0.1rem 0 0", fontSize: "1.02rem" }}>
+                Metal Canvas Original Receipt &amp; Cost Breakdown
+              </h3>
+            </div>
+            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+              <button type="button" className="btn btn-brass btn-sm" onClick={() => window.print()}>
+                Print / Save Receipt (PDF)
+              </button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowReceipt((v) => !v)}>
+                {showReceipt ? "Hide Receipt ↑" : "View Full Receipt ↓"}
+              </button>
+            </div>
+          </div>
+          {showReceipt && (
+            <CustomReceiptSheet
+              request={req}
+              receipt={officialReceipt}
+              settings={settings}
+              brand={brand}
+              compact
+            />
+          )}
+        </section>
+      )}
+
+      {/* Clean 2-Column Product Brief & Workshop Photos Gallery */}
+      <div className="custom-readable-grid no-print">
+        <div className="custom-info-card">
+          <div className="custom-info-card-title">Your Design Brief &amp; Delivery Details</div>
+          <div className="custom-brief-text">{brief.text}</div>
+
+          {brief.referenceLink && (
+            <div className="custom-ref-link-row">
+              <span className="muted" style={{ fontSize: "0.78rem", fontWeight: 700, textTransform: "uppercase" }}>
+                Reference Link:
+              </span>{" "}
+              <a href={brief.referenceLink} target="_blank" rel="noopener noreferrer" className="link" style={{ wordBreak: "break-all" }}>
+                {brief.referenceLink} ↗
+              </a>
+            </div>
+          )}
+
+          {(req.dimensions || req.finish || req.quantity > 1) && (
+            <div className="custom-spec-pills">
+              {req.dimensions && <span><strong>Dimensions:</strong> {req.dimensions}</span>}
+              {req.finish && <span><strong>Finish:</strong> {req.finish}</span>}
+              {req.quantity > 1 && <span><strong>Qty:</strong> {req.quantity}</span>}
+            </div>
+          )}
+
+          {plainWorkshopNotes && !officialReceipt && (
+            <div className="alert alert-success" style={{ marginTop: "0.35rem" }}>
+              <strong>Workshop Note:</strong> {plainWorkshopNotes}
+            </div>
+          )}
+        </div>
+
+        <div className="custom-info-card">
+          <div className="custom-info-card-title">Workshop &amp; Reference Photos</div>
+
+          {req.readyImage && (
+            <div className="customer-photo-feature is-ready">
+              <div className="customer-photo-label" style={{ color: "var(--success)" }}>
+                ✓ Finished Custom Piece — Ready for Inspection
+              </div>
+              <a href={req.readyImage} target="_blank" rel="noreferrer">
+                <img
+                  src={optimizeImageUrl(req.readyImage, 800)}
+                  alt="Finished custom metalwork ready for delivery"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </a>
+            </div>
+          )}
+
+          {req.proofImage && (
+            <div className="customer-photo-feature">
+              <div className="customer-photo-label">Digital Workshop Proof / Drawing</div>
+              <a href={req.proofImage} target="_blank" rel="noreferrer">
+                <img
+                  src={optimizeImageUrl(req.proofImage, 800)}
+                  alt="Digital workshop proof"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </a>
+            </div>
+          )}
+
+          {refImgs.length > 0 ? (
+            <div>
+              <div className="muted" style={{ fontSize: "0.78rem", fontWeight: 700, marginBottom: "0.45rem", textTransform: "uppercase", letterSpacing: "0.06em" }}>
+                Your Uploaded Reference Photos ({refImgs.length})
+              </div>
+              <div className="custom-photo-grid">
+                {refImgs.map((url, idx) => (
+                  <a key={url} href={url} target="_blank" rel="noreferrer" className="custom-photo-tile">
+                    <img
+                      src={optimizeImageUrl(url, 260)}
+                      alt={`Uploaded reference ${idx + 1}`}
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  </a>
+                ))}
+              </div>
+            </div>
+          ) : !req.proofImage && !req.readyImage ? (
+            <p className="muted" style={{ margin: 0, fontSize: "0.86rem" }}>
+              Workshop proof drawings and finished piece photos will appear here as our craftsmen progress through your order.
+            </p>
+          ) : null}
+        </div>
+      </div>
+
       {/* Built-in On-Website Workshop Message Thread */}
-      <div style={{ borderTop: "1px solid var(--line)", paddingTop: "1rem", display: "grid", gap: "0.75rem" }}>
-        <strong style={{ fontSize: "1rem" }}>Workshop Messages ({(req.messages || []).length})</strong>
+      <section className="custom-chat-box no-print">
+        <strong style={{ fontSize: "0.96rem" }}>Workshop Messages ({(req.messages || []).length})</strong>
         {(req.messages || []).length === 0 ? (
-          <p className="muted" style={{ margin: 0, fontSize: "0.86rem" }}>
-            Need sizing changes or a different finish? Message our workshop directly here — replies are emailed to you automatically.
+          <p className="muted" style={{ margin: "0.4rem 0 0", fontSize: "0.86rem" }}>
+            Have a question about sizing, finish, or delivery timing? Send a direct message to our workshop below — replies are also emailed to you.
           </p>
         ) : (
-          <div className="msg-thread">
+          <div className="msg-thread" style={{ marginTop: "0.65rem" }}>
             {req.messages.map((m) => (
               <div key={m.id} className={`msg-bubble ${m.senderRole === "ADMIN" ? "from-admin" : "from-customer"}`}>
-                <div style={{ fontSize: "0.76rem", opacity: 0.75, marginBottom: "0.2rem" }}>
+                <div style={{ fontSize: "0.75rem", opacity: 0.78, marginBottom: "0.18rem" }}>
                   <strong>{m.senderName}</strong> ({m.senderRole === "ADMIN" ? "Workshop" : "You"}) ·{" "}
-                  {new Date(m.createdAt).toLocaleString("en-PK", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+                  {fmtDateTime(m.createdAt)}
                 </div>
                 <div style={{ whiteSpace: "pre-wrap", fontSize: "0.9rem" }}>{m.body}</div>
               </div>
@@ -666,22 +731,22 @@ export default function CustomRequestOnlinePanel({
           </div>
         )}
 
-        <form onSubmit={sendMessage} style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+        <form onSubmit={sendMessage} style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.75rem" }}>
           <input
             type="text"
             className="input"
-            style={{ flex: 1, minWidth: 220 }}
+            style={{ flex: 1, minWidth: 220, height: 42 }}
             placeholder="Write a message to our workshop team…"
             value={msgText}
             onChange={(e) => setMsgText(e.target.value)}
             maxLength={1500}
           />
           <button type="submit" className="btn btn-sm" disabled={msgBusy || !msgText.trim()}>
-            {msgBusy ? "Sending…" : "Send message"}
+            {msgBusy ? "Sending…" : "Send Message"}
           </button>
         </form>
-        {msgErr && <div className="alert alert-error">{msgErr}</div>}
-      </div>
+        {msgErr && <div className="alert alert-error" style={{ marginTop: "0.5rem" }}>{msgErr}</div>}
+      </section>
     </div>
   );
 }

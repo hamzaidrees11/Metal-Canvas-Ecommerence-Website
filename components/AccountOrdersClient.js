@@ -13,6 +13,7 @@ import {
   optimizeImageUrl,
   paymentLabel,
 } from "@/lib/store";
+import { getCustomStageProgress } from "@/lib/custom-stages";
 import CustomRequestOnlinePanel from "./CustomRequestOnlinePanel";
 
 export default function AccountOrdersClient({ orders = [], customRequests = [], savedCards = [], settings = {}, brand = null, userEmail = "" }) {
@@ -24,7 +25,8 @@ export default function AccountOrdersClient({ orders = [], customRequests = [], 
       const p = getCustomPaymentState(c);
       return p.canPayAdvance || p.requiresBalanceNow;
     });
-    return actionable ? actionable.id : null;
+    if (actionable) return actionable.id;
+    return customRequests.length === 1 ? customRequests[0].id : null;
   });
   const [err, setErr] = useState("");
 
@@ -197,36 +199,47 @@ export default function AccountOrdersClient({ orders = [], customRequests = [], 
           <div style={{ display: "grid", gap: "1rem" }}>
             {customRequests.map((cr) => {
               const isOpen = openCustomId === cr.id;
-              const pay = getCustomPaymentState(cr);
+              const stage = getCustomStageProgress(cr);
+              const pay = stage.pay;
               const needsAction = pay.canPayAdvance || pay.requiresBalanceNow;
               const ctaLabel = isOpen
-                ? "Hide details"
+                ? "Hide Tracker ↑"
                 : pay.canPayAdvance
                 ? `Pay 60% Advance (${formatPKR(pay.advanceAmount)})`
                 : pay.requiresBalanceNow
                 ? `Pay 40% Balance (${formatPKR(pay.balanceAmount)})`
-                : "Open proof & chat";
+                : "Track Stage & Receipt ↓";
               return (
-                <div key={cr.id} style={{ display: "grid", gap: "0.5rem" }}>
-                  <article className="order-card" style={{ margin: 0, borderLeft: needsAction ? "4px solid var(--brass)" : undefined }}>
-                    <div className="order-card-head">
+                <div key={cr.id} style={{ display: "grid", gap: "0.65rem" }}>
+                  <article className={`account-custom-card ${needsAction ? "needs-attention" : ""}`}>
+                    <div className="account-custom-card-top">
                       <div>
-                        <strong>{cr.requestNo}</strong> · {cr.itemType}
-                        <div className="muted" style={{ fontSize: "0.8rem" }}>
-                          {new Date(cr.createdAt).toLocaleDateString("en-PK", { day: "numeric", month: "short", year: "numeric" })}
-                          {cr.dimensions ? ` · ${cr.dimensions}` : ""}
-                          {cr.finish ? ` · ${cr.finish}` : ""}
-                          {cr.messages?.length ? ` · ${cr.messages.length} msg` : ""}
+                        <div className="custom-admin-ref-row">
+                          <span className="custom-ref-chip">{cr.requestNo}</span>
+                          <span className={`badge badge-${cr.status}`}>{customStatusLabel(cr.status)}</span>
+                          {cr.paymentStatus && cr.paymentStatus !== "UNPAID" && (
+                            <span className={`badge badge-${cr.paymentStatus}`}>
+                              {customPaymentStatusLabel(cr.paymentStatus)}
+                            </span>
+                          )}
+                        </div>
+                        <h3 style={{ margin: "0.35rem 0 0.15rem", fontSize: "1.08rem" }}>{cr.itemType}</h3>
+                        <div className="muted" style={{ fontSize: "0.82rem" }}>
+                          Submitted {new Date(cr.createdAt).toLocaleDateString("en-PK", { day: "numeric", month: "short", year: "numeric" })}
+                          {" · "}
+                          {cr.city}
+                          {cr.messages?.length ? ` · ${cr.messages.length} message${cr.messages.length > 1 ? "s" : ""}` : ""}
                         </div>
                       </div>
-                      <div style={{ display: "flex", alignItems: "center", gap: "0.55rem", flexWrap: "wrap" }}>
-                        <span className={`badge badge-${cr.status}`}>{customStatusLabel(cr.status)}</span>
-                        {cr.paymentStatus && cr.paymentStatus !== "UNPAID" && (
-                          <span className={`badge badge-${cr.paymentStatus}`}>
-                            {customPaymentStatusLabel(cr.paymentStatus)}
-                          </span>
-                        )}
+
+                      <div className="account-custom-card-actions">
                         {cr.quotedPrice ? <strong className="price">{formatPKR(cr.quotedPrice)}</strong> : null}
+                        <Link
+                          href={`/track?orderNo=${encodeURIComponent(cr.requestNo)}`}
+                          className="btn btn-ghost btn-sm"
+                        >
+                          Live Track ↗
+                        </Link>
                         <button
                           type="button"
                           className={`btn btn-sm ${needsAction ? "btn-brass" : "btn-ghost"}`}
@@ -236,6 +249,22 @@ export default function AccountOrdersClient({ orders = [], customRequests = [], 
                         </button>
                       </div>
                     </div>
+
+                    {!stage.isDeclined && (
+                      <div className="account-custom-mini-progress">
+                        <div className="custom-progress-meta" style={{ fontSize: "0.78rem" }}>
+                          <span>
+                            <strong>Stage {stage.stepIndex + 1} of {stage.totalSteps}:</strong> {stage.customerHeadline}
+                          </span>
+                          <span className="num" style={{ fontWeight: 700, color: "var(--brass-dark)" }}>
+                            {stage.percent}%
+                          </span>
+                        </div>
+                        <div className="custom-progress-track">
+                          <div className="custom-progress-fill" style={{ width: `${stage.percent}%` }} />
+                        </div>
+                      </div>
+                    )}
                   </article>
 
                   {isOpen && (

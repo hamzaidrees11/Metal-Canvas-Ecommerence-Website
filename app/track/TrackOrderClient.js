@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { courierTrackingUrl, formatPKR, optimizeImageUrl, paymentLabel } from "@/lib/store";
+import { courierTrackingUrl, customStatusLabel, formatPKR, optimizeImageUrl, paymentLabel } from "@/lib/store";
 import CustomRequestOnlinePanel from "@/components/CustomRequestOnlinePanel";
 
 const ORDER_STEPS = [
@@ -15,6 +15,7 @@ const ORDER_STEPS = [
 export default function TrackOrderClient({
   initialOrderNo = "",
   initialContact = "",
+  myCustomRequests = [],
   savedCards = [],
   settings = {},
   brand = null,
@@ -27,9 +28,12 @@ export default function TrackOrderClient({
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [cancelBusy, setCancelBusy] = useState(false);
+  const autoRanRef = useRef(false);
 
-  async function lookup(e) {
-    e.preventDefault();
+  const runLookup = useCallback(async (targetNo, targetContact) => {
+    const cleanNo = String(targetNo || "").trim();
+    const cleanContact = String(targetContact || "").trim();
+    if (!cleanNo || !cleanContact) return;
     setError("");
     setOrder(null);
     setCustomReq(null);
@@ -38,7 +42,7 @@ export default function TrackOrderClient({
       const res = await fetch("/api/orders/track", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderNo, contact }),
+        body: JSON.stringify({ orderNo: cleanNo, contact: cleanContact }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -48,9 +52,26 @@ export default function TrackOrderClient({
       } else {
         setOrder(data.order);
       }
+    } catch {
+      setError("Network error while looking up your order. Please try again.");
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  useEffect(() => {
+    if (autoRanRef.current) return;
+    if (!initialOrderNo || !initialContact) return;
+    const timer = setTimeout(() => {
+      autoRanRef.current = true;
+      runLookup(initialOrderNo, initialContact);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [initialOrderNo, initialContact, runLookup]);
+
+  async function lookup(e) {
+    e.preventDefault();
+    await runLookup(orderNo, contact);
   }
 
   async function cancelPendingOrder() {
@@ -79,6 +100,48 @@ export default function TrackOrderClient({
 
   return (
     <div style={{ paddingBottom: "3rem", display: "grid", gap: "1.5rem" }}>
+      {/* 1-Click Quick-Track Bar for Logged-In Customers with Custom Requests */}
+      {myCustomRequests.length > 0 && (
+        <section className="panel quick-track-bar" aria-label="Your recent custom design orders">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+            <div>
+              <span className="eyebrow">1-Click Custom Design Tracking</span>
+              <h2 style={{ margin: "0.15rem 0 0", fontSize: "1.1rem" }}>Your Custom Orders ({myCustomRequests.length})</h2>
+            </div>
+            <Link href="/account" className="link" style={{ fontSize: "0.86rem" }}>
+              Open My Account →
+            </Link>
+          </div>
+          <div className="quick-track-grid">
+            {myCustomRequests.map((cr) => {
+              const isSelected = customReq?.requestNo === cr.requestNo;
+              return (
+                <button
+                  key={cr.requestNo}
+                  type="button"
+                  className={`quick-track-tile ${isSelected ? "is-active" : ""}`}
+                  onClick={() => {
+                    setOrderNo(cr.requestNo);
+                    const nextContact = contact || initialContact;
+                    setContact(nextContact);
+                    runLookup(cr.requestNo, nextContact);
+                  }}
+                >
+                  <div className="quick-track-tile-top">
+                    <strong>{cr.requestNo}</strong>
+                    <span className={`badge badge-${cr.status}`}>{customStatusLabel(cr.status)}</span>
+                  </div>
+                  <div className="quick-track-tile-name">{cr.itemType}</div>
+                  <div className="muted" style={{ fontSize: "0.78rem" }}>
+                    {cr.quotedPrice ? formatPKR(cr.quotedPrice) : "Awaiting Official Receipt"}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       <form className="panel" onSubmit={lookup}>
         <div className="form-grid">
           <div className="field">
@@ -116,6 +179,7 @@ export default function TrackOrderClient({
 
       {customReq && (
         <CustomRequestOnlinePanel
+          key={customReq.requestNo}
           initialRequest={customReq}
           contact={contact}
           savedCards={savedCards}
