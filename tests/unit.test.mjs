@@ -3840,3 +3840,229 @@ describe("Unit 65: Single-Line Right-to-Left Moving Top Announcement Bar", () =>
     );
   });
 });
+
+describe("Unit 66: Mandatory Login Before Custom Design & Admin External/Facebook Order Receipt Creator", () => {
+  it("redirects unauthenticated users from /custom-design to /login with create-account CTA and blocks guest POST /api/custom-requests with 401", () => {
+    const read = (rel) => fs.readFileSync(path.resolve(process.cwd(), rel), "utf8");
+    const pageSrc = read("app/custom-design/page.js");
+    const formSrc = read("app/custom-design/CustomDesignForm.js");
+    const apiSrc = read("app/api/custom-requests/route.js");
+    const loginPage = read("app/login/page.js");
+    const registerPage = read("app/register/page.js");
+    const authForm = read("components/AuthForm.js");
+
+    assert.ok(
+      pageSrc.includes('import { redirect } from "next/navigation"') &&
+        pageSrc.includes("if (!user)") &&
+        pageSrc.includes("reason=custom-design"),
+      "/custom-design must check getCurrentUser() and redirect guests to /login?next=/custom-design&reason=custom-design"
+    );
+    assert.ok(
+      apiSrc.includes("if (!user)") &&
+        apiSrc.includes("Please log in or create an account before submitting a custom design request.") &&
+        apiSrc.includes(", 401)"),
+      "POST /api/custom-requests must strictly reject unauthenticated submissions with 401"
+    );
+    assert.ok(
+      formSrc.includes("status === 401") && formSrc.includes("/login?next=/custom-design&reason=custom-design"),
+      "CustomDesignForm must redirect smoothly to login on 401"
+    );
+    assert.ok(
+      loginPage.includes("customDesignRequired") &&
+        registerPage.includes("customDesignRequired") &&
+        authForm.includes('id="custom-design-login-notice"') &&
+        authForm.includes('id="custom-design-create-account-cta"') &&
+        authForm.includes('id="register-custom-design-notice"'),
+      "Login, Register, and AuthForm must display clear Custom Design login/register context while preserving next=/custom-design"
+    );
+  });
+
+  it("supports creating, persisting, filtering, and generating Official A4 PDFs for Facebook and external off-site orders", async () => {
+    const {
+      EXTERNAL_ORDER_SOURCES,
+      sanitizeOrderSource,
+      orderSourceLabel,
+      getCustomOrderSource,
+      sanitizeCustomReceipt,
+      composeAdminNotesWithReceipt,
+      splitAdminNotesAndReceipt,
+    } = await import("../lib/custom-receipt.js");
+
+    assert.ok(EXTERNAL_ORDER_SOURCES.some((s) => s.id === "FACEBOOK"));
+    assert.equal(sanitizeOrderSource("facebook"), "FACEBOOK");
+    assert.equal(sanitizeOrderSource("invalid-src", "FACEBOOK"), "FACEBOOK");
+    assert.equal(orderSourceLabel("FACEBOOK"), "Facebook");
+
+    const fbReceipt = sanitizeCustomReceipt(
+      {
+        orderSource: "FACEBOOK",
+        deliveryAddress: "House 8, Model Town",
+        shippingCity: "Lahore, Punjab",
+        shippingCost: 500,
+        sections: [
+          {
+            id: "materials",
+            title: "Materials & Consumables",
+            items: [{ name: "MS Square Pipe 18-Gauge", unit: "ft", qty: 40, unitPrice: 250 }],
+          },
+          {
+            id: "services",
+            title: "Fabrication & Workshop Service Charges",
+            items: [{ name: "Welding & Powder Coating", unit: "job", qty: 1, unitPrice: 4000 }],
+          },
+        ],
+      },
+      { requestNo: "CR-261216-FB01", fallbackCity: "Lahore, Punjab", dropEmptyRows: true }
+    );
+    assert.equal(fbReceipt.orderSource, "FACEBOOK");
+    assert.equal(fbReceipt.deliveryAddress, "House 8, Model Town");
+
+    const encodedNotes = composeAdminNotesWithReceipt("Ordered via Facebook page inbox.", fbReceipt);
+    const decoded = splitAdminNotesAndReceipt(encodedNotes);
+    assert.equal(decoded.receipt.orderSource, "FACEBOOK");
+    assert.equal(decoded.receipt.deliveryAddress, "House 8, Model Town");
+    assert.equal(getCustomOrderSource({ adminNotes: encodedNotes }), "FACEBOOK");
+    assert.equal(getCustomOrderSource({ adminNotes: null }), "WEBSITE");
+
+    const fbPdf = generateCustomReceiptPdf({
+      request: {
+        requestNo: "CR-261216-FB01",
+        name: "Kamran Tariq",
+        phone: "03001234567",
+        email: "",
+        city: "Lahore, Punjab",
+        itemType: "Custom Wall Metal Rack",
+        description: "6ft wall metal rack ordered via Facebook.",
+        status: "QUOTED",
+        paymentStatus: "UNPAID",
+        quotedPrice: 14500,
+        adminNotes: encodedNotes,
+        createdAt: "2026-12-16T04:00:00.000Z",
+      },
+      settings: DEFAULT_STORE,
+    });
+    const fbPdfText = extractPdfText(fbPdf);
+    assert.ok(
+      fbPdfText.includes("Order Source: Facebook") &&
+        fbPdfText.includes("Address: House 8, Model Town") &&
+        fbPdfText.includes("Rs 14,500") &&
+        !fbPdfText.includes("Email: "),
+      "External Facebook order PDF must display Order Source, address, and grand total while cleanly omitting blank email"
+    );
+
+    const read = (rel) => fs.readFileSync(path.resolve(process.cwd(), rel), "utf8");
+    const extApi = read("app/api/admin/custom-orders/route.js");
+    const extUi = read("components/AdminExternalOrderCreator.js");
+    const adminClient = read("components/AdminCustomOrdersClient.js");
+    const emailSrc = read("lib/email.js");
+    const trackApi = read("app/api/orders/track/route.js");
+
+    assert.ok(
+      extApi.includes("requireAdmin()") &&
+        extApi.includes("prisma.customRequest.create") &&
+        extApi.includes("sanitizeCustomReceipt") &&
+        extApi.includes("validateCustomTransition") &&
+        extApi.includes("composeAdminNotesWithReceipt"),
+      "POST /api/admin/custom-orders must be admin-only and persist full external order + Official Receipt into PostgreSQL"
+    );
+    assert.ok(
+      extUi.includes('id="save-external-order-receipt"') &&
+        extUi.includes("/api/admin/custom-orders") &&
+        adminClient.includes('id="open-external-receipt-creator"') &&
+        adminClient.includes("AdminExternalOrderCreator") &&
+        adminClient.includes("badge-source-external"),
+      "Admin Custom Orders must render the External/Facebook Order & Receipt Editor and source badges/filters"
+    );
+    assert.ok(
+      emailSrc.includes("hasCustomerEmail") && trackApi.includes("Boolean(cr.email)"),
+      "Email automation and Order Tracking must safely support external orders created without a customer email"
+    );
+  });
+});
+
+describe("Unit 67: Completed Custom Projects Showcase (Admin Portal Manager + Custom Design Bottom Gallery)", () => {
+  it("validates, sanitizes, filters, and persists completed custom projects safely", async () => {
+    const {
+      validateShowcaseInput,
+      parseShowcaseItems,
+      getPublishedShowcaseItems,
+    } = await import("../lib/custom-showcase-core.js");
+
+    assert.equal(validateShowcaseInput({ title: "Hi", details: "Valid details", images: ["/api/uploads/a.jpg"] }).ok, false);
+    assert.equal(validateShowcaseInput({ title: "Steel Rack", details: "bad", images: ["/api/uploads/a.jpg"] }).ok, false);
+    assert.equal(validateShowcaseInput({ title: "Steel Rack", details: "Heavy duty rack", images: [] }).ok, false);
+    assert.equal(
+      validateShowcaseInput({ title: "Steel Rack", details: "Heavy duty rack", images: ["javascript:alert(1)"] }).ok,
+      false
+    );
+
+    const valid = validateShowcaseInput({
+      title: "Custom 5-Tier Metal & Walnut Bookshelf",
+      details: "Crafted in 18-gauge mild steel with matte black powder coating and walnut shelves.",
+      images: ["/api/uploads/shelf-1.jpg", "https://res.cloudinary.com/demo/image/upload/v1/shelf-2.webp"],
+      dimensions: "6ft x 3ft x 12in",
+      material: "Mild Steel & Wood",
+      finish: "Matte Black",
+      city: "Lahore",
+      price: 22500,
+      published: true,
+    });
+    assert.equal(valid.ok, true);
+    assert.equal(valid.item.images.length, 2);
+    assert.equal(valid.item.price, 22500);
+
+    const hidden = validateShowcaseInput({
+      title: "Draft Hidden Gate",
+      details: "Work in progress custom courtyard metal gate.",
+      images: ["/api/uploads/gate.jpg"],
+      published: false,
+    });
+    assert.equal(hidden.ok, true);
+
+    const parsed = parseShowcaseItems(JSON.stringify([valid.item, hidden.item, { bad: true }]));
+    assert.equal(parsed.length, 2);
+    const pub = getPublishedShowcaseItems(parsed);
+    assert.equal(pub.length, 1);
+    assert.equal(pub[0].title, "Custom 5-Tier Metal & Walnut Bookshelf");
+  });
+
+  it("wires Admin Showcase CRUD API, Admin Portal Manager, and bottom showcase gallery on /custom-design", () => {
+    const read = (rel) => fs.readFileSync(path.resolve(process.cwd(), rel), "utf8");
+    const apiSrc = read("app/api/admin/custom-showcase/route.js");
+    const adminMgr = read("components/AdminCustomShowcaseManager.js");
+    const adminClient = read("components/AdminCustomOrdersClient.js");
+    const adminPage = read("app/admin/custom-orders/page.js");
+    const customPage = read("app/custom-design/page.js");
+    const customForm = read("app/custom-design/CustomDesignForm.js");
+    const gallery = read("components/CustomShowcaseGallery.js");
+
+    assert.ok(
+      apiSrc.includes("requireAdmin()") &&
+        apiSrc.includes("export async function GET") &&
+        apiSrc.includes("export async function POST") &&
+        apiSrc.includes("export async function PATCH") &&
+        apiSrc.includes("export async function DELETE") &&
+        apiSrc.includes("saveCustomShowcaseItems"),
+      "Admin custom showcase API must provide admin-guarded GET/POST/PATCH/DELETE handlers"
+    );
+    assert.ok(
+      adminMgr.includes('id="admin-custom-showcase-panel"') &&
+        adminMgr.includes('id="save-showcase-item"') &&
+        adminMgr.includes("/api/admin/custom-showcase") &&
+        adminClient.includes('id="open-custom-showcase-manager"') &&
+        adminClient.includes("AdminCustomShowcaseManager") &&
+        adminClient.includes("+ Add to Showcase") &&
+        adminPage.includes("getCustomShowcaseItems"),
+      "Admin Portal (/admin/custom-orders) must allow adding, editing, hiding, deleting, and promoting completed custom products"
+    );
+    assert.ok(
+      customPage.includes("getCustomShowcaseItems({ publishedOnly: true })") &&
+        customPage.includes("<CustomShowcaseGallery items={showcaseItems} />") &&
+        gallery.includes('id="custom-completed-showcase"') &&
+        gallery.includes("custom-showcase-lightbox") &&
+        gallery.includes("mc:prefill-custom-title") &&
+        customForm.includes("mc:prefill-custom-title"),
+      "/custom-design must render the Completed Custom Projects Showcase at the bottom with lightbox inspection and Request Similar prefill"
+    );
+  });
+});

@@ -17,6 +17,7 @@ export default async function RegisterPage({ searchParams }) {
   const rawNext = typeof params.next === "string" ? params.next : "";
   const next = rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "/";
   const checkoutRequired = next === "/checkout" || next.startsWith("/checkout?");
+  const customDesignRequired = next === "/custom-design" || next.startsWith("/custom-design?");
   if (user) redirect(user.role === "ADMIN" && next === "/" ? "/admin" : next);
 
   const authPages = content?.authPages || {};
@@ -39,6 +40,7 @@ export default async function RegisterPage({ searchParams }) {
           mode="register"
           next={next}
           checkoutRequired={checkoutRequired}
+          customDesignRequired={customDesignRequired}
           customEyebrow={authPages.registerEyebrow}
           customHeading={authPages.registerHeading}
         />

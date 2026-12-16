@@ -21,7 +21,7 @@ export async function POST(request) {
       include: { messages: { orderBy: { createdAt: "asc" } } },
     });
     if (!cr) return fail("No custom design request matched those details. Check your Request Number and phone/email.", 404);
-    const emailMatch = cleanContact.toLowerCase() === cr.email.toLowerCase();
+    const emailMatch = Boolean(cr.email) && cleanContact.toLowerCase() === cr.email.toLowerCase();
     const phoneMatch = normalizePakPhone(cleanContact) === normalizePakPhone(cr.phone);
     if (!emailMatch && !phoneMatch) {
       return fail("No custom design request matched those details. Check your Request Number and phone/email.", 404);

@@ -19,12 +19,16 @@ import {
   WORKSHOP_QUICK_PRESETS,
   calculateCustomReceiptTotals,
   createDefaultCustomReceipt,
+  getCustomOrderSource,
+  orderSourceLabel,
   sanitizeCustomReceipt,
   splitAdminNotesAndReceipt,
 } from "@/lib/custom-receipt";
 import { CUSTOM_STAGE_STEPS, extractPaymentReceiptImages, getCustomStageProgress } from "@/lib/custom-stages";
 import { parseBankPaymentRef } from "@/lib/payment-validation";
 import { fetchJson } from "@/lib/fetch-safe";
+import AdminExternalOrderCreator from "./AdminExternalOrderCreator";
+import AdminCustomShowcaseManager from "./AdminCustomShowcaseManager";
 
 function uid(prefix = "row") {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -43,7 +47,7 @@ function fmtDateTime(iso) {
   });
 }
 
-function CustomRequestCard({ req: initialReq }) {
+function CustomRequestCard({ req: initialReq, onPromoteToShowcase }) {
   const router = useRouter();
   const [req, setReq] = useState(initialReq);
   const initialParsed = splitAdminNotesAndReceipt(initialReq.adminNotes);
@@ -276,7 +280,11 @@ function CustomRequestCard({ req: initialReq }) {
     setStatus(nextStatus);
     setQuotedPrice(String(totals.grandTotal));
     setHasSavedReceipt(true);
-    setReceiptSavedMsg(`✓ Official Metal Canvas Receipt (${formatPKR(totals.grandTotal)}) saved & emailed to ${req.email}!`);
+    setReceiptSavedMsg(
+      req.email
+        ? `✓ Official Metal Canvas Receipt (${formatPKR(totals.grandTotal)}) saved & emailed to ${req.email}!`
+        : `✓ Official Metal Canvas Receipt (${formatPKR(totals.grandTotal)}) saved! Click Download PDF to send on ${orderSourceLabel(orderSource)}.`
+    );
     router.refresh();
   }
 
@@ -299,7 +307,11 @@ function CustomRequestCard({ req: initialReq }) {
     setSaving(false);
     if (!ok) return setError(reqErr || "Could not update.");
     if (data?.request) setReq(data.request);
-    setFeedback(`✓ Saved "${customStatusLabel(status)}" (${customPaymentStatusLabel(paymentStatus)}) & emailed customer.`);
+    setFeedback(
+      req.email
+        ? `✓ Saved "${customStatusLabel(status)}" (${customPaymentStatusLabel(paymentStatus)}) & emailed customer.`
+        : `✓ Saved "${customStatusLabel(status)}" (${customPaymentStatusLabel(paymentStatus)}).`
+    );
     router.refresh();
   }
 
@@ -338,6 +350,8 @@ function CustomRequestCard({ req: initialReq }) {
   const balanceReceiptUrl = msgReceipts.balanceReceiptUrl || balParsed.receiptUrl;
   const advRef = advParsed.summary;
   const balRef = balParsed.summary;
+  const orderSource = getCustomOrderSource(req);
+  const deliveryAddress = String(receipt?.deliveryAddress || "").trim();
 
   return (
     <article
@@ -349,6 +363,9 @@ function CustomRequestCard({ req: initialReq }) {
         <div className="custom-admin-title-block">
           <div className="custom-admin-ref-row">
             <span className="custom-ref-chip">{req.requestNo}</span>
+            {orderSource !== "WEBSITE" && (
+              <span className="badge badge-source-external">{orderSourceLabel(orderSource)} Order</span>
+            )}
             <span className={`badge badge-${status}`}>{customStatusLabel(status)}</span>
             <span className={`badge badge-${paymentStatus || "UNPAID"}`}>
               {customPaymentStatusLabel(paymentStatus)}
@@ -395,6 +412,31 @@ function CustomRequestCard({ req: initialReq }) {
             >
               Customer Track View ↗
             </a>
+            {onPromoteToShowcase && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  const imgs = [];
+                  if (readyImage) imgs.push(readyImage);
+                  for (const u of refImgs) {
+                    if (!imgs.includes(u)) imgs.push(u);
+                  }
+                  onPromoteToShowcase({
+                    title: req.itemType,
+                    details: brief.text || req.itemType,
+                    images: imgs.slice(0, 4),
+                    dimensions: req.dimensions || "",
+                    material: req.material || "",
+                    finish: req.finish || "",
+                    city: req.city || "",
+                    price: liveQuoteNum > 0 ? liveQuoteNum : "",
+                  });
+                }}
+              >
+                + Add to Showcase ★
+              </button>
+            )}
             <button type="button" className="btn btn-danger btn-sm" onClick={remove}>
               Delete
             </button>
@@ -692,8 +734,16 @@ function CustomRequestCard({ req: initialReq }) {
               </div>
               <div>
                 <dt>Email</dt>
-                <dd style={{ wordBreak: "break-word" }}>{req.email}</dd>
+                <dd style={{ wordBreak: "break-word" }}>
+                  {req.email || <span className="muted">Not provided ({orderSourceLabel(orderSource)} order)</span>}
+                </dd>
               </div>
+              {deliveryAddress && (
+                <div>
+                  <dt>Address</dt>
+                  <dd>{deliveryAddress}</dd>
+                </div>
+              )}
               <div>
                 <dt>Delivery City</dt>
                 <dd><strong>{req.city}</strong></dd>
@@ -1174,59 +1224,178 @@ function CustomRequestCard({ req: initialReq }) {
   );
 }
 
-export default function AdminCustomOrdersClient({ requests }) {
+export default function AdminCustomOrdersClient({ requests, initialShowcaseItems = [] }) {
+  const router = useRouter();
+  const [items, setItems] = useState(requests);
+  const [showcaseItems, setShowcaseItems] = useState(initialShowcaseItems);
+  const [creatorOpen, setCreatorOpen] = useState(false);
+  const [showcaseOpen, setShowcaseOpen] = useState(false);
+  const [showcasePrefill, setShowcasePrefill] = useState(null);
+  const [showcaseKey, setShowcaseKey] = useState(0);
+  const [sourceFilter, setSourceFilter] = useState("ALL"); // ALL | WEBSITE | EXTERNAL
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
-  const filtered = q
-    ? requests.filter((r) =>
-        [r.requestNo, r.itemType, r.name, r.phone, r.email, r.city]
-          .filter(Boolean)
-          .some((val) => String(val).toLowerCase().includes(q))
-      )
-    : requests;
 
-  if (requests.length === 0) {
-    return (
-      <div className="empty">
-        <h3>No custom design requests in this view</h3>
-        <p className="muted">
-          When customers submit custom shelves, stands, partitions, or metal art briefs, they appear here for itemized Official Metal Canvas Receipt quoting, 60% advance approval, and 40% balance collection.
-        </p>
-      </div>
-    );
+  const externalCount = items.filter((r) => getCustomOrderSource(r) !== "WEBSITE").length;
+  const websiteCount = items.length - externalCount;
+
+  const filtered = items.filter((r) => {
+    const src = getCustomOrderSource(r);
+    if (sourceFilter === "WEBSITE" && src !== "WEBSITE") return false;
+    if (sourceFilter === "EXTERNAL" && src === "WEBSITE") return false;
+    if (!q) return true;
+    return [r.requestNo, r.itemType, r.name, r.phone, r.email, r.city, orderSourceLabel(src)]
+      .filter(Boolean)
+      .some((val) => String(val).toLowerCase().includes(q));
+  });
+
+  function handleExternalCreated(newReq) {
+    setItems((prev) => [newReq, ...prev.filter((r) => r.id !== newReq.id)]);
+    router.refresh();
+  }
+
+  function handlePromoteToShowcase(prefillData) {
+    setCreatorOpen(false);
+    setShowcasePrefill(prefillData);
+    setShowcaseKey((k) => k + 1);
+    setShowcaseOpen(true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   return (
     <div style={{ display: "grid", gap: "1.15rem" }}>
-      <div className="admin-custom-search-bar">
-        <input
-          type="search"
-          className="input"
-          placeholder="Search by CR-#, customer name, phone, city, or product title…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          aria-label="Search custom design orders"
-        />
-        {query && (
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setQuery("")}>
-            Clear
+      {/* Top Action Bar: Create External / Facebook Order, Manage Completed Showcase & Channel Filter */}
+      <div className="external-order-toolbar">
+        <div style={{ display: "flex", gap: "0.55rem", flexWrap: "wrap", alignItems: "center" }}>
+          <button
+            type="button"
+            className="btn btn-brass btn-sm"
+            id="open-external-receipt-creator"
+            onClick={() => {
+              setShowcaseOpen(false);
+              setCreatorOpen((v) => !v);
+            }}
+          >
+            {creatorOpen ? "Hide External Receipt Editor ↑" : "+ Create Facebook / External Order & Receipt"}
           </button>
-        )}
-        <span className="muted" style={{ fontSize: "0.84rem", marginLeft: "auto" }}>
-          Showing <strong>{filtered.length}</strong> of {requests.length}
-        </span>
-      </div>
 
-      {filtered.length === 0 ? (
-        <div className="empty">
-          <h3>No matching custom orders</h3>
-          <p className="muted">Try a different request number, customer name, phone, or city.</p>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setQuery("")}>
-            Show all ({requests.length})
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            id="open-custom-showcase-manager"
+            onClick={() => {
+              setCreatorOpen(false);
+              setShowcasePrefill(null);
+              setShowcaseKey((k) => k + 1);
+              setShowcaseOpen((v) => !v);
+            }}
+          >
+            {showcaseOpen
+              ? "Hide Completed Showcase Manager ↑"
+              : `Completed Work Showcase (${showcaseItems.length})`}
           </button>
         </div>
+
+        <div className="source-filter-group" role="group" aria-label="Filter by order source">
+          <button
+            type="button"
+            className={`source-pill ${sourceFilter === "ALL" ? "active" : ""}`}
+            onClick={() => setSourceFilter("ALL")}
+          >
+            All ({items.length})
+          </button>
+          <button
+            type="button"
+            className={`source-pill ${sourceFilter === "WEBSITE" ? "active" : ""}`}
+            onClick={() => setSourceFilter("WEBSITE")}
+          >
+            Website ({websiteCount})
+          </button>
+          <button
+            type="button"
+            className={`source-pill ${sourceFilter === "EXTERNAL" ? "active" : ""}`}
+            onClick={() => setSourceFilter("EXTERNAL")}
+          >
+            Facebook / External ({externalCount})
+          </button>
+        </div>
+      </div>
+
+      {creatorOpen && (
+        <AdminExternalOrderCreator
+          onCreated={handleExternalCreated}
+          onClose={() => setCreatorOpen(false)}
+        />
+      )}
+
+      {showcaseOpen && (
+        <AdminCustomShowcaseManager
+          key={showcaseKey}
+          items={showcaseItems}
+          prefill={showcasePrefill}
+          onItemsChange={(next) => {
+            setShowcaseItems(next);
+            router.refresh();
+          }}
+          onClose={() => setShowcaseOpen(false)}
+        />
+      )}
+
+      {items.length === 0 ? (
+        <div className="empty">
+          <h3>No custom design requests in this view</h3>
+          <p className="muted">
+            When customers submit custom orders on the website — or when you add a Facebook, Instagram, or walk-in
+            order using the <strong>+ Create Facebook / External Order &amp; Receipt</strong> editor above — they appear
+            here with full Official Metal Canvas Receipts and PDF downloads.
+          </p>
+        </div>
       ) : (
-        filtered.map((req) => <CustomRequestCard key={req.id} req={req} />)
+        <>
+          <div className="admin-custom-search-bar">
+            <input
+              type="search"
+              className="input"
+              placeholder="Search by CR-#, customer name, phone, city, product, or Facebook…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              aria-label="Search custom design orders"
+            />
+            {query && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setQuery("")}>
+                Clear
+              </button>
+            )}
+            <span className="muted" style={{ fontSize: "0.84rem", marginLeft: "auto" }}>
+              Showing <strong>{filtered.length}</strong> of {items.length}
+            </span>
+          </div>
+
+          {filtered.length === 0 ? (
+            <div className="empty">
+              <h3>No matching custom orders</h3>
+              <p className="muted">Try a different request number, customer name, phone, city, or source filter.</p>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  setQuery("");
+                  setSourceFilter("ALL");
+                }}
+              >
+                Show all ({items.length})
+              </button>
+            </div>
+          ) : (
+            filtered.map((req) => (
+              <CustomRequestCard
+                key={req.id}
+                req={req}
+                onPromoteToShowcase={handlePromoteToShowcase}
+              />
+            ))
+          )}
+        </>
       )}
     </div>
   );

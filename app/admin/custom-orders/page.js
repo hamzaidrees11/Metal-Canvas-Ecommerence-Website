@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { CUSTOM_STATUSES, customStatusLabel } from "@/lib/store";
+import { getCustomShowcaseItems } from "@/lib/custom-showcase";
 import AdminCustomOrdersClient from "@/components/AdminCustomOrdersClient";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +22,7 @@ export default async function AdminCustomOrdersPage({ searchParams }) {
   const isActionFilter = status === "ACTION_NEEDED";
   const where = !isActionFilter && status && CUSTOM_STATUSES.includes(status) ? { status } : {};
 
-  const [allMeta, rawRequests] = await Promise.all([
+  const [allMeta, rawRequests, showcaseItems] = await Promise.all([
     prisma.customRequest.findMany({
       select: { status: true, paymentStatus: true },
     }),
@@ -30,6 +31,7 @@ export default async function AdminCustomOrdersPage({ searchParams }) {
       include: { messages: { orderBy: { createdAt: "asc" } } },
       orderBy: { createdAt: "desc" },
     }),
+    getCustomShowcaseItems({ publishedOnly: false }),
   ]);
 
   const requests = isActionFilter ? rawRequests.filter(needsActionFilter) : rawRequests;
@@ -49,7 +51,7 @@ export default async function AdminCustomOrdersPage({ searchParams }) {
           <span className="eyebrow">Bespoke Studio Workshop</span>
           <h1 style={{ marginTop: "0.25rem" }}>Custom Design Orders ({counts.ALL})</h1>
           <p className="muted" style={{ margin: "0.3rem 0 0", fontSize: "0.9rem" }}>
-            Review customer design briefs, send itemized Metal Canvas Original Receipts, verify 60% / 40% payments, and move orders cleanly through each workshop stage.
+            Manage website &amp; external (Facebook, Instagram, walk-in) custom orders, generate itemized Metal Canvas Original Receipts, verify 60% / 40% payments, and move orders cleanly through each workshop stage.
           </p>
         </div>
         <Link href="/custom-design" className="btn btn-ghost btn-sm" target="_blank">
@@ -83,6 +85,8 @@ export default async function AdminCustomOrdersPage({ searchParams }) {
       </nav>
 
       <AdminCustomOrdersClient
+        key={status || "ALL"}
+        initialShowcaseItems={showcaseItems}
         requests={requests.map((r) => ({
           ...r,
           createdAt: r.createdAt.toISOString(),

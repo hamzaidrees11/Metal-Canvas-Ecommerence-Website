@@ -1,7 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { PROVINCES, sanitizeCustomReferenceLink } from "@/lib/store";
 import {
   sanitizeNameInput,
@@ -16,6 +17,7 @@ import { getCitiesForProvince, validateCityInProvince } from "@/lib/pakistan-loc
 import { fetchJson, makeIdempotencyKey } from "@/lib/fetch-safe";
 
 export default function CustomDesignForm({ user, initialTitle = "" }) {
+  const router = useRouter();
   const [form, setForm] = useState({
     title: initialTitle || "",
     description: "",
@@ -35,6 +37,22 @@ export default function CustomDesignForm({ user, initialTitle = "" }) {
   const [created, setCreated] = useState(null);
   const [copiedNo, setCopiedNo] = useState(false);
   const idemKeyRef = useRef("");
+
+  useEffect(() => {
+    function handlePrefillTitle(e) {
+      const nextTitle = String(e?.detail?.title || "").trim();
+      if (!nextTitle) return;
+      setCreated(null);
+      setForm((prev) => ({ ...prev, title: `Similar to: ${nextTitle}`.slice(0, 120) }));
+      const el = document.getElementById("cd-title");
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.focus({ preventScroll: true });
+      }
+    }
+    window.addEventListener("mc:prefill-custom-title", handlePrefillTitle);
+    return () => window.removeEventListener("mc:prefill-custom-title", handlePrefillTitle);
+  }, []);
 
   const set = (k) => (e) => {
     let val = e.target.value;
@@ -147,7 +165,7 @@ export default function CustomDesignForm({ user, initialTitle = "" }) {
 
     setSubmitting(true);
     if (!idemKeyRef.current) idemKeyRef.current = makeIdempotencyKey("cr");
-    const { ok, data, error: reqErr } = await fetchJson("/api/custom-requests", {
+    const { ok, status, data, error: reqErr } = await fetchJson("/api/custom-requests", {
       method: "POST",
       headers: { "Idempotency-Key": idemKeyRef.current },
       body: JSON.stringify({
@@ -165,7 +183,13 @@ export default function CustomDesignForm({ user, initialTitle = "" }) {
       }),
     });
     setSubmitting(false);
-    if (!ok) return setError(reqErr || "Could not submit your custom order request.");
+    if (!ok) {
+      if (status === 401) {
+        router.push("/login?next=/custom-design&reason=custom-design");
+        return;
+      }
+      return setError(reqErr || "Could not submit your custom order request.");
+    }
     idemKeyRef.current = "";
     setCreated({ requestNo: data.requestNo, ...form, name: nameRes.value, email: emailRes.value, title: titleRes.value });
   }

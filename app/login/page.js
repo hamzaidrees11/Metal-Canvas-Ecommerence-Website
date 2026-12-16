@@ -19,6 +19,8 @@ export default async function LoginPage({ searchParams }) {
   const justVerified = params.verified === "1";
   const reason = typeof params.reason === "string" ? params.reason.trim().toLowerCase() : "";
   const checkoutRequired = reason === "checkout" || next === "/checkout" || next.startsWith("/checkout?");
+  const customDesignRequired =
+    reason === "custom-design" || next === "/custom-design" || next.startsWith("/custom-design?");
 
   if (user) redirect(user.role === "ADMIN" && next === "/" ? "/admin" : next);
 
@@ -43,6 +45,7 @@ export default async function LoginPage({ searchParams }) {
           next={next}
           justVerified={justVerified}
           checkoutRequired={checkoutRequired}
+          customDesignRequired={customDesignRequired}
           customEyebrow={authPages.loginEyebrow}
           customHeading={authPages.loginHeading}
         />

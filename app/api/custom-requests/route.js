@@ -39,11 +39,16 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
+  const user = await getCurrentUser();
+  if (!user) {
+    return fail("Please log in or create an account before submitting a custom design request.", 401);
+  }
+
   const ip = getClientIp(request);
-  const rl = checkRateLimit(`custom-req:${ip}`, { limit: 10, windowMs: 15 * 60_000 });
+  const rl = checkRateLimit(`custom-req:${user.id}:${ip}`, { limit: 10, windowMs: 15 * 60_000 });
   if (!rl.allowed) return fail(`Too many custom requests. Please try again in ${rl.retryAfterSeconds}s.`, 429);
 
-  const [body, user, settings] = await Promise.all([readJson(request), getCurrentUser(), getStoreSettings()]);
+  const [body, settings] = await Promise.all([readJson(request), getStoreSettings()]);
   const rawIdem = request.headers.get("idempotency-key") || body.idempotencyKey || "";
   const idempotencyKey = String(rawIdem).trim().slice(0, 128) || null;
   if (idempotencyKey) {

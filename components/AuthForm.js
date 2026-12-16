@@ -20,6 +20,7 @@ export default function AuthForm({
   initialEmail = "",
   justVerified = false,
   checkoutRequired = false,
+  customDesignRequired = false,
   customEyebrow = "",
   customHeading = "",
 }) {
@@ -29,6 +30,9 @@ export default function AuthForm({
   const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
   const isCheckoutFlow = Boolean(
     checkoutRequired || safeNext === "/checkout" || safeNext.startsWith("/checkout?")
+  );
+  const isCustomDesignFlow = Boolean(
+    customDesignRequired || safeNext === "/custom-design" || safeNext.startsWith("/custom-design?")
   );
   const nextQuery = safeNext !== "/" ? `?next=${encodeURIComponent(safeNext)}` : "";
   const registerHref = `/register${nextQuery}`;
@@ -372,7 +376,11 @@ export default function AuthForm({
       {!isRegister && justVerified && (
         <div className="alert alert-success" role="status" id="login-verified-banner">
           ✓ Verification successful! Your account has been created — please enter your email and password below to log in
-          {isCheckoutFlow ? " and complete your checkout." : "."}
+          {isCheckoutFlow
+            ? " and complete your checkout."
+            : isCustomDesignFlow
+            ? " and submit your custom design."
+            : "."}
         </div>
       )}
 
@@ -395,9 +403,34 @@ export default function AuthForm({
         </div>
       )}
 
+      {!isRegister && isCustomDesignFlow && !justVerified && (
+        <div className="demo-box" id="custom-design-login-notice" role="status" style={{ display: "grid", gap: "0.55rem" }}>
+          <div>
+            <strong>Login required for Custom Design</strong>
+            <p className="muted" style={{ margin: "0.2rem 0 0", fontSize: "0.88rem" }}>
+              Please log in or create a free account first to submit a custom design request, receive your official workshop receipt, and track live stages.
+            </p>
+          </div>
+          <Link
+            href={registerHref}
+            className="btn btn-ghost btn-sm"
+            id="custom-design-create-account-cta"
+            style={{ justifySelf: "start" }}
+          >
+            New customer? Create a new account →
+          </Link>
+        </div>
+      )}
+
       {isRegister && isCheckoutFlow && (
         <div className="demo-box" id="register-checkout-notice" role="status" style={{ fontSize: "0.88rem" }}>
           <strong>Step 1 of Checkout:</strong> Create your account &amp; verify your email OTP — your cart items will stay saved for checkout.
+        </div>
+      )}
+
+      {isRegister && isCustomDesignFlow && (
+        <div className="demo-box" id="register-custom-design-notice" role="status" style={{ fontSize: "0.88rem" }}>
+          <strong>Step 1 of Custom Design:</strong> Create your account &amp; verify your email OTP — after logging in you&apos;ll be taken straight to the Custom Design Studio.
         </div>
       )}
 

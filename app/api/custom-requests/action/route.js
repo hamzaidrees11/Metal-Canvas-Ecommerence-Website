@@ -139,11 +139,12 @@ export async function POST(request) {
   if (!cr) return fail("Custom request not found.", 404);
 
   const isOwner = Boolean(
-    user && (user.role === "ADMIN" || cr.userId === user.id || cr.email.toLowerCase() === user.email.toLowerCase())
+    user && (user.role === "ADMIN" || cr.userId === user.id || (cr.email && cr.email.toLowerCase() === user.email.toLowerCase()))
   );
   const contactMatch =
     Boolean(contact) &&
-    (contact.toLowerCase() === cr.email.toLowerCase() || normalizePakPhone(contact) === normalizePakPhone(cr.phone));
+    ((Boolean(cr.email) && contact.toLowerCase() === cr.email.toLowerCase()) ||
+      normalizePakPhone(contact) === normalizePakPhone(cr.phone));
 
   if (!isOwner && !contactMatch) {
     return fail("Please verify your email or mobile number used on this request.", 403);

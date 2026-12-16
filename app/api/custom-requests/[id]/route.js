@@ -67,11 +67,18 @@ export async function PATCH(request, ctx) {
       nextReceipt = null;
       receiptUpdated = true;
     } else {
-      const cleaned = sanitizeCustomReceipt(body.receipt, {
-        requestNo: existing.requestNo,
-        fallbackCity: existing.city,
-        dropEmptyRows: true,
-      });
+      const cleaned = sanitizeCustomReceipt(
+        {
+          ...body.receipt,
+          orderSource: body.receipt.orderSource ?? existingParts.receipt?.orderSource ?? "WEBSITE",
+          deliveryAddress: body.receipt.deliveryAddress ?? existingParts.receipt?.deliveryAddress ?? "",
+        },
+        {
+          requestNo: existing.requestNo,
+          fallbackCity: existing.city,
+          dropEmptyRows: true,
+        }
+      );
       if (!cleaned) return fail("Invalid receipt breakdown data.");
       const totals = calculateCustomReceiptTotals(cleaned);
       if (totals.grandTotal <= 0) {

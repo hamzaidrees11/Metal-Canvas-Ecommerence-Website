@@ -1,7 +1,10 @@
+import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { getStoreSettings } from "@/lib/settings";
+import { getCustomShowcaseItems } from "@/lib/custom-showcase";
 import { buildBreadcrumbLd, buildCustomServiceLd, getCanonicalBase } from "@/lib/seo";
 import CustomDesignForm from "./CustomDesignForm";
+import CustomShowcaseGallery from "@/components/CustomShowcaseGallery";
 import JsonLd from "@/components/JsonLd";
 
 export const dynamic = "force-dynamic";
@@ -20,10 +23,20 @@ export const metadata = {
 };
 
 export default async function CustomDesignPage({ searchParams }) {
-  const sp = await searchParams;
+  const sp = (await searchParams) || {};
   const initialTitle =
     typeof sp.title === "string" ? sp.title : typeof sp.type === "string" ? sp.type : "";
-  const [user, settings] = await Promise.all([getCurrentUser(), getStoreSettings()]);
+  const user = await getCurrentUser();
+  if (!user) {
+    const nextPath = initialTitle
+      ? `/custom-design?title=${encodeURIComponent(initialTitle)}`
+      : "/custom-design";
+    redirect(`/login?next=${encodeURIComponent(nextPath)}&reason=custom-design`);
+  }
+  const [settings, showcaseItems] = await Promise.all([
+    getStoreSettings(),
+    getCustomShowcaseItems({ publishedOnly: true }),
+  ]);
   const base = getCanonicalBase(process.env);
 
   return (
@@ -60,6 +73,7 @@ export default async function CustomDesignPage({ searchParams }) {
         }
         initialTitle={initialTitle}
       />
+      <CustomShowcaseGallery items={showcaseItems} />
     </div>
   );
 }

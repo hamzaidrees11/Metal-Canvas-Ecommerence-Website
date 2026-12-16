@@ -1,6 +1,6 @@
 import BrandLogo from "./BrandLogo";
 import { customPaymentStatusLabel, customStatusLabel, formatPKR, getCustomPaymentState } from "@/lib/store";
-import { calculateCustomReceiptTotals, splitAdminNotesAndReceipt } from "@/lib/custom-receipt";
+import { calculateCustomReceiptTotals, orderSourceLabel, sanitizeOrderSource, splitAdminNotesAndReceipt } from "@/lib/custom-receipt";
 
 /**
  * Renders the Official Metal Canvas Original Receipt & Cost Breakdown for Custom Orders.
@@ -36,6 +36,8 @@ export default function CustomReceiptSheet({
         })
       : "—";
   const cityLabel = receipt.shippingCity || request?.city || "Pakistan";
+  const orderSource = sanitizeOrderSource(receipt.orderSource, "WEBSITE");
+  const deliveryAddress = String(receipt.deliveryAddress || "").trim();
 
   return (
     <article
@@ -71,15 +73,21 @@ export default function CustomReceiptSheet({
         <div>
           <div className="receipt-section-label">Customer Details</div>
           <strong>{request?.name}</strong>
+          {deliveryAddress && <div>{deliveryAddress}</div>}
           <div>{cityLabel}</div>
           <div>Phone: {request?.phone}</div>
-          <div>Email: {request?.email}</div>
+          {request?.email && <div>Email: {request.email}</div>}
         </div>
         <div>
           <div className="receipt-section-label">Custom Fabrication Summary</div>
           <div>
             Product: <strong>{request?.itemType}</strong>
           </div>
+          {orderSource !== "WEBSITE" && (
+            <div>
+              Order Source: <strong>{orderSourceLabel(orderSource)}</strong>
+            </div>
+          )}
           <div>
             Order Status: <strong>{customStatusLabel(request?.status)}</strong>
           </div>

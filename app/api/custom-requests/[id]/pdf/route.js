@@ -32,11 +32,11 @@ export async function GET(request, ctx) {
 
   const isAdmin = user?.role === "ADMIN";
   const isOwner = Boolean(
-    user && (cr.userId === user.id || cr.email.toLowerCase() === user.email.toLowerCase())
+    user && (cr.userId === user.id || (cr.email && cr.email.toLowerCase() === user.email.toLowerCase()))
   );
   const contactMatch =
     Boolean(contact) &&
-    (contact.toLowerCase() === cr.email.toLowerCase() ||
+    ((Boolean(cr.email) && contact.toLowerCase() === cr.email.toLowerCase()) ||
       normalizePakPhone(contact) === normalizePakPhone(cr.phone));
 
   if (!isAdmin && !isOwner && !contactMatch) {
