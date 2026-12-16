@@ -4115,10 +4115,12 @@ describe("Unit 68: External Receipt Order No & Inline Tracking Inside Custom Des
     );
     assert.ok(
       customPage.includes("<CustomDesignOrderTracker") &&
+        tracker.includes("Track Your Order") &&
+        !/facebook/i.test(tracker) &&
         tracker.includes('id="cd-track-order-no"') &&
         tracker.includes('id="cd-track-submit"') &&
         tracker.includes("<CustomRequestOnlinePanel"),
-      "/custom-design must include an inline Order No tracker rendering full live CustomRequestOnlinePanel status"
+      "/custom-design must include clean 'Track Your Order' inline tracker (without Facebook wording) rendering live CustomRequestOnlinePanel"
     );
   });
 });

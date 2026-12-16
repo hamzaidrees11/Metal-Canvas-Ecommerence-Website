@@ -22,7 +22,7 @@ export default function CustomDesignOrderTracker({
     const cleanNo = String(rawNo || "").trim().toUpperCase();
     const cleanContact = String(rawContact || "").trim();
     if (!cleanNo) {
-      setError("Please enter your Order No (e.g. CR-261216-A1B2 or FB-1001).");
+      setError("Please enter your Order No.");
       return;
     }
 
@@ -67,10 +67,7 @@ export default function CustomDesignOrderTracker({
     <section className="custom-inline-tracker panel" id="custom-design-order-tracker" aria-label="Track custom order by Order No">
       <div className="custom-inline-tracker-head">
         <div>
-          <span className="eyebrow">Track Your Order</span>
-          <h2 style={{ margin: "0.2rem 0 0", fontSize: "1.15rem" }}>
-            Already have a Custom or Facebook Order No? Track it here
-          </h2>
+          <h2 style={{ margin: 0, fontSize: "1.15rem" }}>Track Your Order</h2>
         </div>
         {customReq && (
           <button
@@ -94,7 +91,7 @@ export default function CustomDesignOrderTracker({
             type="text"
             className="input"
             required
-            placeholder="e.g. FB-261216-A1B2 or CR-261216-A1B2"
+            placeholder="Enter your Order No"
             value={orderNo}
             onChange={(e) => {
               setOrderNo(e.target.value.toUpperCase());
