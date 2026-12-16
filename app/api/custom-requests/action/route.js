@@ -139,7 +139,11 @@ export async function POST(request) {
   if (!cr) return fail("Custom request not found.", 404);
 
   const isOwner = Boolean(
-    user && (user.role === "ADMIN" || cr.userId === user.id || (cr.email && cr.email.toLowerCase() === user.email.toLowerCase()))
+    user &&
+      (user.role === "ADMIN" ||
+        cr.userId === user.id ||
+        (cr.email && cr.email.toLowerCase() === user.email.toLowerCase()) ||
+        (user.phone && normalizePakPhone(user.phone) === normalizePakPhone(cr.phone)))
   );
   const contactMatch =
     Boolean(contact) &&

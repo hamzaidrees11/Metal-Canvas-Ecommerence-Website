@@ -8,8 +8,10 @@ import {
   WORKSHOP_QUICK_PRESETS,
   calculateCustomReceiptTotals,
   createDefaultCustomReceipt,
+  generateSuggestedOrderNo,
   orderSourceLabel,
   sanitizeCustomReceipt,
+  validateExternalOrderNo,
 } from "@/lib/custom-receipt";
 import { getCitiesForProvince, validateCityInProvince } from "@/lib/pakistan-locations";
 import {
@@ -47,6 +49,7 @@ const INITIAL_PAYMENT_OPTIONS = [
 function makeInitialForm() {
   return {
     orderSource: "FACEBOOK",
+    orderNo: generateSuggestedOrderNo("FACEBOOK"),
     name: "",
     phone: "",
     email: "",
@@ -64,6 +67,8 @@ function makeInitialForm() {
 
 export default function AdminExternalOrderCreator({ onCreated, onClose }) {
   const [form, setForm] = useState(makeInitialForm);
+  const [orderNoEditedManually, setOrderNoEditedManually] = useState(false);
+  const [copiedOrderNo, setCopiedOrderNo] = useState(false);
   const [receipt, setReceipt] = useState(() =>
     createDefaultCustomReceipt({ orderSource: "FACEBOOK", city: "" })
   );
@@ -84,6 +89,13 @@ export default function AdminExternalOrderCreator({ onCreated, onClose }) {
     let val = rawValue;
     if (key === "name") val = sanitizeNameInput(val);
     if (key === "phone") val = sanitizePhoneInput(val);
+    if (key === "orderNo") {
+      val = String(val || "")
+        .toUpperCase()
+        .replace(/[^A-Z0-9\s_-]/g, "")
+        .slice(0, 32);
+      setOrderNoEditedManually(true);
+    }
     setForm((prev) => {
       const next = { ...prev, [key]: val };
       if ((key === "city" || key === "province") && !cityTouchedManually) {
@@ -94,6 +106,9 @@ export default function AdminExternalOrderCreator({ onCreated, onClose }) {
       }
       if (key === "orderSource") {
         setReceipt((r) => ({ ...r, orderSource: val }));
+        if (!orderNoEditedManually) {
+          next.orderNo = generateSuggestedOrderNo(val);
+        }
       }
       return next;
     });
@@ -206,6 +221,8 @@ export default function AdminExternalOrderCreator({ onCreated, onClose }) {
 
   function resetCreator() {
     setForm(makeInitialForm());
+    setOrderNoEditedManually(false);
+    setCopiedOrderNo(false);
     setReceipt(createDefaultCustomReceipt({ orderSource: "FACEBOOK", city: "" }));
     setCityTouchedManually(false);
     setReferenceImgs([]);
@@ -214,10 +231,34 @@ export default function AdminExternalOrderCreator({ onCreated, onClose }) {
     setCreatedOrder(null);
   }
 
+  async function copySavedOrderNo(code) {
+    if (!code) return;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(code);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = code;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+      }
+      setCopiedOrderNo(true);
+      setTimeout(() => setCopiedOrderNo(false), 2200);
+    } catch {}
+  }
+
   async function submitExternalOrder(e) {
     e.preventDefault();
     if (saving || uploadingPhoto) return;
     setError("");
+
+    const orderNoCheck = validateExternalOrderNo(form.orderNo);
+    if (!orderNoCheck.ok) return setError(orderNoCheck.error);
 
     const nameCheck = validateFullName(form.name);
     if (!nameCheck.ok) return setError(nameCheck.error);
@@ -262,6 +303,7 @@ export default function AdminExternalOrderCreator({ onCreated, onClose }) {
       method: "POST",
       body: JSON.stringify({
         orderSource: form.orderSource,
+        orderNo: orderNoCheck.value,
         name: nameCheck.value,
         phone: phoneCheck.value,
         email: form.email.trim(),
@@ -319,16 +361,32 @@ export default function AdminExternalOrderCreator({ onCreated, onClose }) {
         </div>
 
         <div className="alert alert-success" style={{ marginTop: "0.85rem" }}>
-          This {createdOrder.sourceLabel} order is now saved permanently in your Metal Canvas database and listed below.
-          Download the Official A4 PDF to send directly on Facebook / Messenger or print a copy.
+          This {createdOrder.sourceLabel} order is now saved permanently in your Metal Canvas database with Order No{" "}
+          <strong>{req.requestNo}</strong>. Share this Order No with the customer so they can track progress, download
+          the Official A4 PDF, and upload 60%/40% receipts on the <strong>Custom Design</strong> page.
         </div>
 
         <div style={{ display: "flex", gap: "0.65rem", flexWrap: "wrap", marginTop: "1rem" }}>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            id="external-copy-order-no"
+            onClick={() => copySavedOrderNo(req.requestNo)}
+          >
+            {copiedOrderNo ? `Copied ${req.requestNo} ✓` : `Copy Order No (${req.requestNo})`}
+          </button>
           <a href={createdOrder.pdfUrl} className="btn btn-brass btn-sm" id="external-download-pdf">
             Download Official A4 PDF (Share on {createdOrder.sourceLabel}) ↓
           </a>
           <Link href={createdOrder.printUrl} target="_blank" className="btn btn-ghost btn-sm" id="external-open-print">
             Open / Print Original Receipt ↗
+          </Link>
+          <Link
+            href={`/custom-design?track=${encodeURIComponent(req.requestNo)}`}
+            target="_blank"
+            className="btn btn-ghost btn-sm"
+          >
+            Open Customer Track View ↗
           </Link>
           <button type="button" className="btn btn-ghost btn-sm" onClick={resetCreator}>
             + Create Another External Order
@@ -359,9 +417,9 @@ export default function AdminExternalOrderCreator({ onCreated, onClose }) {
       </div>
 
       <form onSubmit={submitExternalOrder} style={{ display: "grid", gap: "1.2rem", marginTop: "1.1rem" }} noValidate>
-        {/* Step 1: Order Source */}
+        {/* Step 1: Order Source & Order Number */}
         <div className="external-creator-block">
-          <div className="custom-info-card-title">1. Order Channel / Source *</div>
+          <div className="custom-info-card-title">1. Order Channel &amp; Trackable Order No *</div>
           <div className="source-pill-row" role="radiogroup" aria-label="Order source">
             {EXTERNAL_ORDER_SOURCES.map((src) => {
               const active = form.orderSource === src.id;
@@ -378,6 +436,36 @@ export default function AdminExternalOrderCreator({ onCreated, onClose }) {
                 </button>
               );
             })}
+          </div>
+          <div className="field" style={{ marginTop: "0.25rem" }}>
+            <label htmlFor="ext-order-no">Order No (Customer enters this on Custom Design to track)</label>
+            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "center" }}>
+              <input
+                id="ext-order-no"
+                type="text"
+                className="input"
+                style={{ flex: "1 1 200px", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontWeight: 700 }}
+                maxLength={32}
+                placeholder="e.g. FB-261216-A1B2 or FB-1001 (leave blank to auto-generate)"
+                value={form.orderNo}
+                onChange={(e) => updateField("orderNo", e.target.value)}
+              />
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                id="ext-generate-order-no"
+                onClick={() => {
+                  setOrderNoEditedManually(false);
+                  setForm((prev) => ({ ...prev, orderNo: generateSuggestedOrderNo(prev.orderSource) }));
+                }}
+              >
+                ↻ Generate New
+              </button>
+            </div>
+            <span className="hint">
+              Use the auto-generated number or type your own Order No (4–32 letters/numbers/hyphens). Customer can
+              enter this exact Order No on the <strong>Custom Design</strong> page to view live progress &amp; receipt.
+            </span>
           </div>
         </div>
 

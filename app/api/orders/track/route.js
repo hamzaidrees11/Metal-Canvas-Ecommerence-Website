@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { getCurrentUser } from "@/lib/auth";
 import { ok, fail, readJson } from "@/lib/api";
 import { normalizePakPhone } from "@/lib/store";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
@@ -8,23 +9,37 @@ export async function POST(request) {
   const rl = checkRateLimit(`track:${ip}`, { limit: 20, windowMs: 15 * 60_000 });
   if (!rl.allowed) return fail(`Too many lookup attempts. Please try again in ${rl.retryAfterSeconds}s.`, 429);
 
-  const { orderNo, contact } = await readJson(request);
+  const [{ orderNo, contact }, user] = await Promise.all([readJson(request), getCurrentUser()]);
   const cleanNo = String(orderNo || "").trim().toUpperCase();
   const cleanContact = String(contact || "").trim();
 
-  if (!cleanNo || !cleanContact) return fail("Please enter both your Order/Request Number and Phone or Email.");
+  if (!cleanNo) return fail("Please enter your Order Number.");
 
-  // Support tracking & managing Custom Design Requests (CR-...) directly on /track!
-  if (cleanNo.startsWith("CR-")) {
-    const cr = await prisma.customRequest.findUnique({
-      where: { requestNo: cleanNo },
-      include: { messages: { orderBy: { createdAt: "asc" } } },
-    });
-    if (!cr) return fail("No custom design request matched those details. Check your Request Number and phone/email.", 404);
-    const emailMatch = Boolean(cr.email) && cleanContact.toLowerCase() === cr.email.toLowerCase();
-    const phoneMatch = normalizePakPhone(cleanContact) === normalizePakPhone(cr.phone);
-    if (!emailMatch && !phoneMatch) {
-      return fail("No custom design request matched those details. Check your Request Number and phone/email.", 404);
+  const isAdmin = user?.role === "ADMIN";
+  const userEmailLower = user?.email ? user.email.toLowerCase() : "";
+  const userPhoneNorm = user?.phone ? normalizePakPhone(user.phone) : "";
+
+  // Support tracking ANY Custom Design / External Order Number (CR-..., FB-..., IG-..., custom admin numbers)
+  const cr = await prisma.customRequest.findUnique({
+    where: { requestNo: cleanNo },
+    include: { messages: { orderBy: { createdAt: "asc" } } },
+  });
+  if (cr) {
+    const isOwner = Boolean(
+      user &&
+        (cr.userId === user.id ||
+          (cr.email && userEmailLower && cr.email.toLowerCase() === userEmailLower) ||
+          (userPhoneNorm && normalizePakPhone(cr.phone) === userPhoneNorm))
+    );
+    const emailMatch = Boolean(cleanContact && cr.email) && cleanContact.toLowerCase() === cr.email.toLowerCase();
+    const phoneMatch = Boolean(cleanContact) && normalizePakPhone(cleanContact) === normalizePakPhone(cr.phone);
+    if (!isAdmin && !isOwner && !emailMatch && !phoneMatch) {
+      return fail(
+        cleanContact
+          ? "No custom order matched those details. Check your Order Number and mobile number/email."
+          : "Please also enter the mobile number or email used on this order to verify access.",
+        cleanContact ? 404 : 400
+      );
     }
     return ok({
       kind: "custom",
@@ -75,10 +90,21 @@ export async function POST(request) {
 
   if (!order) return fail("No order matched those details. Please check your Order Number and phone/email.", 404);
 
-  const emailMatch = cleanContact.toLowerCase() === order.email.toLowerCase();
-  const phoneMatch = normalizePakPhone(cleanContact) === normalizePakPhone(order.phone);
-  if (!emailMatch && !phoneMatch) {
-    return fail("No order matched those details. Please check your Order Number and phone/email.", 404);
+  const isOrderOwner = Boolean(
+    user &&
+      (order.userId === user.id ||
+        (order.email && userEmailLower && order.email.toLowerCase() === userEmailLower) ||
+        (userPhoneNorm && normalizePakPhone(order.phone) === userPhoneNorm))
+  );
+  const emailMatch = Boolean(cleanContact && order.email) && cleanContact.toLowerCase() === order.email.toLowerCase();
+  const phoneMatch = Boolean(cleanContact) && normalizePakPhone(cleanContact) === normalizePakPhone(order.phone);
+  if (!isAdmin && !isOrderOwner && !emailMatch && !phoneMatch) {
+    return fail(
+      cleanContact
+        ? "No order matched those details. Please check your Order Number and phone/email."
+        : "Please also enter the mobile number or email used on this order to verify access.",
+      cleanContact ? 404 : 400
+    );
   }
 
   return ok({

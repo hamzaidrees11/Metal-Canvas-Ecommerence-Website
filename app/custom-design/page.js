@@ -4,6 +4,7 @@ import { getStoreSettings } from "@/lib/settings";
 import { getCustomShowcaseItems } from "@/lib/custom-showcase";
 import { buildBreadcrumbLd, buildCustomServiceLd, getCanonicalBase } from "@/lib/seo";
 import CustomDesignForm from "./CustomDesignForm";
+import CustomDesignOrderTracker from "@/components/CustomDesignOrderTracker";
 import CustomShowcaseGallery from "@/components/CustomShowcaseGallery";
 import JsonLd from "@/components/JsonLd";
 
@@ -26,11 +27,14 @@ export default async function CustomDesignPage({ searchParams }) {
   const sp = (await searchParams) || {};
   const initialTitle =
     typeof sp.title === "string" ? sp.title : typeof sp.type === "string" ? sp.type : "";
+  const initialTrackNo =
+    typeof sp.track === "string" ? sp.track.trim() : typeof sp.orderNo === "string" ? sp.orderNo.trim() : "";
   const user = await getCurrentUser();
   if (!user) {
-    const nextPath = initialTitle
-      ? `/custom-design?title=${encodeURIComponent(initialTitle)}`
-      : "/custom-design";
+    const qs = new URLSearchParams();
+    if (initialTitle) qs.set("title", initialTitle);
+    if (initialTrackNo) qs.set("track", initialTrackNo);
+    const nextPath = qs.toString() ? `/custom-design?${qs.toString()}` : "/custom-design";
     redirect(`/login?next=${encodeURIComponent(nextPath)}&reason=custom-design`);
   }
   const [settings, showcaseItems] = await Promise.all([
@@ -59,6 +63,19 @@ export default async function CustomDesignPage({ searchParams }) {
           workshop receives accurate specs and crafts your exact product.
         </p>
       </header>
+      <CustomDesignOrderTracker
+        initialOrderNo={initialTrackNo}
+        defaultContact={user.phone || user.email || ""}
+        settings={{
+          bankNote: settings.bankNote,
+          cardPaymentEnabled: settings.cardPaymentEnabled,
+          storeName: settings.storeName,
+          phone: settings.phone,
+          email: settings.email,
+          city: settings.city,
+        }}
+        loggedIn
+      />
       <CustomDesignForm
         user={
           user

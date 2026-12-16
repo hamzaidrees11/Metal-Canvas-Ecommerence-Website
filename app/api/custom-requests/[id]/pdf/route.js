@@ -20,9 +20,12 @@ export async function GET(request, ctx) {
   if (!rawParam) return fail("Custom request not found.", 404);
 
   const isNumeric = /^\d+$/.test(rawParam);
-  const cr = isNumeric
+  let cr = isNumeric
     ? await prisma.customRequest.findUnique({ where: { id: parseInt(rawParam, 10) } })
     : await prisma.customRequest.findUnique({ where: { requestNo: rawParam.toUpperCase() } });
+  if (!cr && isNumeric) {
+    cr = await prisma.customRequest.findUnique({ where: { requestNo: rawParam } });
+  }
 
   if (!cr) return fail("Custom request not found.", 404);
 
@@ -32,7 +35,10 @@ export async function GET(request, ctx) {
 
   const isAdmin = user?.role === "ADMIN";
   const isOwner = Boolean(
-    user && (cr.userId === user.id || (cr.email && cr.email.toLowerCase() === user.email.toLowerCase()))
+    user &&
+      (cr.userId === user.id ||
+        (cr.email && cr.email.toLowerCase() === user.email.toLowerCase()) ||
+        (user.phone && normalizePakPhone(user.phone) === normalizePakPhone(cr.phone)))
   );
   const contactMatch =
     Boolean(contact) &&

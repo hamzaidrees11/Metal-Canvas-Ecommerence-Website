@@ -151,7 +151,7 @@ export default function TrackOrderClient({
               id="track-no"
               className="input"
               required
-              placeholder="e.g. MC-261204-A1B2C3 or CR-261204-A1B2"
+              placeholder="e.g. MC-261204-A1B2C3, CR-261204-A1B2, or FB-261216-A1B2"
               value={orderNo}
               onChange={(e) => setOrderNo(e.target.value)}
             />

@@ -3974,7 +3974,7 @@ describe("Unit 66: Mandatory Login Before Custom Design & Admin External/Faceboo
       "Admin Custom Orders must render the External/Facebook Order & Receipt Editor and source badges/filters"
     );
     assert.ok(
-      emailSrc.includes("hasCustomerEmail") && trackApi.includes("Boolean(cr.email)"),
+      emailSrc.includes("hasCustomerEmail") && trackApi.includes("cleanContact && cr.email"),
       "Email automation and Order Tracking must safely support external orders created without a customer email"
     );
   });
@@ -4063,6 +4063,62 @@ describe("Unit 67: Completed Custom Projects Showcase (Admin Portal Manager + Cu
         gallery.includes("mc:prefill-custom-title") &&
         customForm.includes("mc:prefill-custom-title"),
       "/custom-design must render the Completed Custom Projects Showcase at the bottom with lightbox inspection and Request Similar prefill"
+    );
+  });
+});
+
+describe("Unit 68: External Receipt Order No & Inline Tracking Inside Custom Design Page", () => {
+  it("validates, normalizes, and auto-suggests channel-prefixed Order Numbers cleanly", async () => {
+    const { generateSuggestedOrderNo, validateExternalOrderNo } = await import("../lib/custom-receipt.js");
+
+    assert.equal(validateExternalOrderNo("").ok, true);
+    assert.equal(validateExternalOrderNo("").value, "");
+    assert.equal(validateExternalOrderNo("fb 1001").ok, true);
+    assert.equal(validateExternalOrderNo("fb 1001").value, "FB-1001");
+    assert.equal(validateExternalOrderNo("MC_FB_2026_09").value, "MC-FB-2026-09");
+    assert.equal(validateExternalOrderNo("ab").ok, false);
+    assert.equal(validateExternalOrderNo("FB@1001!").ok, false);
+    assert.equal(validateExternalOrderNo("-FB1001-").ok, false);
+
+    const fbNo = generateSuggestedOrderNo("FACEBOOK", new Date("2026-12-16T00:00:00Z"));
+    const igNo = generateSuggestedOrderNo("INSTAGRAM", new Date("2026-12-16T00:00:00Z"));
+    assert.ok(fbNo.startsWith("FB-261216-") && validateExternalOrderNo(fbNo).ok);
+    assert.ok(igNo.startsWith("IG-261216-") && validateExternalOrderNo(igNo).ok);
+  });
+
+  it("wires Order No input in External Receipt Editor, uniqueness check in API, non-CR tracking lookup, and inline tracker on /custom-design", () => {
+    const read = (rel) => fs.readFileSync(path.resolve(process.cwd(), rel), "utf8");
+    const extUi = read("components/AdminExternalOrderCreator.js");
+    const extApi = read("app/api/admin/custom-orders/route.js");
+    const trackApi = read("app/api/orders/track/route.js");
+    const customPage = read("app/custom-design/page.js");
+    const tracker = read("components/CustomDesignOrderTracker.js");
+
+    assert.ok(
+      extUi.includes('id="ext-order-no"') &&
+        extUi.includes('id="ext-generate-order-no"') &&
+        extUi.includes('id="external-copy-order-no"') &&
+        extUi.includes("orderNo: orderNoCheck.value"),
+      "AdminExternalOrderCreator must provide editable Order No input, Generate New button, and Copy Order No button"
+    );
+    assert.ok(
+      extApi.includes("validateExternalOrderNo") &&
+        extApi.includes("body.orderNo") &&
+        /,\s*409\b/.test(extApi),
+      "POST /api/admin/custom-orders must validate optional Order No and prevent duplicates with 409"
+    );
+    assert.ok(
+      !trackApi.includes('if (cleanNo.startsWith("CR-"))') &&
+        trackApi.includes("prisma.customRequest.findUnique") &&
+        trackApi.includes("getCurrentUser"),
+      "POST /api/orders/track must look up ANY external/custom Order No (not just CR-*) with logged-in owner/admin support"
+    );
+    assert.ok(
+      customPage.includes("<CustomDesignOrderTracker") &&
+        tracker.includes('id="cd-track-order-no"') &&
+        tracker.includes('id="cd-track-submit"') &&
+        tracker.includes("<CustomRequestOnlinePanel"),
+      "/custom-design must include an inline Order No tracker rendering full live CustomRequestOnlinePanel status"
     );
   });
 });

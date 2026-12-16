@@ -18,15 +18,26 @@ import {
   composeAdminNotesWithReceipt,
   sanitizeCustomReceipt,
   sanitizeOrderSource,
+  validateExternalOrderNo,
 } from "@/lib/custom-receipt";
 import { getStoreSettings } from "@/lib/settings";
 import { sendCustomQuoteEmail } from "@/lib/email";
 
-function makeRequestNo() {
+const SOURCE_PREFIX = {
+  WEBSITE: "CR",
+  FACEBOOK: "FB",
+  INSTAGRAM: "IG",
+  PHONE: "PH",
+  WALK_IN: "WK",
+  OTHER: "EXT",
+};
+
+function makeRequestNo(orderSource = "FACEBOOK") {
   const d = new Date();
   const ymd = `${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
   const rand = crypto.randomBytes(2).toString("hex").toUpperCase();
-  return `CR-${ymd}-${rand}`;
+  const prefix = SOURCE_PREFIX[orderSource] || "CR";
+  return `${prefix}-${ymd}-${rand}`;
 }
 
 const INITIAL_STAGE_PRESETS = {
@@ -86,7 +97,27 @@ export async function POST(request) {
     return fail("Please enter the product or custom item title (at least 3 characters).", 400);
   }
 
-  const requestNo = makeRequestNo();
+  const orderNoCheck = validateExternalOrderNo(body.orderNo ?? body.requestNo ?? "");
+  if (!orderNoCheck.ok) {
+    return fail(orderNoCheck.error, 400);
+  }
+
+  let requestNo = orderNoCheck.value;
+  if (requestNo) {
+    const [existingCr, existingOrd] = await Promise.all([
+      prisma.customRequest.findUnique({ where: { requestNo }, select: { id: true } }),
+      prisma.order.findUnique({ where: { orderNo: requestNo }, select: { id: true } }),
+    ]);
+    if (existingCr || existingOrd) {
+      return fail(
+        `Order Number "${requestNo}" already exists. Please use a different Order Number or leave blank to auto-generate.`,
+        409
+      );
+    }
+  } else {
+    requestNo = makeRequestNo(orderSource);
+  }
+
   const rawReceipt = body.receipt && typeof body.receipt === "object" ? body.receipt : null;
   if (!rawReceipt) {
     return fail("Please add at least one item or expense in the Official Receipt Editor.", 400);
